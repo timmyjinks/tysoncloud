@@ -68,6 +68,15 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 		}
 	}
 
+	pullSecret, err := d.ensureRegistryPullSecret(ctx, resource.Namespace, resource.Image)
+	if err != nil {
+		return err
+	}
+	var pullSecrets []appcorev1.LocalObjectReferenceApplyConfiguration
+	if pullSecret != "" {
+		pullSecrets = []appcorev1.LocalObjectReferenceApplyConfiguration{{Name: &pullSecret}}
+	}
+
 	spec := &appsv1apply.DeploymentSpecApplyConfiguration{
 		Selector: &appmetav1.LabelSelectorApplyConfiguration{
 			MatchLabels: map[string]string{
@@ -86,6 +95,7 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 			},
 			Spec: &appcorev1.PodSpecApplyConfiguration{
 				Containers:                   container,
+				ImagePullSecrets:             pullSecrets,
 				AutomountServiceAccountToken: util.BoolPtr(false),
 				HostUsers:                    util.BoolPtr(false),
 				SecurityContext: &appcorev1.PodSecurityContextApplyConfiguration{
@@ -100,7 +110,7 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 		},
 	}
 
-	_, err := d.clientset.AppsV1().Deployments(resource.Namespace).Apply(ctx, &appsv1apply.DeploymentApplyConfiguration{
+	_, err = d.clientset.AppsV1().Deployments(resource.Namespace).Apply(ctx, &appsv1apply.DeploymentApplyConfiguration{
 		TypeMetaApplyConfiguration: appmetav1.TypeMetaApplyConfiguration{
 			Kind:       util.StringPtr("Deployment"),
 			APIVersion: util.StringPtr("apps/v1"),

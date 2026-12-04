@@ -53,7 +53,7 @@ spec:
       serviceAccountName: tysoncloud-backend
       containers:
         - name: tysoncloud-backend
-          image: ghcr.io/timmyjinks/tysoncloud-backend:sha-69cef0617468e7c98d04c804588c5aa566a2a52f
+          image: ghcr.io/timmyjinks/tysoncloud-backend:sha-f11251048492a95f885e136eb81be38477cf683c
           ports:
             - containerPort: 8080
           env:

@@ -19,7 +19,7 @@ RUN apt-get update \
         ca-certificates \
         git \
     && rm -rf /var/lib/apt/lists/*
-RUN groupadd -r appuser && useradd -r -g appuser appuser
+RUN groupadd -r appuser && useradd -r -m -g appuser appuser
 COPY --from=tools /usr/local/bin/railpack /usr/local/bin/railpack
 COPY --from=moby/buildkit:v0.23.2@sha256:ddd1ca44b21eda906e81ab14a3d467fa6c39cd73b9a39df1196210edcb8db59e /usr/bin/buildctl /usr/local/bin/buildctl
 COPY --from=build /out/deploy /usr/local/bin/deploy

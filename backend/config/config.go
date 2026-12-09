@@ -23,6 +23,7 @@ type Server struct {
 	ClerkApiKey    string `env:"CLERK_API_KEY"`
 	ClusterIp      string `env:"CLUSTER_IP"`
 	MaxProjects    int    `env:"MAX_PROJECTS"`
+	TenantInstance string `env:"TENANT_INSTANCE"`
 }
 
 type Github struct {
@@ -57,6 +58,7 @@ func Load() (Config, error) {
 			ClerkApiKey:    getStringOrDie("CLERK_API_KEY"),
 			ClusterIp:      getString("CLUSTER_IP", "192.168.0.18"),
 			MaxProjects:    getInt("MAX_PROJECTS", 10),
+			TenantInstance: getString("TENANT_INSTANCE", "prod"),
 		},
 		Supabase: Supabase{
 			ProjectURL: getStringOrDie("SUPABASE_URL"),

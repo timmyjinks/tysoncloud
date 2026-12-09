@@ -24,7 +24,7 @@ func newTestDeploy(t *testing.T, objects ...runtime.Object) (*DeployService, *fa
 	cs := fake.NewClientset(objects...)
 	gw := gatewayfake.NewClientset()
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	return NewDeployService(kubernetes.NewKubernetesServiceWithClients("10.0.0.1", cs, gw, dyn)), cs, gw
+	return NewDeployService(kubernetes.NewKubernetesServiceWithClients("10.0.0.1", "prod", cs, gw, dyn)), cs, gw
 }
 
 func TestServiceToResource(t *testing.T) {

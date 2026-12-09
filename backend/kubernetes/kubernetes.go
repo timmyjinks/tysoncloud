@@ -9,12 +9,13 @@ import (
 
 type KubernetesService struct {
 	ClusterIP     string
+	Instance      string
 	clientset     kubernetes.Interface
 	gatewayClient gatewayclient.Interface
 	dynamicClient dynamic.Interface
 }
 
-func NewKubernetesService(kubeconfigPath string, clusterIp string) (*KubernetesService, error) {
+func NewKubernetesService(kubeconfigPath string, clusterIp string, instance string) (*KubernetesService, error) {
 	config, err := rest.InClusterConfig()
 	if err != nil {
 		return nil, err
@@ -24,12 +25,13 @@ func NewKubernetesService(kubeconfigPath string, clusterIp string) (*KubernetesS
 	gatewayClient := gatewayclient.NewForConfigOrDie(config)
 	dynamicClient := dynamic.NewForConfigOrDie(config)
 
-	return NewKubernetesServiceWithClients(clusterIp, clientset, gatewayClient, dynamicClient), nil
+	return NewKubernetesServiceWithClients(clusterIp, instance, clientset, gatewayClient, dynamicClient), nil
 }
 
-func NewKubernetesServiceWithClients(clusterIp string, clientset kubernetes.Interface, gatewayClient gatewayclient.Interface, dynamicClient dynamic.Interface) *KubernetesService {
+func NewKubernetesServiceWithClients(clusterIp string, instance string, clientset kubernetes.Interface, gatewayClient gatewayclient.Interface, dynamicClient dynamic.Interface) *KubernetesService {
 	return &KubernetesService{
 		ClusterIP:     clusterIp,
+		Instance:      instance,
 		clientset:     clientset,
 		gatewayClient: gatewayClient,
 		dynamicClient: dynamicClient,

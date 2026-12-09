@@ -11,7 +11,7 @@ func setRequired(t *testing.T) {
 
 func TestLoadDefaults(t *testing.T) {
 	setRequired(t)
-	for _, k := range []string{"ADDR", "ALLOWED_ORIGINS", "CLUSTER_IP", "REGISTRY_URL", "KUBECONFIG"} {
+	for _, k := range []string{"ADDR", "ALLOWED_ORIGINS", "CLUSTER_IP", "REGISTRY_URL", "KUBECONFIG", "TENANT_INSTANCE"} {
 		t.Setenv(k, "")
 	}
 
@@ -27,6 +27,9 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.Server.ClerkApiKey != "sk_test" || cfg.Supabase.ProjectURL != "https://supabase.example" || cfg.Supabase.APIKey != "anon" {
 		t.Errorf("required values not loaded: %+v", cfg)
+	}
+	if cfg.Server.TenantInstance != "prod" {
+		t.Errorf("TenantInstance = %q, want prod", cfg.Server.TenantInstance)
 	}
 	if cfg.Registry.URL == "" || cfg.KubeConfig == "" || cfg.Server.ClusterIp == "" {
 		t.Errorf("defaults missing: %+v", cfg)

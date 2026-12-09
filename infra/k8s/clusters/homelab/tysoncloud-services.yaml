@@ -1,0 +1,30 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: tysoncloud-services
+  namespace: flux-system
+spec:
+  interval: 5m
+  url: ssh://git@github.com/timmyjinks/tysoncloud-services
+  ref:
+    branch: main
+  secretRef:
+    name: tysoncloud-services-deploy-key
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: tysoncloud-preview
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: tc-system
+  interval: 10m
+  path: ./tysoncloud-preview/deploy
+  prune: true
+  wait: true
+  timeout: 10m
+
+  sourceRef:
+    kind: GitRepository
+    name: tysoncloud-services

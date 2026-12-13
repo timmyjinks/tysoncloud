@@ -7,7 +7,6 @@ on:
     paths:
       - backend/**
       - frontend/**
-      - infra/k8s/tc-system/**
       - supabase/**
       - .github/workflows/docker.yaml
   workflow_dispatch:

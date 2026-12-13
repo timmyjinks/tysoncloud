@@ -17,7 +17,7 @@ spec:
       serviceAccountName: tysoncloud-status
       containers:
         - name: tysoncloud-status
-          image: timmijinks/tysoncloud-status@sha256:00ebf570d3d990fe8e29d49ffd502801ba3badee2411f5208ba8ca1b19262a1f
+          image: timmijinks/tysoncloud-status@sha256:f019661ad6973e7f7389012a2b580438dd795454b0ea338e1a3c408f77d177cd
           ports:
             - containerPort: 8080
           env:

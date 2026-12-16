@@ -132,7 +132,8 @@ spec:
     - context: http.server
       value: |
         proxy_intercept_errors on;
-        error_page 500 502 503 504 /__tc/5xx.html;
+        error_page 500 503 /__tc/5xx.html;
+        error_page 502 504 =503 /__tc/5xx.html;
         location = /__tc/5xx.html {
           internal;
           alias /var/www/tc-errors/5xx.html;

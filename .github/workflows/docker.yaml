@@ -131,6 +131,7 @@ jobs:
 
   update-manifests:
     needs: [migrate, build-backend, build-frontend]
+    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -144,7 +145,6 @@ jobs:
       - name: Update image tags in manifests
         env:
           SHA: ${{ github.sha }}
-          REF_NAME: ${{ github.ref_name }}
         run: |
           set -e
           echo "Event: ${{ github.event_name }} ref: ${{ github.ref }} sha: $SHA"
@@ -163,15 +163,8 @@ jobs:
             grep -q "image: ${image}:${tag}" "$file" && echo "  OK" || (echo "  FAILED for $file" && cat "$file" && exit 1)
           }
 
-          if [ "$REF_NAME" = "main" ]; then
-            echo "Branch is main -> updating prod manifests"
-            update_image "infra/k8s/tc-system/tysoncloud-backend.yaml" "${{ env.BACKEND_IMAGE }}" "$BACKEND_TAG"
-            update_image "infra/k8s/tc-system/tysoncloud-frontend.yaml" "${{ env.FRONTEND_IMAGE }}" "$FRONTEND_TAG"
-          else
-            echo "Branch is $REF_NAME -> updating dev manifests"
-            update_image "infra/k8s/tc-system/tysoncloud-backend-dev.yaml" "${{ env.BACKEND_IMAGE }}" "$BACKEND_TAG"
-            update_image "infra/k8s/tc-system/tysoncloud-frontend-dev.yaml" "${{ env.FRONTEND_IMAGE }}" "$FRONTEND_TAG"
-          fi
+          update_image "infra/k8s/tc-system/tysoncloud-backend.yaml" "${{ env.BACKEND_IMAGE }}" "$BACKEND_TAG"
+          update_image "infra/k8s/tc-system/tysoncloud-frontend.yaml" "${{ env.FRONTEND_IMAGE }}" "$FRONTEND_TAG"
 
           echo "--- diff ---"
           git diff -- infra/k8s/tc-system/
@@ -187,7 +180,7 @@ jobs:
             exit 0
           fi
 
-          git add infra/k8s/tc-system/tysoncloud-backend.yaml infra/k8s/tc-system/tysoncloud-frontend.yaml infra/k8s/tc-system/tysoncloud-backend-dev.yaml infra/k8s/tc-system/tysoncloud-frontend-dev.yaml
+          git add infra/k8s/tc-system/tysoncloud-backend.yaml infra/k8s/tc-system/tysoncloud-frontend.yaml
 
           if git diff --cached --quiet; then
             echo "No staged changes"

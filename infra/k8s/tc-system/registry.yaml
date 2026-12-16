@@ -107,13 +107,6 @@ spec:
         - port: 5000
           protocol: TCP
     - from:
-        - podSelector:
-            matchLabels:
-              app: tysoncloud-backend-dev
-      ports:
-        - port: 5000
-          protocol: TCP
-    - from:
         - namespaceSelector:
             matchLabels:
               managed-by: tysoncloud

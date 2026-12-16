@@ -26,3 +26,18 @@ spec:
         kind: HelmRepository
         name: ngf
         namespace: flux-system
+  values:
+    nginxGateway:
+      snippets:
+        enable: true
+    nginx:
+      pod:
+        volumes:
+          - name: tc-errors
+            configMap:
+              name: tc-error-pages
+      container:
+        volumeMounts:
+          - name: tc-errors
+            mountPath: /var/www/tc-errors
+            readOnly: true

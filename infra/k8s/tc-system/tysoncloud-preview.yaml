@@ -18,7 +18,10 @@ rules:
     resources: ["namespaces"]
     verbs: ["get", "list", "create", "patch", "delete"]
   - apiGroups: [""]
-    resources: ["secrets", "services", "serviceaccounts"]
+    resources: ["secrets"]
+    verbs: ["create", "patch"]
+  - apiGroups: [""]
+    resources: ["services", "serviceaccounts"]
     verbs: ["get", "create", "patch"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
@@ -95,18 +98,28 @@ spec:
         - name: tysoncloud-preview
           image: timmijinks/tysoncloud-preview
           env:
-            - name: POD_NAMESPACE
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.namespace
             - name: GITHUB_TOKEN
               valueFrom:
                 secretKeyRef:
                   key: GITHUB_TOKEN
                   name: tysoncloud-preview
+          volumeMounts:
+            - name: preview-backend
+              mountPath: /etc/preview/backend
+              readOnly: true
+            - name: preview-frontend
+              mountPath: /etc/preview/frontend
+              readOnly: true
           resources:
             requests:
               cpu: 10m
               memory: 32Mi
             limits:
               memory: 128Mi
+      volumes:
+        - name: preview-backend
+          secret:
+            secretName: preview-backend
+        - name: preview-frontend
+          secret:
+            secretName: preview-frontend

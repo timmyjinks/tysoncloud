@@ -1,115 +1,62 @@
 package store
 
 import (
-	"encoding/json"
 	"time"
 
-	"github.com/supabase-community/postgrest-go"
 	"github.com/timmyjinks/tysoncloud/util"
 )
 
 type ServicesTable struct {
-	Id            string    `json:"id"`
-	ProjectId     string    `json:"project_id"`
-	Name          string    `json:"name"`
-	ResourceName  string    `json:"resource_name"`
-	Status        string    `json:"status"`
-	URL           string    `json:"url"`
-	PublicDomain  string    `json:"public_domain"`
-	PrivateDomain string    `json:"private_domain"`
-	Port          int32     `json:"port"`
-	Image         string    `json:"image"`
-	Production    *bool     `json:"production,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
+	Id            string    `json:"id" db:"id"`
+	ProjectId     string    `json:"project_id" db:"project_id"`
+	Name          string    `json:"name" db:"name"`
+	ResourceName  string    `json:"resource_name" db:"resource_name"`
+	Status        string    `json:"status" db:"status"`
+	URL           string    `json:"url" db:"-"`
+	PublicDomain  string    `json:"public_domain" db:"public_domain"`
+	PrivateDomain string    `json:"private_domain" db:"private_domain"`
+	Port          int32     `json:"port" db:"port"`
+	Image         string    `json:"image" db:"image"`
+	Production    *bool     `json:"production,omitempty" db:"-"`
+	CreatedAt     time.Time `json:"created_at" db:"created_at"`
 }
+
+const serviceColumns = "s.id, s.project_id, s.name, s.resource_name, s.status, s.public_domain, s.private_domain, s.port, s.image, s.created_at"
 
 func IsProductionRow(p *bool) bool {
 	return p == nil || *p
 }
 
-type PostgrestError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Details string `json:"details"`
-	Hint    string `json:"hint"`
+func (s *Store) GetService(id, userId string) (ServicesTable, error) {
+	return queryOne[ServicesTable](s, `
+		select `+serviceColumns+` from services s
+		join projects p on p.id = s.project_id
+		where s.id = $1 and p.user_id = $2`,
+		id, userId)
 }
 
-func (s *SupabaseStore) GetService(id, userId string) (ServicesTable, error) {
-	res, _, err := s.cli.From("services").
-		Select("*, projects!inner(user_id)", "exact", false).
-		Eq("id", id).
-		Eq("projects.user_id", userId).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Single().
-		Execute()
-	if err != nil {
-		return ServicesTable{}, err
-	}
-
-	var table ServicesTable
-	if err := json.Unmarshal(res, &table); err != nil {
-		return ServicesTable{}, err
-	}
-
-	return table, nil
+func (s *Store) GetServiceById(id string) (ServicesTable, error) {
+	return queryOne[ServicesTable](s, `select `+serviceColumns+` from services s where s.id = $1`, id)
 }
 
-func (s *SupabaseStore) GetServiceById(id string) (ServicesTable, error) {
-	res, _, err := s.cli.From("services").
-		Select("*", "exact", false).
-		Eq("id", id).
-		Single().
-		Execute()
-	if err != nil {
-		return ServicesTable{}, err
-	}
-
-	var table ServicesTable
-	if err := json.Unmarshal(res, &table); err != nil {
-		return ServicesTable{}, err
-	}
-
-	return table, nil
+func (s *Store) GetServices(projectId, userId string) ([]ServicesTable, error) {
+	return queryAll[ServicesTable](s, `
+		select `+serviceColumns+` from services s
+		join projects p on p.id = s.project_id
+		where s.project_id = $1 and p.user_id = $2
+		order by s.created_at desc`,
+		projectId, userId)
 }
 
-func (s *SupabaseStore) GetServices(projectId, userId string) ([]ServicesTable, error) {
-	res, _, err := s.cli.From("services").
-		Select("*, projects!inner(user_id)", "exact", false).
-		Eq("project_id", projectId).
-		Eq("projects.user_id", userId).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Execute()
-	if err != nil {
-		return nil, err
-	}
-
-	var table []ServicesTable = []ServicesTable{}
-	if err := json.Unmarshal(res, &table); err != nil {
-		return nil, err
-	}
-
-	return table, nil
+func (s *Store) GetServicesByProjectId(projectId string) ([]ServicesTable, error) {
+	return queryAll[ServicesTable](s, `
+		select `+serviceColumns+` from services s
+		where s.project_id = $1
+		order by s.created_at desc`,
+		projectId)
 }
 
-func (s *SupabaseStore) GetServicesByProjectId(projectId string) ([]ServicesTable, error) {
-	res, _, err := s.cli.From("services").
-		Select("*", "exact", false).
-		Eq("project_id", projectId).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Execute()
-	if err != nil {
-		return nil, err
-	}
-
-	var table []ServicesTable = []ServicesTable{}
-	if err := json.Unmarshal(res, &table); err != nil {
-		return nil, err
-	}
-
-	return table, nil
-}
-
-func (s *SupabaseStore) GetProductionServicesByProjectId(projectId string) ([]ServicesTable, error) {
+func (s *Store) GetProductionServicesByProjectId(projectId string) ([]ServicesTable, error) {
 	all, err := s.GetServicesByProjectId(projectId)
 	if err != nil {
 		return nil, err
@@ -123,86 +70,48 @@ func (s *SupabaseStore) GetProductionServicesByProjectId(projectId string) ([]Se
 	return out, nil
 }
 
-func (s *SupabaseStore) CreateService(userId, projectId, name, image string, domain *string, port int32) (ServicesTable, error) {
-	result := s.cli.Rpc("create_service", "", map[string]interface{}{
-		"p_project_id": projectId,
-		"p_user_id":    userId,
-		"p_name":       name,
-		"p_image":      image,
-		"p_port":       port,
-		"p_domain":     domain,
-	})
-
-	var res ServicesTable
-	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return ServicesTable{}, err
+func (s *Store) CreateService(userId, projectId, name, image string, domain *string, port int32) (ServicesTable, error) {
+	res, err := queryOne[ServicesTable](s, `
+		select `+serviceColumns+` from create_service(
+			p_project_id => $1, p_user_id => $2, p_name => $3, p_image => $4, p_port => $5, p_domain => $6
+		) s`,
+		projectId, userId, name, image, port, domain)
+	if err != nil {
+		return ServicesTable{}, rpcError("create_service", err)
 	}
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return ServicesTable{}, rpcError("create_service", pgErr)
-	}
-
 	return res, nil
 }
 
-func (s *SupabaseStore) UpdateService(id, userId, name, image string, domain *string, port int32) (ServicesTable, error) {
-	result := s.cli.Rpc("update_service", "", map[string]interface{}{
-		"p_id":      id,
-		"p_user_id": userId,
-		"p_name":    name,
-		"p_image":   image,
-		"p_port":    port,
-		"p_domain":  domain,
-	})
-
-	var res ServicesTable
-	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return ServicesTable{}, err
+func (s *Store) UpdateService(id, userId, name, image string, domain *string, port int32) (ServicesTable, error) {
+	res, err := queryOne[ServicesTable](s, `
+		select `+serviceColumns+` from update_service(
+			p_id => $1, p_user_id => $2, p_name => $3, p_image => $4, p_port => $5, p_domain => $6
+		) s`,
+		id, userId, name, image, port, domain)
+	if err != nil {
+		return ServicesTable{}, rpcError("update_service", err)
 	}
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return ServicesTable{}, rpcError("update_service", pgErr)
-	}
-
 	return res, nil
 }
 
-func (s *SupabaseStore) UpdateServiceStatus(id, userId, status string) (ServicesTable, error) {
-	result := s.cli.Rpc("update_service_status", "", map[string]interface{}{
-		"p_id":      id,
-		"p_user_id": userId,
-		"p_status":  status,
-	})
-
-	var res ServicesTable
-	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return ServicesTable{}, err
+func (s *Store) UpdateServiceStatus(id, userId, status string) (ServicesTable, error) {
+	res, err := queryOne[ServicesTable](s, `
+		select `+serviceColumns+` from update_service_status(p_id => $1, p_user_id => $2, p_status => $3) s`,
+		id, userId, status)
+	if err != nil {
+		return ServicesTable{}, rpcError("update_service_status", err)
 	}
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return ServicesTable{}, rpcError("update_service_status", pgErr)
-	}
-
 	return res, nil
 }
 
-func (s *SupabaseStore) DeleteService(id, userId string) error {
-	result := s.cli.Rpc("delete_service", "", map[string]interface{}{
-		"p_id":      id,
-		"p_user_id": userId,
-	})
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return rpcError("delete_service", pgErr)
+func (s *Store) DeleteService(id, userId string) error {
+	if err := exec(s, `select delete_service(p_id => $1, p_user_id => $2)`, id, userId); err != nil {
+		return rpcError("delete_service", err)
 	}
-
 	return nil
 }
 
-func (s *SupabaseStore) GetProductionServices(projectId, userId string) ([]ServicesTable, error) {
+func (s *Store) GetProductionServices(projectId, userId string) ([]ServicesTable, error) {
 	services, err := s.GetServices(projectId, userId)
 	if err != nil {
 		return nil, err

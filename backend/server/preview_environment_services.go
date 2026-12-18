@@ -103,7 +103,7 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 		writeError(w, http.StatusBadRequest, "A project ID, environment ID and service ID are required.", nil)
 		return
 	}
-	if _, err := app.Supabase.GetProject(projectId, claims.Subject); err != nil {
+	if _, err := app.Store.GetProject(projectId, claims.Subject); err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that project.", err)
 		return
 	}
@@ -133,7 +133,7 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 		return
 	}
 
-	children, err := app.Supabase.GetPreviewEnvironmentServices(env.Id)
+	children, err := app.Store.GetPreviewEnvironmentServices(env.Id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the preview environment.", err)
 		return
@@ -149,7 +149,7 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 		writeError(w, http.StatusNotFound, "We couldn't find that service in this preview environment.", nil)
 		return
 	}
-	src, err := app.Supabase.GetPreviewEnvironmentSource(child.SourceType, child.SourceServiceId)
+	src, err := app.Store.GetPreviewEnvironmentSource(child.SourceType, child.SourceServiceId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service in this preview environment.", err)
 		return
@@ -193,7 +193,7 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 	image := ""
 	if child.SourceType == "service" {
 		baseName := strings.TrimSuffix(src.Name, fmt.Sprintf("-pr-%d", env.Pr))
-		if prods, perr := app.Supabase.GetProductionServicesByProjectId(src.ProjectId); perr == nil {
+		if prods, perr := app.Store.GetProductionServicesByProjectId(src.ProjectId); perr == nil {
 			for _, p := range prods {
 				if p.Name == baseName {
 					image = p.Image
@@ -202,14 +202,14 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 			}
 		}
 		if image != "" {
-			if copyRow, cerr := app.Supabase.GetServiceById(child.SourceServiceId); cerr == nil && copyRow.Image != image {
-				if updated, uerr := app.Supabase.UpdateServiceImageById(child.SourceServiceId, image); uerr == nil {
+			if copyRow, cerr := app.Store.GetServiceById(child.SourceServiceId); cerr == nil && copyRow.Image != image {
+				if updated, uerr := app.Store.UpdateServiceImageById(child.SourceServiceId, image); uerr == nil {
 					_ = updated
 				} else {
 					slog.Warn("preview: copy row image update failed", "source", child.SourceServiceId, "err", uerr)
 				}
 			}
-		} else if copyRow, cerr := app.Supabase.GetServiceById(child.SourceServiceId); cerr == nil {
+		} else if copyRow, cerr := app.Store.GetServiceById(child.SourceServiceId); cerr == nil {
 			image = copyRow.Image
 		}
 	} else {
@@ -242,9 +242,9 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 		src.Port = port
 		var perr error
 		if child.SourceType == "service" {
-			_, perr = app.Supabase.UpdateServicePortById(child.SourceServiceId, port)
+			_, perr = app.Store.UpdateServicePortById(child.SourceServiceId, port)
 		} else {
-			_, perr = app.Supabase.UpdateGithubServicePortById(child.SourceServiceId, port)
+			_, perr = app.Store.UpdateGithubServicePortById(child.SourceServiceId, port)
 		}
 		if perr != nil {
 			slog.Warn("preview: copy row port update failed", "source", child.SourceServiceId, "port", port, "err", perr)
@@ -259,7 +259,7 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 
 func (app *Application) previewGithubImage(ctx context.Context, userId string, src store.PreviewEnvironmentSource, env store.PreviewEnvironment) string {
 	baseName := strings.TrimSuffix(src.Name, fmt.Sprintf("-pr-%d", env.Pr))
-	prods, err := app.Supabase.GetProductionGithubServices(src.ProjectId, userId)
+	prods, err := app.Store.GetProductionGithubServices(src.ProjectId, userId)
 	if err != nil {
 		return ""
 	}
@@ -273,7 +273,7 @@ func (app *Application) previewGithubImage(ctx context.Context, userId string, s
 	if prodResourceName == "" {
 		return ""
 	}
-	conn, err := app.Supabase.GetGithubConnection(userId)
+	conn, err := app.Store.GetGithubConnection(userId)
 	if err != nil {
 		return ""
 	}
@@ -302,7 +302,7 @@ func (app *Application) DeletePreviewEnvironmentService(w http.ResponseWriter, r
 		writeError(w, http.StatusBadRequest, "A project ID, environment ID and service ID are required.", nil)
 		return
 	}
-	if _, err := app.Supabase.GetProject(projectId, claims.Subject); err != nil {
+	if _, err := app.Store.GetProject(projectId, claims.Subject); err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that project.", err)
 		return
 	}
@@ -312,7 +312,7 @@ func (app *Application) DeletePreviewEnvironmentService(w http.ResponseWriter, r
 		return
 	}
 
-	children, err := app.Supabase.GetPreviewEnvironmentServices(env.Id)
+	children, err := app.Store.GetPreviewEnvironmentServices(env.Id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the preview environment.", err)
 		return
@@ -328,7 +328,7 @@ func (app *Application) DeletePreviewEnvironmentService(w http.ResponseWriter, r
 		writeError(w, http.StatusNotFound, "We couldn't find that service in this preview environment.", nil)
 		return
 	}
-	src, err := app.Supabase.GetPreviewEnvironmentSource(child.SourceType, child.SourceServiceId)
+	src, err := app.Store.GetPreviewEnvironmentSource(child.SourceType, child.SourceServiceId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service in this preview environment.", err)
 		return
@@ -337,8 +337,8 @@ func (app *Application) DeletePreviewEnvironmentService(w http.ResponseWriter, r
 	ctx := r.Context()
 	previewName := util.PreviewResourceName(src.ResourceName, env.Pr)
 
-	_ = app.Supabase.DeletePreviewEnvironmentServicesBySource(sourceId)
-	if err := app.Supabase.DeletePreviewCopy(claims.Subject, child.SourceType, sourceId); err != nil {
+	_ = app.Store.DeletePreviewEnvironmentServicesBySource(sourceId)
+	if err := app.Store.DeletePreviewCopy(claims.Subject, child.SourceType, sourceId); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't delete the preview service.", err)
 		return
 	}
@@ -358,11 +358,11 @@ func (app *Application) DeletePreviewEnvironmentService(w http.ResponseWriter, r
 		slog.Warn("preview: service infra cleanup failed", "source", sourceId, "namespace", env.Namespace, "err", err)
 	}
 
-	if remaining, err := app.Supabase.GetPreviewEnvironmentServices(env.Id); err == nil && len(remaining) == 0 {
+	if remaining, err := app.Store.GetPreviewEnvironmentServices(env.Id); err == nil && len(remaining) == 0 {
 		if err := app.Deploy.DeleteProject(ctx, env.Namespace); err != nil {
 			slog.Warn("preview: empty namespace cleanup failed", "namespace", env.Namespace, "err", err)
 		}
-		if err := app.Supabase.DeletePreviewEnvironment(env.Id); err != nil {
+		if err := app.Store.DeletePreviewEnvironment(env.Id); err != nil {
 			slog.Warn("preview: empty env cleanup failed", "env_id", env.Id, "err", err)
 		}
 	}
@@ -390,7 +390,7 @@ func (app *Application) GetPreviewEnvironmentServiceLogs(w http.ResponseWriter, 
 		writeError(w, http.StatusUnauthorized, msgUnauthorized, err)
 		return
 	}
-	if _, err := app.Supabase.GetProject(projectId, claims.Subject); err != nil {
+	if _, err := app.Store.GetProject(projectId, claims.Subject); err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that project.", err)
 		return
 	}
@@ -400,7 +400,7 @@ func (app *Application) GetPreviewEnvironmentServiceLogs(w http.ResponseWriter, 
 		return
 	}
 
-	children, err := app.Supabase.GetPreviewEnvironmentServices(env.Id)
+	children, err := app.Store.GetPreviewEnvironmentServices(env.Id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the preview environment.", err)
 		return
@@ -420,7 +420,7 @@ func (app *Application) GetPreviewEnvironmentServiceLogs(w http.ResponseWriter, 
 		writeError(w, http.StatusBadRequest, "Databases don't have log streams.", nil)
 		return
 	}
-	src, err := app.Supabase.GetPreviewEnvironmentSource(child.SourceType, child.SourceServiceId)
+	src, err := app.Store.GetPreviewEnvironmentSource(child.SourceType, child.SourceServiceId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service in this preview environment.", err)
 		return

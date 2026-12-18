@@ -18,7 +18,7 @@ func (app *Application) GetGithubConnections(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	conn, err := app.Supabase.GetGithubConnection(claims.Subject)
+	conn, err := app.Store.GetGithubConnection(claims.Subject)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode([]interface{}{})
@@ -46,7 +46,7 @@ func (app *Application) CreateGithubConnection(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	existing, existingErr := app.Supabase.GetGithubConnection(claims.Subject)
+	existing, existingErr := app.Store.GetGithubConnection(claims.Subject)
 	if existingErr == nil && existing.Id != "" && existing.InstallationId == req.InstallationId {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(existing)
@@ -64,28 +64,28 @@ func (app *Application) CreateGithubConnection(w http.ResponseWriter, r *http.Re
 	}
 
 	if existingErr == nil && existing.Id != "" {
-		if err := app.Supabase.DeleteGithubConnection(existing.Id, claims.Subject); err != nil {
+		if err := app.Store.DeleteGithubConnection(existing.Id, claims.Subject); err != nil {
 			slog.Error("CreateGithubConnection: delete previous connection failed", "user_id", claims.Subject, "connection_id", existing.Id, "err", err)
 			writeError(w, http.StatusInternalServerError, "Couldn't replace the existing GitHub connection.", err)
 			return
 		}
 	}
 
-	if err := app.Supabase.CreateGithubConnection(claims.Subject, req.InstallationId); err != nil {
+	if err := app.Store.CreateGithubConnection(claims.Subject, req.InstallationId); err != nil {
 		slog.Error("CreateGithubConnection failed", "user_id", claims.Subject, "installation_id", req.InstallationId, "err", err)
 		writeError(w, http.StatusInternalServerError, "Couldn't save the GitHub connection.", err)
 		return
 	}
 	slog.Info("CreateGithubConnection success", "user_id", claims.Subject, "installation_id", req.InstallationId)
 
-	conn, err := app.Supabase.GetGithubConnection(claims.Subject)
+	conn, err := app.Store.GetGithubConnection(claims.Subject)
 	if err != nil {
 		slog.Error("GetGithubConnection after create failed", "user_id", claims.Subject, "err", err)
 		writeError(w, http.StatusInternalServerError, "GitHub connection was saved, but we couldn't confirm it. Please refresh.", err)
 		return
 	}
 
-	if err := app.Supabase.RelinkGithubServices(claims.Subject, conn.Id); err != nil {
+	if err := app.Store.RelinkGithubServices(claims.Subject, conn.Id); err != nil {
 		slog.Error("CreateGithubConnection: relink detached services failed", "user_id", claims.Subject, "connection_id", conn.Id, "err", err)
 	}
 
@@ -106,7 +106,7 @@ func (app *Application) DeleteGithubConnection(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if err := app.Supabase.DeleteGithubConnection(connectionId, claims.Subject); err != nil {
+	if err := app.Store.DeleteGithubConnection(connectionId, claims.Subject); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't remove the GitHub connection.", err)
 		return
 	}

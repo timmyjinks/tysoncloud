@@ -24,11 +24,12 @@ func main() {
 		log.Fatal(err)
 	}
 
-	supabaseCli, err := db.NewSupabaseStorage(cfg.Supabase.ProjectURL, cfg.Supabase.APIKey)
+	pool, err := db.NewPool(cfg.Database.URL)
 	if err != nil {
 		panic(err)
 	}
-	supabaseService := store.NewSupabaseStore(supabaseCli)
+	defer pool.Close()
+	storeService := store.New(pool)
 
 	kubernetesService, err := kubernetes.NewKubernetesService(cfg.KubeConfig, cfg.Server.ClusterIp)
 	if err != nil {
@@ -63,7 +64,7 @@ func main() {
 
 	app := &server.Application{
 		Config:       cfg,
-		Supabase:     supabaseService,
+		Store:        storeService,
 		Deploy:       deployService,
 		Github:       githubService,
 		TaskRegistry: taskRegistry,

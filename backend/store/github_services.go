@@ -1,288 +1,124 @@
 package store
 
 import (
-	"encoding/json"
-	"strconv"
 	"time"
 
-	"github.com/supabase-community/postgrest-go"
 	"github.com/timmyjinks/tysoncloud/util"
 )
 
 type GithubServicesTable struct {
-	Id                 string    `json:"id"`
-	ProjectId          string    `json:"project_id"`
-	GithubConnectionId string    `json:"github_connection_id"`
-	RepoId             int64     `json:"repo_id"`
-	RepoName           string    `json:"repo_name"`
-	Name               string    `json:"name"`
-	ResourceName       string    `json:"resource_name"`
-	Status             string    `json:"status"`
-	PublicDomain       string    `json:"public_domain"`
-	PrivateDomain      string    `json:"private_domain"`
-	Port               int32     `json:"port"`
-	RootDir            string    `json:"root_dir"`
-	Branch             string    `json:"branch"`
-	Production         *bool     `json:"production,omitempty"`
-	CreatedAt          time.Time `json:"created_at"`
+	Id                 string    `json:"id" db:"id"`
+	ProjectId          string    `json:"project_id" db:"project_id"`
+	GithubConnectionId string    `json:"github_connection_id" db:"github_connection_id"`
+	RepoId             int64     `json:"repo_id" db:"repo_id"`
+	RepoName           string    `json:"repo_name" db:"repo_name"`
+	Name               string    `json:"name" db:"name"`
+	ResourceName       string    `json:"resource_name" db:"resource_name"`
+	Status             string    `json:"status" db:"status"`
+	PublicDomain       string    `json:"public_domain" db:"public_domain"`
+	PrivateDomain      string    `json:"private_domain" db:"private_domain"`
+	Port               int32     `json:"port" db:"port"`
+	RootDir            string    `json:"root_dir" db:"root_dir"`
+	Branch             string    `json:"branch" db:"branch"`
+	Production         *bool     `json:"production,omitempty" db:"-"`
+	CreatedAt          time.Time `json:"created_at" db:"created_at"`
 }
 
-func (s *SupabaseStore) GetGithubService(id, userId string) (GithubServicesTable, error) {
-	res, _, err := s.cli.From("github_services").
-		Select("*, projects!inner(user_id)", "exact", false).
-		Eq("id", id).
-		Eq("projects.user_id", userId).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Single().
-		Execute()
+const githubServiceColumns = "g.id, g.project_id, coalesce(g.github_connection_id::text, '') as github_connection_id, g.repo_id, g.repo_name, g.name, g.resource_name, g.status, g.public_domain, g.private_domain, g.port, g.root_dir, g.branch, g.created_at"
+
+func (s *Store) GetGithubService(id, userId string) (GithubServicesTable, error) {
+	return queryOne[GithubServicesTable](s, `
+		select `+githubServiceColumns+` from github_services g
+		join projects p on p.id = g.project_id
+		where g.id = $1 and p.user_id = $2`,
+		id, userId)
+}
+
+func (s *Store) GetGithubServices(projectId, userId string) ([]GithubServicesTable, error) {
+	return queryAll[GithubServicesTable](s, `
+		select `+githubServiceColumns+` from github_services g
+		join projects p on p.id = g.project_id
+		where g.project_id = $1 and p.user_id = $2
+		order by g.created_at desc`,
+		projectId, userId)
+}
+
+func (s *Store) CreateGithubService(userId, projectId, name, githubConnectionId, repo string, repoId int64, rootDir string, branch string, domain *string, port int32) (GithubServicesTable, error) {
+	res, err := queryOne[GithubServicesTable](s, `
+		select `+githubServiceColumns+` from create_github_service(
+			p_project_id => $1, p_github_connection_id => $2, p_repo_id => $3, p_user_id => $4, p_repo_name => $5,
+			p_name => $6, p_root_dir => $7, p_branch => $8, p_domain => $9, p_port => $10
+		) g`,
+		projectId, githubConnectionId, repoId, userId, repo, name, rootDir, branch, domain, port)
 	if err != nil {
-		return GithubServicesTable{}, err
+		return GithubServicesTable{}, rpcError("create_github_service", err)
 	}
-
-	var table GithubServicesTable
-	if err := json.Unmarshal(res, &table); err != nil {
-		return GithubServicesTable{}, err
-	}
-
-	return table, nil
-}
-
-func (s *SupabaseStore) GetGithubServices(projectId, userId string) ([]GithubServicesTable, error) {
-	res, _, err := s.cli.From("github_services").
-		Select("*, projects!inner(user_id)", "exact", false).
-		Eq("project_id", projectId).
-		Eq("projects.user_id", userId).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Execute()
-	if err != nil {
-		return nil, err
-	}
-
-	var table []GithubServicesTable = []GithubServicesTable{}
-	if err := json.Unmarshal(res, &table); err != nil {
-		return nil, err
-	}
-
-	return table, nil
-}
-
-func (s *SupabaseStore) CreateGithubService(userId, projectId, name, githubConnectionId, repo string, repoId int64, rootDir string, branch string, domain *string, port int32) (GithubServicesTable, error) {
-	result := s.cli.Rpc("create_github_service", "", map[string]interface{}{
-		"p_project_id":           projectId,
-		"p_github_connection_id": githubConnectionId,
-		"p_repo_id":              repoId,
-		"p_user_id":              userId,
-		"p_repo_name":            repo,
-		"p_name":                 name,
-		"p_root_dir":             rootDir,
-		"p_branch":               branch,
-		"p_domain":               domain,
-		"p_port":                 port,
-	})
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return GithubServicesTable{}, rpcError("create_github_service", pgErr)
-	}
-
-	var res GithubServicesTable
-	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return GithubServicesTable{}, err
-	}
-
 	return res, nil
 }
 
-func (s *SupabaseStore) UpdateGithubService(id, userId, name string, domain *string, port int32, branch *string) (GithubServicesTable, error) {
-	result := s.cli.Rpc("update_github_service", "", map[string]interface{}{
-		"p_id":            id,
-		"p_user_id":       userId,
-		"p_name":          name,
-		"p_port":          port,
-		"p_public_domain": domain,
-		"p_branch":        branch,
-	})
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return GithubServicesTable{}, rpcError("update_github_service", pgErr)
+func (s *Store) UpdateGithubService(id, userId, name string, domain *string, port int32, branch *string) (GithubServicesTable, error) {
+	res, err := queryOne[GithubServicesTable](s, `
+		select `+githubServiceColumns+` from update_github_service(
+			p_id => $1, p_user_id => $2, p_name => $3, p_port => $4, p_public_domain => $5, p_branch => $6
+		) g`,
+		id, userId, name, port, domain, branch)
+	if err != nil {
+		return GithubServicesTable{}, rpcError("update_github_service", err)
 	}
-
-	var res GithubServicesTable
-	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return GithubServicesTable{}, err
-	}
-
 	return res, nil
 }
 
-func (s *SupabaseStore) GetGithubServicesByRepoId(repoId int64) ([]GithubServicesTable, error) {
-	res, _, err := s.cli.From("github_services").
-		Select("*", "exact", false).
-		Eq("repo_id", strconv.FormatInt(repoId, 10)).
-		Execute()
-	if err != nil {
-		return nil, err
-	}
-
-	var table []GithubServicesTable = []GithubServicesTable{}
-	if err := json.Unmarshal(res, &table); err != nil {
-		return nil, err
-	}
-
-	return table, nil
+func (s *Store) GetGithubServicesByRepoId(repoId int64) ([]GithubServicesTable, error) {
+	return queryAll[GithubServicesTable](s, `select `+githubServiceColumns+` from github_services g where g.repo_id = $1`, repoId)
 }
 
-func (s *SupabaseStore) GetGithubServicesByProjectId(projectId string) ([]GithubServicesTable, error) {
-	res, _, err := s.cli.From("github_services").
-		Select("*", "exact", false).
-		Eq("project_id", projectId).
-		Execute()
-	if err != nil {
-		return nil, err
-	}
-
-	var table []GithubServicesTable = []GithubServicesTable{}
-	if err := json.Unmarshal(res, &table); err != nil {
-		return nil, err
-	}
-
-	return table, nil
+func (s *Store) GetGithubServicesByProjectId(projectId string) ([]GithubServicesTable, error) {
+	return queryAll[GithubServicesTable](s, `select `+githubServiceColumns+` from github_services g where g.project_id = $1`, projectId)
 }
 
-func (s *SupabaseStore) UpdateGithubServiceStatus(id, userId, status string) (GithubServicesTable, error) {
-	result := s.cli.Rpc("update_github_service_status", "", map[string]interface{}{
-		"p_id":      id,
-		"p_user_id": userId,
-		"p_status":  status,
-	})
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		if isMissingFunctionError(pgErr) {
-			return s.UpdateGithubServiceStatusById(id, status)
-		}
-		return GithubServicesTable{}, rpcError("update_github_service_status", pgErr)
+func (s *Store) UpdateGithubServiceStatus(id, userId, status string) (GithubServicesTable, error) {
+	res, err := queryOne[GithubServicesTable](s, `
+		update github_services g set status = $3
+		from projects p
+		where g.id = $1 and p.id = g.project_id and p.user_id = $2
+		returning `+githubServiceColumns,
+		id, userId, status)
+	if err != nil {
+		return GithubServicesTable{}, rpcError("update_github_service_status", err)
 	}
-
-	var res GithubServicesTable
-	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return GithubServicesTable{}, err
-	}
-
 	return res, nil
 }
 
-func isMissingFunctionError(pgErr PostgrestError) bool {
-	msg := pgErr.Message
-	return contains(msg, "Could not find the function") || contains(msg, "schema cache")
-}
-
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (func() bool {
-		for i := 0; i <= len(s)-len(substr); i++ {
-			if s[i:i+len(substr)] == substr {
-				return true
-			}
-		}
-		return false
-	})()
-}
-
-func (s *SupabaseStore) UpdateGithubServiceStatusById(id, status string) (GithubServicesTable, error) {
-	result := s.cli.Rpc("update_github_service_status_by_id", "", map[string]interface{}{
-		"p_id":     id,
-		"p_status": status,
-	})
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		if isMissingFunctionError(pgErr) {
-			return s.updateGithubServiceStatusDirect(id, status)
-		}
-		return GithubServicesTable{}, rpcError("update_github_service_status_by_id", pgErr)
+func (s *Store) UpdateGithubServiceStatusById(id, status string) (GithubServicesTable, error) {
+	res, err := queryOne[GithubServicesTable](s, `
+		select `+githubServiceColumns+` from update_github_service_status(p_id => $1, p_status => $2) g`,
+		id, status)
+	if err != nil {
+		return GithubServicesTable{}, rpcError("update_github_service_status", err)
 	}
-
-	var res GithubServicesTable
-	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return GithubServicesTable{}, err
-	}
-
 	return res, nil
 }
 
-func (s *SupabaseStore) updateGithubServiceStatusDirect(id, status string) (GithubServicesTable, error) {
-	res, _, err := s.cli.From("github_services").
-		Update(map[string]interface{}{"status": status}, "", "").
-		Eq("id", id).
-		Execute()
-	if err != nil {
-		return GithubServicesTable{}, err
-	}
-	var arr []GithubServicesTable
-	if err := json.Unmarshal(res, &arr); err == nil && len(arr) == 1 {
-		return arr[0], nil
-	}
-	var single GithubServicesTable
-	if err := json.Unmarshal(res, &single); err != nil {
-		return GithubServicesTable{}, err
-	}
-	return single, nil
+func (s *Store) RelinkGithubServices(userId, connectionId string) error {
+	return exec(s, `
+		update github_services set github_connection_id = $2
+		where github_connection_id is null
+		  and project_id in (select id from projects where user_id = $1)`,
+		userId, connectionId)
 }
 
-func (s *SupabaseStore) RelinkGithubServices(userId, connectionId string) error {
-	projects, err := s.GetProjects(userId)
-	if err != nil {
-		return err
+func (s *Store) DeleteGithubService(id, userId string) error {
+	if err := exec(s, `select delete_github_service(p_id => $1, p_user_id => $2)`, id, userId); err != nil {
+		return rpcError("delete_github_service", err)
 	}
-	if len(projects) == 0 {
-		return nil
-	}
-	projectIds := make([]string, len(projects))
-	for i, p := range projects {
-		projectIds[i] = p.Id
-	}
-	_, _, err = s.cli.From("github_services").
-		Update(map[string]interface{}{"github_connection_id": connectionId}, "", "").
-		Is("github_connection_id", "null").
-		In("project_id", projectIds).
-		Execute()
-	return err
-}
-
-func (s *SupabaseStore) DeleteGithubService(id, userId string) error {
-	result := s.cli.Rpc("delete_github_service", "", map[string]interface{}{
-		"p_id":      id,
-		"p_user_id": userId,
-	})
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return rpcError("delete_github_service", pgErr)
-	}
-
 	return nil
 }
 
-func (s *SupabaseStore) GetGithubServiceById(id string) (GithubServicesTable, error) {
-	res, _, err := s.cli.From("github_services").
-		Select("*", "exact", false).
-		Eq("id", id).
-		Single().
-		Execute()
-	if err != nil {
-		return GithubServicesTable{}, err
-	}
-
-	var table GithubServicesTable
-	if err := json.Unmarshal(res, &table); err != nil {
-		return GithubServicesTable{}, err
-	}
-
-	return table, nil
+func (s *Store) GetGithubServiceById(id string) (GithubServicesTable, error) {
+	return queryOne[GithubServicesTable](s, `select `+githubServiceColumns+` from github_services g where g.id = $1`, id)
 }
 
-func (s *SupabaseStore) GetProductionGithubServices(projectId, userId string) ([]GithubServicesTable, error) {
+func (s *Store) GetProductionGithubServices(projectId, userId string) ([]GithubServicesTable, error) {
 	services, err := s.GetGithubServices(projectId, userId)
 	if err != nil {
 		return nil, err

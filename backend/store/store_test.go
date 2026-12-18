@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -33,9 +34,13 @@ func TestGetPostgresErrorMessage(t *testing.T) {
 }
 
 func TestRPCError(t *testing.T) {
-	err := rpcError("update_status", PostgrestError{Message: "boom"})
+	cause := errors.New("boom")
+	err := rpcError("update_status", cause)
 	if err.Error() != "update_status failed: boom" {
 		t.Fatalf("rpcError = %q", err)
+	}
+	if !errors.Is(err, cause) {
+		t.Fatalf("rpcError should wrap its cause")
 	}
 }
 
@@ -55,42 +60,6 @@ func TestIsProductionRow(t *testing.T) {
 func TestPreviewCopyName(t *testing.T) {
 	if got := PreviewCopyName("web", 12); got != "web-pr-12" {
 		t.Fatalf("PreviewCopyName = %q, want web-pr-12", got)
-	}
-}
-
-func TestIsMissingFunctionError(t *testing.T) {
-	tests := []struct {
-		msg  string
-		want bool
-	}{
-		{"Could not find the function public.update_status(id, status)", true},
-		{"Searched for the function in the schema cache", true},
-		{"permission denied", false},
-		{"", false},
-	}
-	for _, tt := range tests {
-		if got := isMissingFunctionError(PostgrestError{Message: tt.msg}); got != tt.want {
-			t.Errorf("isMissingFunctionError(%q) = %v, want %v", tt.msg, got, tt.want)
-		}
-	}
-}
-
-func TestContains(t *testing.T) {
-	tests := []struct {
-		s, sub string
-		want   bool
-	}{
-		{"hello world", "world", true},
-		{"hello", "hello", true},
-		{"hello", "", true},
-		{"", "", true},
-		{"hi", "hello", false},
-		{"hello", "xyz", false},
-	}
-	for _, tt := range tests {
-		if got := contains(tt.s, tt.sub); got != tt.want {
-			t.Errorf("contains(%q, %q) = %v, want %v", tt.s, tt.sub, got, tt.want)
-		}
 	}
 }
 

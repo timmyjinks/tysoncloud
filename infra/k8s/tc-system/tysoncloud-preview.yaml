@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tc-preview
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tysoncloud-preview
+  namespace: tc-preview
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tysoncloud-preview
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "create", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["secrets", "services", "serviceaccounts"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["referencegrants"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterrolebindings"]
+    verbs: ["get", "list", "create", "patch", "delete", "deletecollection"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    verbs: ["bind"]
+    resourceNames: ["tysoncloud-backend"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tysoncloud-preview
+subjects:
+  - kind: ServiceAccount
+    name: tysoncloud-preview
+    namespace: tc-preview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tysoncloud-preview
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tysoncloud-preview-routes
+  namespace: tc-system
+rules:
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes"]
+    verbs: ["get", "list", "create", "patch", "delete", "deletecollection"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tysoncloud-preview-routes
+  namespace: tc-system
+subjects:
+  - kind: ServiceAccount
+    name: tysoncloud-preview
+    namespace: tc-preview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tysoncloud-preview-routes
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tysoncloud-preview
+  labels:
+    app: tysoncloud-preview
+  namespace: tc-preview
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: tysoncloud-preview
+  template:
+    metadata:
+      labels:
+        app: tysoncloud-preview
+    spec:
+      serviceAccountName: tysoncloud-preview
+      containers:
+        - name: tysoncloud-preview
+          image: timmijinks/tysoncloud-preview
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_TOKEN
+                  name: tysoncloud-preview
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

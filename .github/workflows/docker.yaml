@@ -7,7 +7,7 @@ on:
     paths:
       - backend/**
       - frontend/**
-      - supabase/**
+      - db/**
       - .github/workflows/docker.yaml
   workflow_dispatch:
 
@@ -119,15 +119,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: 2.120.0
+      - name: Install dbmate
+        run: |
+          sudo curl -fsSL -o /usr/local/bin/dbmate https://github.com/amacneil/dbmate/releases/download/v2.39.0/dbmate-linux-amd64
+          sudo chmod +x /usr/local/bin/dbmate
 
       - name: Apply migrations
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: supabase db push --db-url "$SUPABASE_DB_URL"
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: dbmate --no-dump-schema up
 
   update-manifests:
     needs: [migrate, build-backend, build-frontend]

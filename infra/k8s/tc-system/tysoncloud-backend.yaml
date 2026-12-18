@@ -73,15 +73,10 @@ spec:
                 secretKeyRef:
                   key: CLERK_API_KEY
                   name: tysoncloud-backend
-            - name: SUPABASE_URL
+            - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
-                  key: SUPABASE_URL
-                  name: tysoncloud-backend
-            - name: SUPABASE_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  key: SUPABASE_API_KEY
+                  key: DATABASE_URL
                   name: tysoncloud-backend
             - name: GITHUB_WEBHOOK_SECRET
               valueFrom:

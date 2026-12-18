@@ -1,0 +1,185 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tc-preview
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tysoncloud-preview
+  namespace: tc-preview
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tysoncloud-backend
+  namespace: tc-preview
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tysoncloud-preview-backend
+subjects:
+  - kind: ServiceAccount
+    name: tysoncloud-backend
+    namespace: tc-preview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tysoncloud-backend
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tysoncloud-preview
+  namespace: tc-preview
+rules:
+  - apiGroups: [""]
+    resources: ["secrets", "services"]
+    verbs: ["list", "create", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["list", "create", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tysoncloud-preview
+  namespace: tc-preview
+subjects:
+  - kind: ServiceAccount
+    name: tysoncloud-preview
+    namespace: tc-preview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tysoncloud-preview
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tysoncloud-preview-routes
+  namespace: tc-system
+rules:
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes"]
+    verbs: ["list", "create", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tysoncloud-preview-routes
+  namespace: tc-system
+subjects:
+  - kind: ServiceAccount
+    name: tysoncloud-preview
+    namespace: tc-preview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tysoncloud-preview-routes
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: tc-system-routes
+  namespace: tc-preview
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: tc-system
+  to:
+    - group: ""
+      kind: Service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tysoncloud-preview
+  labels:
+    app: tysoncloud-preview
+  namespace: tc-preview
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: tysoncloud-preview
+  template:
+    metadata:
+      labels:
+        app: tysoncloud-preview
+    spec:
+      serviceAccountName: tysoncloud-preview
+      containers:
+        - name: tysoncloud-preview
+          image: timmijinks/tysoncloud-preview
+          env:
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_TOKEN
+                  name: tysoncloud-preview
+            - name: PREVIEW_BACKEND_CLERK_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: CLERK_API_KEY
+                  name: preview-backend
+            - name: PREVIEW_BACKEND_SUPABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  key: SUPABASE_URL
+                  name: preview-backend
+            - name: PREVIEW_BACKEND_SUPABASE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: SUPABASE_API_KEY
+                  name: preview-backend
+            - name: PREVIEW_BACKEND_GITHUB_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_WEBHOOK_SECRET
+                  name: preview-backend
+            - name: PREVIEW_BACKEND_GITHUB_APP_SLUG
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_SLUG
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_BACKEND_GITHUB_APP_ID
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_ID
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_BACKEND_GITHUB_APP_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_PRIVATE_KEY
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_BACKEND_GITHUB_APP_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_CLIENT_ID
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_BACKEND_GITHUB_APP_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_CLIENT_SECRET
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_FRONTEND_VITE_CLERK_PUBLISHABLE_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: VITE_CLERK_PUBLISHABLE_KEY
+                  name: preview-frontend
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

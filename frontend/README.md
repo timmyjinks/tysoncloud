@@ -81,7 +81,7 @@ src/
 
 This scaffold covers the SPA itself. Still open, per the implementation plan:
 
-- **Backend**: Clerk auth middleware, service-role Supabase client, CORS
+- **Backend**: Clerk auth middleware, database client, CORS
   middleware, `ServiceResponse` field-completeness fix, `/logs` route
   cleanup — none of that is in this repo.
 - **`user_id` column type**: if `projects.user_id` (and any RPC `p_user_id`

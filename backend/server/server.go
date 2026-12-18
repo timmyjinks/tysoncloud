@@ -14,7 +14,7 @@ import (
 
 type Application struct {
 	Config       config.Config
-	Supabase     *store.SupabaseStore
+	Store        *store.Store
 	Deploy       *deploy.DeployService
 	Github       *gh.Service
 	TaskRegistry *TaskRegistry

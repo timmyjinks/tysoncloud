@@ -32,7 +32,7 @@ func (app *Application) GithubRepos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conn, err := app.Supabase.GetGithubConnectionByInstallationId(installationId)
+	conn, err := app.Store.GetGithubConnectionByInstallationId(installationId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that GitHub installation.", err)
 		return
@@ -97,7 +97,7 @@ func (app *Application) GetGithubService(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	svc, err := app.Supabase.GetGithubService(githubServiceId, claims.Subject)
+	svc, err := app.Store.GetGithubService(githubServiceId, claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
@@ -151,7 +151,7 @@ func (app *Application) GetGithubServices(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	services, err := app.Supabase.GetProductionGithubServices(projectId, claims.Subject)
+	services, err := app.Store.GetProductionGithubServices(projectId, claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
 		return
@@ -233,7 +233,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	connection, err := app.Supabase.GetGithubConnection(userId)
+	connection, err := app.Store.GetGithubConnection(userId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "No GitHub connection found. Please install the GitHub App first.", err)
 		return
@@ -241,7 +241,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 
 	domainRequested := req.Domain != nil
 
-	res, err := app.Supabase.CreateGithubService(userId, projectId, req.Name, connection.Id, req.Repo, req.RepoId, sanitizedRootDir, sanitizedBranch, req.Domain, req.Port)
+	res, err := app.Store.CreateGithubService(userId, projectId, req.Name, connection.Id, req.Repo, req.RepoId, sanitizedRootDir, sanitizedBranch, req.Domain, req.Port)
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -290,7 +290,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 		}
 
 		emitState("building")
-		if _, statusErr := app.Supabase.UpdateGithubServiceStatus(res.Id, userId, "building"); statusErr != nil {
+		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "building"); statusErr != nil {
 			slog.Warn("failed to mark github service building", "service_id", res.Id, "err", statusErr)
 		}
 
@@ -300,7 +300,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 			slog.Error("failed to get installation token", "service_id", res.Id, "err", err)
 			logFn(`[build] failed to get installation token: ` + err.Error())
 			emitState("failed")
-			if _, statusErr := app.Supabase.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
+			if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 				slog.Error("failed to mark github service failed after token error", "service_id", res.Id, "err", statusErr)
 			}
 			return
@@ -314,14 +314,14 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 			slog.Error("failed to build github service image", "service_id", res.Id, "root_dir", sanitizedRootDir, "branch", sanitizedBranch, "err", err)
 			logFn(`[state] building failed: ` + err.Error())
 			emitState("failed")
-			if _, statusErr := app.Supabase.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
+			if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 				slog.Error("failed to mark github service failed after build error", "service_id", res.Id, "err", statusErr)
 			}
 			return
 		}
 
 		emitState("deploying")
-		if _, statusErr := app.Supabase.UpdateGithubServiceStatus(res.Id, userId, "deploying"); statusErr != nil {
+		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "deploying"); statusErr != nil {
 			slog.Warn("failed to mark github service deploying", "service_id", res.Id, "err", statusErr)
 		}
 
@@ -336,14 +336,14 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 			slog.Error("failed to deploy github service", "service_id", res.Id, "err", err)
 			logFn(`[state] deploying failed: ` + err.Error())
 			emitState("failed")
-			if _, statusErr := app.Supabase.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
+			if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 				slog.Error("failed to mark github service failed after deploy error", "service_id", res.Id, "err", statusErr)
 			}
 			return
 		}
 
 		emitState("running")
-		if _, err := app.Supabase.UpdateGithubServiceStatus(res.Id, userId, "running"); err != nil {
+		if _, err := app.Store.UpdateGithubServiceStatus(res.Id, userId, "running"); err != nil {
 			slog.Error("failed to mark github service running after successful deploy", "service_id", res.Id, "err", err)
 		}
 		logFn(`[state] running image=` + image)
@@ -418,7 +418,7 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 	userId := claims.Subject
 	domainRequested := req.Domain != nil
 
-	existing, err := app.Supabase.GetGithubService(githubServiceId, userId)
+	existing, err := app.Store.GetGithubService(githubServiceId, userId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
@@ -428,7 +428,7 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 		oldBranch = "main"
 	}
 
-	res, err := app.Supabase.UpdateGithubService(githubServiceId, userId, *req.Name, req.Domain, *req.Port, sanitizedBranch)
+	res, err := app.Store.UpdateGithubService(githubServiceId, userId, *req.Name, req.Domain, *req.Port, sanitizedBranch)
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -460,7 +460,7 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 	}
 
 	if sanitizedBranch != nil && *sanitizedBranch != oldBranch {
-		connection, connErr := app.Supabase.GetGithubConnection(userId)
+		connection, connErr := app.Store.GetGithubConnection(userId)
 		if connErr != nil {
 			writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't rebuild from the new branch. Use Redeploy to retry.", connErr)
 			return
@@ -496,14 +496,14 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 		Image:     fallbackImage,
 		Port:      *req.Port,
 	}); err != nil {
-		if _, statusErr := app.Supabase.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
+		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark github service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
 		writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
 		return
 	}
 
-	if _, err := app.Supabase.UpdateGithubServiceStatus(res.Id, userId, "running"); err != nil {
+	if _, err := app.Store.UpdateGithubServiceStatus(res.Id, userId, "running"); err != nil {
 		writeError(w, http.StatusInternalServerError, "Your service was restarted, but we couldn't confirm its status. A refresh will show where things stand.", err)
 		return
 	}
@@ -547,7 +547,7 @@ func (app *Application) buildGithubServiceFromGit(userId string, svc store.Githu
 	}
 
 	emitState("building")
-	if _, statusErr := app.Supabase.UpdateGithubServiceStatus(svc.Id, userId, "building"); statusErr != nil {
+	if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "building"); statusErr != nil {
 		slog.Warn("failed to mark github service building", "service_id", svc.Id, "err", statusErr)
 	}
 
@@ -557,7 +557,7 @@ func (app *Application) buildGithubServiceFromGit(userId string, svc store.Githu
 		slog.Error("failed to get installation token", "service_id", svc.Id, "err", err)
 		logFn(`[build] failed to get installation token: ` + err.Error())
 		emitState("failed")
-		if _, statusErr := app.Supabase.UpdateGithubServiceStatus(svc.Id, userId, "failed"); statusErr != nil {
+		if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark github service failed after token error", "service_id", svc.Id, "err", statusErr)
 		}
 		return
@@ -584,14 +584,14 @@ func (app *Application) buildGithubServiceFromGit(userId string, svc store.Githu
 		slog.Error("failed to build github service image", "service_id", svc.Id, "branch", branch, "root_dir", sanitizedRootDir, "err", err)
 		logFn(`[state] building failed: ` + err.Error())
 		emitState("failed")
-		if _, statusErr := app.Supabase.UpdateGithubServiceStatus(svc.Id, userId, "failed"); statusErr != nil {
+		if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark github service failed after build error", "service_id", svc.Id, "err", statusErr)
 		}
 		return
 	}
 
 	emitState("deploying")
-	if _, statusErr := app.Supabase.UpdateGithubServiceStatus(svc.Id, userId, "deploying"); statusErr != nil {
+	if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "deploying"); statusErr != nil {
 		slog.Warn("failed to mark github service deploying", "service_id", svc.Id, "err", statusErr)
 	}
 
@@ -608,14 +608,14 @@ func (app *Application) buildGithubServiceFromGit(userId string, svc store.Githu
 		slog.Error("failed to deploy github service", "service_id", svc.Id, "err", err)
 		logFn(`[state] deploying failed: ` + err.Error())
 		emitState("failed")
-		if _, statusErr := app.Supabase.UpdateGithubServiceStatus(svc.Id, userId, "failed"); statusErr != nil {
+		if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark github service failed after deploy error", "service_id", svc.Id, "err", statusErr)
 		}
 		return
 	}
 
 	emitState("running")
-	if _, err := app.Supabase.UpdateGithubServiceStatus(svc.Id, userId, "running"); err != nil {
+	if _, err := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "running"); err != nil {
 		slog.Error("failed to mark github service running after successful deploy", "service_id", svc.Id, "err", err)
 	}
 	logFn(`[state] running image=` + image)
@@ -640,7 +640,7 @@ func (app *Application) RedeployGithubService(w http.ResponseWriter, r *http.Req
 	}
 	userId := claims.Subject
 
-	svc, err := app.Supabase.GetGithubService(githubServiceId, userId)
+	svc, err := app.Store.GetGithubService(githubServiceId, userId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
@@ -652,7 +652,7 @@ func (app *Application) RedeployGithubService(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	connection, err := app.Supabase.GetGithubConnection(userId)
+	connection, err := app.Store.GetGithubConnection(userId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "No GitHub connection found. Please install the GitHub App first.", err)
 		return
@@ -701,13 +701,13 @@ func (app *Application) DeleteGithubService(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	svcBefore, err := app.Supabase.GetGithubService(githubServiceId, claims.Subject)
+	svcBefore, err := app.Store.GetGithubService(githubServiceId, claims.Subject)
 	if err != nil || svcBefore.ProjectId != projectId {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
 	}
 
-	if err := app.Supabase.DeleteGithubService(githubServiceId, claims.Subject); err != nil {
+	if err := app.Store.DeleteGithubService(githubServiceId, claims.Subject); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't delete the service.", err)
 		return
 	}
@@ -753,12 +753,12 @@ func (app *Application) DeleteGithubServices(w http.ResponseWriter, r *http.Requ
 	deleted := []string{}
 	failed := []FailedDelete{}
 	for _, id := range req.Ids {
-		svcBefore, err := app.Supabase.GetGithubService(id, claims.Subject)
+		svcBefore, err := app.Store.GetGithubService(id, claims.Subject)
 		if err != nil || svcBefore.ProjectId != projectId {
 			failed = append(failed, FailedDelete{Id: id, Error: "We couldn't find that service."})
 			continue
 		}
-		if err := app.Supabase.DeleteGithubService(id, claims.Subject); err != nil {
+		if err := app.Store.DeleteGithubService(id, claims.Subject); err != nil {
 			failed = append(failed, FailedDelete{Id: id, Error: "Couldn't delete the service."})
 			continue
 		}
@@ -803,7 +803,7 @@ func (app *Application) GetGithubServiceLogs(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusUnauthorized, msgUnauthorized, err)
 		return
 	}
-	svc, err := app.Supabase.GetGithubService(githubServiceId, claims.Subject)
+	svc, err := app.Store.GetGithubService(githubServiceId, claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return

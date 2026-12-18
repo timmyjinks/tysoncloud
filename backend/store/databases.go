@@ -1,104 +1,56 @@
 package store
 
 import (
-	"encoding/json"
 	"time"
 
-	"github.com/supabase-community/postgrest-go"
 	"github.com/timmyjinks/tysoncloud/util"
 )
 
 type DatabasesTable struct {
-	Id             string    `json:"id"`
-	ProjectId      string    `json:"project_id"`
-	Name           string    `json:"name"`
-	Engine         string    `json:"engine"`
-	ResourceName   string    `json:"resource_name"`
-	InternalDomain string    `json:"internal_domain"`
-	Port           int32     `json:"port"`
-	StorageGB      int32     `json:"storage"`
-	Production     *bool     `json:"production,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
+	Id             string    `json:"id" db:"id"`
+	ProjectId      string    `json:"project_id" db:"project_id"`
+	Name           string    `json:"name" db:"name"`
+	Engine         string    `json:"engine" db:"engine"`
+	ResourceName   string    `json:"resource_name" db:"resource_name"`
+	InternalDomain string    `json:"internal_domain" db:"internal_domain"`
+	Port           int32     `json:"port" db:"port"`
+	StorageGB      int32     `json:"storage" db:"storage"`
+	Production     *bool     `json:"production,omitempty" db:"-"`
+	CreatedAt      time.Time `json:"created_at" db:"created_at"`
 }
 
-func (s *SupabaseStore) GetDatabase(id, userId string) (DatabasesTable, error) {
-	res, _, err := s.cli.From("databases").
-		Select("*, projects!inner(user_id)", "exact", false).
-		Eq("id", id).
-		Eq("projects.user_id", userId).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Single().
-		Execute()
-	if err != nil {
-		return DatabasesTable{}, err
-	}
+const databaseColumns = "d.id, d.project_id, d.name, d.engine, d.resource_name, d.internal_domain, d.port, d.storage, d.created_at"
 
-	var table DatabasesTable
-	if err := json.Unmarshal(res, &table); err != nil {
-		return DatabasesTable{}, err
-	}
-
-	return table, nil
+func (s *Store) GetDatabase(id, userId string) (DatabasesTable, error) {
+	return queryOne[DatabasesTable](s, `
+		select `+databaseColumns+` from databases d
+		join projects p on p.id = d.project_id
+		where d.id = $1 and p.user_id = $2`,
+		id, userId)
 }
 
-func (s *SupabaseStore) GetDatabaseById(id string) (DatabasesTable, error) {
-	res, _, err := s.cli.From("databases").
-		Select("*", "exact", false).
-		Eq("id", id).
-		Single().
-		Execute()
-	if err != nil {
-		return DatabasesTable{}, err
-	}
-
-	var table DatabasesTable
-	if err := json.Unmarshal(res, &table); err != nil {
-		return DatabasesTable{}, err
-	}
-
-	return table, nil
+func (s *Store) GetDatabaseById(id string) (DatabasesTable, error) {
+	return queryOne[DatabasesTable](s, `select `+databaseColumns+` from databases d where d.id = $1`, id)
 }
 
-func (s *SupabaseStore) GetDatabases(projectId, userId string) ([]DatabasesTable, error) {
-	res, _, err := s.cli.From("databases").
-		Select("*, projects!inner(user_id)", "exact", false).
-		Eq("project_id", projectId).
-		Eq("projects.user_id", userId).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Execute()
-
-	if err != nil {
-		return nil, err
-	}
-
-	var table []DatabasesTable = []DatabasesTable{}
-	if err := json.Unmarshal(res, &table); err != nil {
-		return nil, err
-	}
-
-	return table, nil
+func (s *Store) GetDatabases(projectId, userId string) ([]DatabasesTable, error) {
+	return queryAll[DatabasesTable](s, `
+		select `+databaseColumns+` from databases d
+		join projects p on p.id = d.project_id
+		where d.project_id = $1 and p.user_id = $2
+		order by d.created_at desc`,
+		projectId, userId)
 }
 
-func (s *SupabaseStore) GetDatabasesByProjectId(projectId string) ([]DatabasesTable, error) {
-	res, _, err := s.cli.From("databases").
-		Select("*", "exact", false).
-		Eq("project_id", projectId).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Execute()
-
-	if err != nil {
-		return nil, err
-	}
-
-	var table []DatabasesTable = []DatabasesTable{}
-	if err := json.Unmarshal(res, &table); err != nil {
-		return nil, err
-	}
-
-	return table, nil
+func (s *Store) GetDatabasesByProjectId(projectId string) ([]DatabasesTable, error) {
+	return queryAll[DatabasesTable](s, `
+		select `+databaseColumns+` from databases d
+		where d.project_id = $1
+		order by d.created_at desc`,
+		projectId)
 }
 
-func (s *SupabaseStore) GetProductionDatabasesByProjectId(projectId string) ([]DatabasesTable, error) {
+func (s *Store) GetProductionDatabasesByProjectId(projectId string) ([]DatabasesTable, error) {
 	all, err := s.GetDatabasesByProjectId(projectId)
 	if err != nil {
 		return nil, err
@@ -112,65 +64,36 @@ func (s *SupabaseStore) GetProductionDatabasesByProjectId(projectId string) ([]D
 	return out, nil
 }
 
-func (s *SupabaseStore) CreateDatabase(userId, projectId, name, engine string, port, storageGB int32) (DatabasesTable, error) {
-	result := s.cli.Rpc("create_database", "", map[string]interface{}{
-		"p_project_id": projectId,
-		"p_user_id":    userId,
-		"p_name":       name,
-		"p_engine":     engine,
-		"p_port":       port,
-		"p_storage_gb": storageGB,
-	})
-
-	var res DatabasesTable
-	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return DatabasesTable{}, err
+func (s *Store) CreateDatabase(userId, projectId, name, engine string, port, storageGB int32) (DatabasesTable, error) {
+	res, err := queryOne[DatabasesTable](s, `
+		select `+databaseColumns+` from create_database(
+			p_project_id => $1, p_user_id => $2, p_name => $3, p_engine => $4, p_port => $5, p_storage_gb => $6
+		) d`,
+		projectId, userId, name, engine, port, storageGB)
+	if err != nil {
+		return DatabasesTable{}, rpcError("create_database", err)
 	}
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return DatabasesTable{}, rpcError("create_database", pgErr)
-	}
-
 	return res, nil
 }
 
-func (s *SupabaseStore) UpdateDatabase(id, userId, name string, storageGB int32) (DatabasesTable, error) {
-	result := s.cli.Rpc("update_database", "", map[string]interface{}{
-		"p_id":         id,
-		"p_user_id":    userId,
-		"p_name":       name,
-		"p_storage_gb": storageGB,
-	})
-
-	var res DatabasesTable
-	if err := json.Unmarshal([]byte(result), &res); err != nil {
-		return DatabasesTable{}, err
+func (s *Store) UpdateDatabase(id, userId, name string, storageGB int32) (DatabasesTable, error) {
+	res, err := queryOne[DatabasesTable](s, `
+		select `+databaseColumns+` from update_database(p_id => $1, p_user_id => $2, p_name => $3, p_storage_gb => $4) d`,
+		id, userId, name, storageGB)
+	if err != nil {
+		return DatabasesTable{}, rpcError("update_database", err)
 	}
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return DatabasesTable{}, rpcError("update_database", pgErr)
-	}
-
 	return res, nil
 }
 
-func (s *SupabaseStore) DeleteDatabase(id, userId string) error {
-	result := s.cli.Rpc("delete_database", "", map[string]interface{}{
-		"p_id":      id,
-		"p_user_id": userId,
-	})
-
-	var pgErr PostgrestError
-	if err := json.Unmarshal([]byte(result), &pgErr); err == nil && pgErr.Message != "" {
-		return rpcError("delete_database", pgErr)
+func (s *Store) DeleteDatabase(id, userId string) error {
+	if err := exec(s, `select delete_database(p_id => $1, p_user_id => $2)`, id, userId); err != nil {
+		return rpcError("delete_database", err)
 	}
-
 	return nil
 }
 
-func (s *SupabaseStore) GetProductionDatabases(projectId, userId string) ([]DatabasesTable, error) {
+func (s *Store) GetProductionDatabases(projectId, userId string) ([]DatabasesTable, error) {
 	databases, err := s.GetDatabases(projectId, userId)
 	if err != nil {
 		return nil, err

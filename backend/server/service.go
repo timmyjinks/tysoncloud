@@ -29,7 +29,7 @@ func (app *Application) GetService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	service, err := app.Supabase.GetService(serviceId, claims.Subject)
+	service, err := app.Store.GetService(serviceId, claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
@@ -75,7 +75,7 @@ func (app *Application) GetServices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	services, err := app.Supabase.GetProductionServices(projectId, claims.Subject)
+	services, err := app.Store.GetProductionServices(projectId, claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
 		return
@@ -113,7 +113,7 @@ func (app *Application) GetServiceLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	service, err := app.Supabase.GetService(serviceId, claims.Subject)
+	service, err := app.Store.GetService(serviceId, claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
@@ -213,7 +213,7 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 
 	domainRequested := service.Domain != nil
 
-	res, err := app.Supabase.CreateService(userId, projectId, service.Name, service.Image, service.Domain, service.Port)
+	res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, service.Domain, service.Port)
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -239,14 +239,14 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 		Image:     service.Image,
 		Port:      service.Port,
 	}); err != nil {
-		if _, statusErr := app.Supabase.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
+		if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
 		writeError(w, http.StatusInternalServerError, "Your service was created, but we couldn't start it. A refresh will show its current status.", err)
 		return
 	}
 
-	if _, err := app.Supabase.UpdateServiceStatus(res.Id, userId, "running"); err != nil {
+	if _, err := app.Store.UpdateServiceStatus(res.Id, userId, "running"); err != nil {
 		writeError(w, http.StatusInternalServerError, "Your service was started, but we couldn't confirm its status. A refresh will show where things stand.", err)
 		return
 	}
@@ -318,7 +318,7 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 
 	domainRequested := service.Domain != nil
 
-	res, err := app.Supabase.UpdateService(serviceId, userId, *service.Name, *service.Image, service.Domain, *service.Port)
+	res, err := app.Store.UpdateService(serviceId, userId, *service.Name, *service.Image, service.Domain, *service.Port)
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -344,14 +344,14 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 		Image:     *service.Image,
 		Port:      *service.Port,
 	}); err != nil {
-		if _, statusErr := app.Supabase.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
+		if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
 		writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
 		return
 	}
 
-	if _, err := app.Supabase.UpdateServiceStatus(res.Id, userId, "running"); err != nil {
+	if _, err := app.Store.UpdateServiceStatus(res.Id, userId, "running"); err != nil {
 		writeError(w, http.StatusInternalServerError, "Your service was restarted, but we couldn't confirm its status. A refresh will show where things stand.", err)
 		return
 	}
@@ -376,13 +376,13 @@ func (app *Application) DeleteService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	service, err := app.Supabase.GetService(serviceId, claims.Subject)
+	service, err := app.Store.GetService(serviceId, claims.Subject)
 	if err != nil || service.ProjectId != projectId {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
 	}
 
-	if err := app.Supabase.DeleteService(serviceId, claims.Subject); err != nil {
+	if err := app.Store.DeleteService(serviceId, claims.Subject); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't delete the service.", err)
 		return
 	}
@@ -424,13 +424,13 @@ func (app *Application) DeleteServices(w http.ResponseWriter, r *http.Request) {
 	deleted := []string{}
 	failed := []FailedDelete{}
 	for _, serviceId := range req.Ids {
-		service, err := app.Supabase.GetService(serviceId, claims.Subject)
+		service, err := app.Store.GetService(serviceId, claims.Subject)
 		if err != nil || service.ProjectId != projectId {
 			failed = append(failed, FailedDelete{Id: serviceId, Error: "We couldn't find that service."})
 			continue
 		}
 
-		if err := app.Supabase.DeleteService(serviceId, claims.Subject); err != nil {
+		if err := app.Store.DeleteService(serviceId, claims.Subject); err != nil {
 			failed = append(failed, FailedDelete{Id: serviceId, Error: "Couldn't delete the service."})
 			continue
 		}

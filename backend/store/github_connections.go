@@ -1,81 +1,43 @@
 package store
 
 import (
-	"encoding/json"
+	"strconv"
 	"time"
 )
 
 type GithubConnectionsTable struct {
-	Id             string    `json:"id,omitempty"`
-	UserId         string    `json:"user_id"`
-	InstallationId int64     `json:"installation_id"`
-	CreatedAt      time.Time `json:"created_at,omitempty"`
+	Id             string    `json:"id,omitempty" db:"id"`
+	UserId         string    `json:"user_id" db:"user_id"`
+	InstallationId int64     `json:"installation_id" db:"installation_id"`
+	CreatedAt      time.Time `json:"created_at,omitempty" db:"created_at"`
 }
 
-func (s *SupabaseStore) GetGithubConnection(userId string) (GithubConnectionsTable, error) {
-	res, _, err := s.cli.From("github_connections").
-		Select("*", "exact", false).
-		Eq("user_id", userId).
-		Single().
-		Execute()
+const githubConnectionColumns = "id, user_id, installation_id, created_at"
+
+func (s *Store) GetGithubConnection(userId string) (GithubConnectionsTable, error) {
+	return queryOne[GithubConnectionsTable](s, `select `+githubConnectionColumns+` from github_connections where user_id = $1`, userId)
+}
+
+func (s *Store) GetGithubConnectionByInstallationId(installationId string) (GithubConnectionsTable, error) {
+	id, err := strconv.ParseInt(installationId, 10, 64)
 	if err != nil {
 		return GithubConnectionsTable{}, err
 	}
-
-	var table GithubConnectionsTable
-	if err := json.Unmarshal(res, &table); err != nil {
-		return GithubConnectionsTable{}, err
-	}
-
-	return table, nil
+	return queryOne[GithubConnectionsTable](s, `select `+githubConnectionColumns+` from github_connections where installation_id = $1`, id)
 }
 
-func (s *SupabaseStore) GetGithubConnectionByInstallationId(installationId string) (GithubConnectionsTable, error) {
-	res, _, err := s.cli.From("github_connections").
-		Select("*", "exact", false).
-		Eq("installation_id", installationId).
-		Single().
-		Execute()
-	if err != nil {
-		return GithubConnectionsTable{}, err
-	}
-
-	var table GithubConnectionsTable
-	if err := json.Unmarshal(res, &table); err != nil {
-		return GithubConnectionsTable{}, err
-	}
-
-	return table, nil
+func (s *Store) CreateGithubConnection(userId string, installationId int64) error {
+	return exec(s, `insert into github_connections (user_id, installation_id) values ($1, $2)`, userId, installationId)
 }
 
-func (s *SupabaseStore) CreateGithubConnection(userId string, installationId int64) error {
-	_, _, err := s.cli.From("github_connections").Insert(GithubConnectionsTable{
-		UserId:         userId,
-		InstallationId: installationId,
-	}, false, "", "", "").Execute()
+func (s *Store) DeleteGithubConnection(id, userId string) error {
+	return exec(s, `delete from github_connections where id = $1 and user_id = $2`, id, userId)
+}
+
+func (s *Store) DeleteGithubConnectionByInstallationId(installationId string) error {
+	id, err := strconv.ParseInt(installationId, 10, 64)
 	if err != nil {
 		return err
 	}
-	return nil
-}
-
-func (s *SupabaseStore) DeleteGithubConnection(id, userId string) error {
-	_, _, err := s.cli.From("github_connections").Delete("", "").
-		Eq("id", id).
-		Eq("user_id", userId).
-		Execute()
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func (s *SupabaseStore) DeleteGithubConnectionByInstallationId(installationId string) error {
-	_, _, err := s.cli.From("github_connections").Delete("", "").
-		Eq("installation_id", installationId).
-		Execute()
-	if err != nil {
-		return err
-	}
-	return nil
+	return exec(s, `delete from github_connections where installation_id = $1`, id)
 }

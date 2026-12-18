@@ -22,12 +22,12 @@ func (app *Application) GetVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := app.Supabase.GetService(serviceId, claims.Subject); err != nil {
+	if _, err := app.Store.GetService(serviceId, claims.Subject); err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
 	}
 
-	volume, err := app.Supabase.GetVolume(serviceId)
+	volume, err := app.Store.GetVolume(serviceId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "This service doesn't have a volume attached.", err)
 		return
@@ -76,13 +76,13 @@ func (app *Application) CreateVolume(w http.ResponseWriter, r *http.Request) {
 
 	userId := claims.Subject
 
-	service, err := app.Supabase.GetService(serviceId, userId)
+	service, err := app.Store.GetService(serviceId, userId)
 	if err != nil || service.ProjectId != projectId {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
 	}
 
-	if _, err := app.Supabase.CreateVolume(serviceId, userId, volume.MountPath, volume.StorageGB); err != nil {
+	if _, err := app.Store.CreateVolume(serviceId, userId, volume.MountPath, volume.StorageGB); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't attach the volume.", err)
 		return
 	}
@@ -120,13 +120,13 @@ func (app *Application) DeleteVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	service, err := app.Supabase.GetService(serviceId, claims.Subject)
+	service, err := app.Store.GetService(serviceId, claims.Subject)
 	if err != nil || service.ProjectId != projectId {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
 	}
 
-	if err := app.Supabase.DeleteVolume(serviceId, claims.Subject); err != nil {
+	if err := app.Store.DeleteVolume(serviceId, claims.Subject); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't detach the volume.", err)
 		return
 	}

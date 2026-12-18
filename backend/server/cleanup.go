@@ -61,7 +61,7 @@ func (app *Application) rollbackProjectConfig(rb *configRollback) {
 
 	for i := range rb.volumesCreated {
 		service := rb.serviceTables[i]
-		if err := app.Supabase.DeleteVolume(service.Id, rb.userId); err != nil {
+		if err := app.Store.DeleteVolume(service.Id, rb.userId); err != nil {
 			slog.Error("rollback: failed to delete volume", "project_id", rb.projectId, "service_id", service.Id, "err", err)
 		}
 	}
@@ -78,14 +78,14 @@ func (app *Application) rollbackProjectConfig(rb *configRollback) {
 
 	for j := range rb.databaseTables {
 		database := rb.databaseTables[j]
-		if err := app.Supabase.DeleteDatabase(database.Id, rb.userId); err != nil {
+		if err := app.Store.DeleteDatabase(database.Id, rb.userId); err != nil {
 			slog.Error("rollback: failed to delete database", "project_id", rb.projectId, "database_id", database.Id, "err", err)
 		}
 	}
 
 	for i := range rb.serviceTables {
 		service := rb.serviceTables[i]
-		if err := app.Supabase.DeleteService(service.Id, rb.userId); err != nil {
+		if err := app.Store.DeleteService(service.Id, rb.userId); err != nil {
 			slog.Error("rollback: failed to delete service", "project_id", rb.projectId, "service_id", service.Id, "err", err)
 		}
 	}

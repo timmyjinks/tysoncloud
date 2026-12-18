@@ -24,7 +24,7 @@ func (app *Application) GetDatabase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	database, err := app.Supabase.GetDatabase(databaseId, claims.Subject)
+	database, err := app.Store.GetDatabase(databaseId, claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that database.", err)
 		return
@@ -69,7 +69,7 @@ func (app *Application) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	databases, err := app.Supabase.GetProductionDatabases(projectId, claims.Subject)
+	databases, err := app.Store.GetProductionDatabases(projectId, claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's databases.", err)
 		return
@@ -110,7 +110,7 @@ func (app *Application) CreateDatabase(w http.ResponseWriter, r *http.Request) {
 
 	userId := claims.Subject
 
-	res, err := app.Supabase.CreateDatabase(userId, projectId, database.Name, database.Engine, port, database.StorageGB)
+	res, err := app.Store.CreateDatabase(userId, projectId, database.Name, database.Engine, port, database.StorageGB)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't create the database.", err)
 		return
@@ -169,7 +169,7 @@ func (app *Application) UpdateDatabase(w http.ResponseWriter, r *http.Request) {
 
 	userId := claims.Subject
 
-	res, err := app.Supabase.UpdateDatabase(databaseId, userId, *database.Name, *database.StorageGB)
+	res, err := app.Store.UpdateDatabase(databaseId, userId, *database.Name, *database.StorageGB)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't save the database.", err)
 		return
@@ -205,13 +205,13 @@ func (app *Application) DeleteDatabase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	database, err := app.Supabase.GetDatabase(databaseId, claims.Subject)
+	database, err := app.Store.GetDatabase(databaseId, claims.Subject)
 	if err != nil || database.ProjectId != projectId {
 		writeError(w, http.StatusNotFound, "We couldn't find that database.", err)
 		return
 	}
 
-	if err := app.Supabase.DeleteDatabase(databaseId, claims.Subject); err != nil {
+	if err := app.Store.DeleteDatabase(databaseId, claims.Subject); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't delete the database.", err)
 		return
 	}
@@ -255,13 +255,13 @@ func (app *Application) DeleteDatabases(w http.ResponseWriter, r *http.Request) 
 	deleted := []string{}
 	failed := []FailedDelete{}
 	for _, databaseId := range req.Ids {
-		database, err := app.Supabase.GetDatabase(databaseId, claims.Subject)
+		database, err := app.Store.GetDatabase(databaseId, claims.Subject)
 		if err != nil || database.ProjectId != projectId {
 			failed = append(failed, FailedDelete{Id: databaseId, Error: "We couldn't find that database."})
 			continue
 		}
 
-		if err := app.Supabase.DeleteDatabase(databaseId, claims.Subject); err != nil {
+		if err := app.Store.DeleteDatabase(databaseId, claims.Subject); err != nil {
 			failed = append(failed, FailedDelete{Id: databaseId, Error: "Couldn't delete the database."})
 			continue
 		}

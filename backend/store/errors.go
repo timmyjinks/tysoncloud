@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-func rpcError(op string, pgErr PostgrestError) error {
-	return fmt.Errorf("%s failed: %s", op, pgErr.Message)
+func rpcError(op string, err error) error {
+	return fmt.Errorf("%s failed: %w", op, err)
 }
 
 func errUnknownPreviewSourceType(t string) error {

@@ -11,7 +11,7 @@ import (
 
 type Config struct {
 	Server     Server
-	Supabase   Supabase
+	Database   Database
 	Github     Github
 	Registry   Registry
 	KubeConfig string `env:"KUBECONFIG"`
@@ -40,9 +40,8 @@ type Registry struct {
 	URL string `env:"REGISTRY_URL"`
 }
 
-type Supabase struct {
-	ProjectURL string `env:"SUPABASE_URL"`
-	APIKey     string `env:"SUPABASE_API_KEY"`
+type Database struct {
+	URL string `env:"DATABASE_URL"`
 }
 
 func Load() (Config, error) {
@@ -58,9 +57,8 @@ func Load() (Config, error) {
 			ClusterIp:      getString("CLUSTER_IP", "192.168.0.18"),
 			MaxProjects:    getInt("MAX_PROJECTS", 10),
 		},
-		Supabase: Supabase{
-			ProjectURL: getStringOrDie("SUPABASE_URL"),
-			APIKey:     getStringOrDie("SUPABASE_API_KEY"),
+		Database: Database{
+			URL: getStringOrDie("DATABASE_URL"),
 		},
 		Github: Github{
 			WebhookSecret:       getStringOrDie("GITHUB_WEBHOOK_SECRET"),

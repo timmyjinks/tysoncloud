@@ -4,8 +4,7 @@ import "testing"
 
 func setRequired(t *testing.T) {
 	t.Setenv("CLERK_API_KEY", "sk_test")
-	t.Setenv("SUPABASE_URL", "https://supabase.example")
-	t.Setenv("SUPABASE_API_KEY", "anon")
+	t.Setenv("DATABASE_URL", "postgres://user:pass@db.example/neondb")
 	t.Setenv("GITHUB_WEBHOOK_SECRET", "whsec")
 }
 
@@ -25,7 +24,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Server.AllowedOrigins != "" {
 		t.Errorf("AllowedOrigins = %q, want empty (server falls back to production origins)", cfg.Server.AllowedOrigins)
 	}
-	if cfg.Server.ClerkApiKey != "sk_test" || cfg.Supabase.ProjectURL != "https://supabase.example" || cfg.Supabase.APIKey != "anon" {
+	if cfg.Server.ClerkApiKey != "sk_test" || cfg.Database.URL != "postgres://user:pass@db.example/neondb" {
 		t.Errorf("required values not loaded: %+v", cfg)
 	}
 	if cfg.Registry.URL == "" || cfg.KubeConfig == "" || cfg.Server.ClusterIp == "" {
@@ -49,7 +48,7 @@ func TestLoadOverrides(t *testing.T) {
 }
 
 func TestLoadPanicsWithoutRequired(t *testing.T) {
-	for _, missing := range []string{"CLERK_API_KEY", "SUPABASE_URL", "SUPABASE_API_KEY", "GITHUB_WEBHOOK_SECRET"} {
+	for _, missing := range []string{"CLERK_API_KEY", "DATABASE_URL", "GITHUB_WEBHOOK_SECRET"} {
 		t.Run(missing, func(t *testing.T) {
 			setRequired(t)
 			t.Setenv(missing, "")

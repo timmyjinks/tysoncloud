@@ -27,7 +27,7 @@ func newTestService(t *testing.T, objects ...runtime.Object) (*KubernetesService
 	cs := fake.NewClientset(objects...)
 	gw := gatewayfake.NewClientset()
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	return NewKubernetesServiceWithClients("10.0.0.1", cs, gw, dyn), cs, gw, dyn
+	return NewKubernetesServiceWithClients("10.0.0.1", "prod", cs, gw, dyn), cs, gw, dyn
 }
 
 func TestCreateDeployment(t *testing.T) {
@@ -201,7 +201,7 @@ func TestNamespace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get namespace: %v", err)
 	}
-	if ns.Labels["managed-by"] != "tysoncloud" {
+	if ns.Labels["managed-by"] != "tysoncloud" || ns.Labels["tysoncloud.dev/instance"] != "prod" {
 		t.Fatalf("labels = %v", ns.Labels)
 	}
 
@@ -210,6 +210,38 @@ func TestNamespace(t *testing.T) {
 	}
 	if _, err := cs.CoreV1().Namespaces().Get(ctx, testNS, metav1.GetOptions{}); err == nil {
 		t.Fatalf("namespace still exists after delete")
+	}
+}
+
+func TestListManagedNamespacesScopedToInstance(t *testing.T) {
+	ctx := context.Background()
+	tenant := func(name string, labels map[string]string) runtime.Object {
+		labels["managed-by"] = "tysoncloud"
+		return &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels}}
+	}
+	objects := []runtime.Object{
+		tenant("proj-prod", map[string]string{"tysoncloud.dev/instance": "prod"}),
+		tenant("proj-legacy", map[string]string{}),
+		tenant("proj-preview", map[string]string{"tysoncloud.dev/instance": "tc-dev-feat-x"}),
+		tenant("proj-other", map[string]string{"tysoncloud.dev/instance": "tc-dev-feat-y"}),
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system"}},
+	}
+
+	cases := map[string][]string{
+		"prod":          {"proj-legacy", "proj-prod"},
+		"tc-dev-feat-x": {"proj-preview"},
+	}
+	for instance, want := range cases {
+		cs := fake.NewClientset(objects...)
+		svc := NewKubernetesServiceWithClients("10.0.0.1", instance, cs, gatewayfake.NewClientset(), dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+		got, err := svc.ListManagedNamespaces(ctx)
+		if err != nil {
+			t.Fatalf("%s: ListManagedNamespaces: %v", instance, err)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: namespaces = %v, want %v", instance, got, want)
+		}
 	}
 }
 

@@ -16,6 +16,22 @@ metadata:
   namespace: tc-preview
 ---
 apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tysoncloud-preview-backend
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "create", "patch", "delete"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["rolebindings"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    verbs: ["bind"]
+    resourceNames: ["tysoncloud-backend"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   name: tysoncloud-preview-backend
@@ -26,7 +42,99 @@ subjects:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: tysoncloud-backend
+  name: tysoncloud-preview-backend
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tysoncloud-preview-tenants
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tysoncloud-preview-tenants
+subjects:
+  - kind: ServiceAccount
+    name: tysoncloud-preview
+    namespace: tc-preview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tysoncloud-preview-tenants
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: preview-namespaces
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["namespaces"]
+  matchConditions:
+    - name: preview-service-accounts
+      expression: >-
+        request.userInfo.username in [
+          "system:serviceaccount:tc-preview:tysoncloud-backend",
+          "system:serviceaccount:tc-preview:tysoncloud-preview"
+        ]
+  validations:
+    - expression: >-
+        request.operation == "CREATE" ||
+        oldObject.metadata.?labels[?"tysoncloud.dev/instance"].orValue("").startsWith("dev-")
+      message: previews can only change namespaces labelled tysoncloud.dev/instance=dev-*
+    - expression: >-
+        request.operation == "DELETE" ||
+        object.metadata.?labels[?"tysoncloud.dev/instance"].orValue("").startsWith("dev-")
+      message: preview namespaces must be labelled tysoncloud.dev/instance=dev-*
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: preview-namespaces
+spec:
+  policyName: preview-namespaces
+  validationActions: ["Deny"]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: preview-backend-rolebindings
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["rolebindings"]
+  matchConditions:
+    - name: preview-backend
+      expression: request.userInfo.username == "system:serviceaccount:tc-preview:tysoncloud-backend"
+  validations:
+    - expression: namespaceObject.metadata.?labels[?"tysoncloud.dev/instance"].orValue("").startsWith("dev-")
+      message: preview backends can only bind roles in namespaces labelled tysoncloud.dev/instance=dev-*
+    - expression: object.roleRef.kind == "ClusterRole" && object.roleRef.name == "tysoncloud-backend"
+      message: preview backends can only bind the tysoncloud-backend ClusterRole
+    - expression: >-
+        object.subjects.all(s, s.kind == "ServiceAccount" &&
+          s.namespace == "tc-preview" && s.name == "tysoncloud-backend")
+      message: preview backends can only bind their own service account
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: preview-backend-rolebindings
+spec:
+  policyName: preview-backend-rolebindings
+  validationActions: ["Deny"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

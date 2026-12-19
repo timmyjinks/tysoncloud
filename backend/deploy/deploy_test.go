@@ -164,7 +164,11 @@ func TestReconcileProjectsAppliesNetworkPolicy(t *testing.T) {
 		Name:   "proj-legacy",
 		Labels: map[string]string{"managed-by": "tysoncloud"},
 	}}
-	d, cs, _ := newTestDeploy(t, legacy)
+	system := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
+		Name:   "tc-system",
+		Labels: map[string]string{"managed-by": "tysoncloud"},
+	}}
+	d, cs, _ := newTestDeploy(t, legacy, system)
 	if err := d.CreateProject(ctx, testNS); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -180,6 +184,14 @@ func TestReconcileProjectsAppliesNetworkPolicy(t *testing.T) {
 		if len(policies.Items) != 2 {
 			t.Fatalf("%s: network policies = %d, want 2", ns, len(policies.Items))
 		}
+		if _, err := cs.RbacV1().RoleBindings(ns).Get(ctx, "tysoncloud-backend", metav1.GetOptions{}); err != nil {
+			t.Fatalf("%s: role binding: %v", ns, err)
+		}
+	}
+	policies, _ := cs.NetworkingV1().NetworkPolicies("tc-system").List(ctx, metav1.ListOptions{})
+	bindings, _ := cs.RbacV1().RoleBindings("tc-system").List(ctx, metav1.ListOptions{})
+	if len(policies.Items) != 0 || len(bindings.Items) != 0 {
+		t.Fatalf("tc-system reconciled as a project: %d policies, %d role bindings", len(policies.Items), len(bindings.Items))
 	}
 }
 

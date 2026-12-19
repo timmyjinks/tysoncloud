@@ -16,8 +16,10 @@ spec:
         namespaces:
           from: Selector
           selector:
-            matchLabels:
-              managed-by: tysoncloud
+            matchExpressions:
+              - key: managed-by
+                operator: In
+                values: ["tysoncloud", "tysoncloud-preview"]
     - name: https-wildcard-base
       port: 443
       hostname: "*.tysonjenkins.dev"
@@ -26,8 +28,10 @@ spec:
         namespaces:
           from: Selector
           selector:
-            matchLabels:
-              managed-by: tysoncloud
+            matchExpressions:
+              - key: managed-by
+                operator: In
+                values: ["tysoncloud", "tysoncloud-preview"]
       tls:
         mode: Terminate
         certificateRefs:

@@ -11,22 +11,6 @@ metadata:
   namespace: tc-preview
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: tysoncloud-preview-backend
-rules:
-  - apiGroups: [""]
-    resources: ["namespaces"]
-    verbs: ["get", "list", "create", "patch", "delete"]
-  - apiGroups: ["rbac.authorization.k8s.io"]
-    resources: ["rolebindings"]
-    verbs: ["get", "create", "patch"]
-  - apiGroups: ["rbac.authorization.k8s.io"]
-    resources: ["clusterroles"]
-    verbs: ["bind"]
-    resourceNames: ["tysoncloud-backend"]
----
-apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   name: tysoncloud-preview-backend
@@ -37,29 +21,7 @@ subjects:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: tysoncloud-preview-backend
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: tysoncloud-preview-tenants
-rules:
-  - apiGroups: [""]
-    resources: ["namespaces"]
-    verbs: ["list", "delete"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: tysoncloud-preview-tenants
-subjects:
-  - kind: ServiceAccount
-    name: tysoncloud-preview
-    namespace: tc-preview
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: tysoncloud-preview-tenants
+  name: tysoncloud-backend
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -73,6 +35,9 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["list", "create", "patch", "delete"]
+  - apiGroups: ["gateway.networking.k8s.io"]
+    resources: ["httproutes"]
+    verbs: ["list", "create", "patch", "delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -87,27 +52,3 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: tysoncloud-preview
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: tysoncloud-preview-routes
-  namespace: tc-system
-rules:
-  - apiGroups: ["gateway.networking.k8s.io"]
-    resources: ["httproutes"]
-    verbs: ["list", "create", "patch", "delete"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: tysoncloud-preview-routes
-  namespace: tc-system
-subjects:
-  - kind: ServiceAccount
-    name: tysoncloud-preview
-    namespace: tc-preview
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: tysoncloud-preview-routes

@@ -1,17 +1,3 @@
-apiVersion: gateway.networking.k8s.io/v1beta1
-kind: ReferenceGrant
-metadata:
-  name: tc-system-routes
-  namespace: tc-preview
-spec:
-  from:
-    - group: gateway.networking.k8s.io
-      kind: HTTPRoute
-      namespace: tc-system
-  to:
-    - group: ""
-      kind: Service
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:

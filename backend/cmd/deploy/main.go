@@ -28,7 +28,7 @@ func main() {
 	}
 	supabaseService := store.NewSupabaseStore(supabaseCli)
 
-	kubernetesService, err := kubernetes.NewKubernetesService(cfg.KubeConfig, cfg.Server.ClusterIp, cfg.Server.TenantInstance)
+	kubernetesService, err := kubernetes.NewKubernetesService(cfg.KubeConfig, cfg.Server.ClusterIp, cfg.Server.TenantInstance, cfg.Server.TenantServiceAccount)
 	if err != nil {
 		panic(err)
 	}

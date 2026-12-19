@@ -18,12 +18,13 @@ type Config struct {
 }
 
 type Server struct {
-	Addr           string `env:"ADDR"`
-	AllowedOrigins string `env:"ALLOWED_ORIGINS"`
-	ClerkApiKey    string `env:"CLERK_API_KEY"`
-	ClusterIp      string `env:"CLUSTER_IP"`
-	MaxProjects    int    `env:"MAX_PROJECTS"`
-	TenantInstance string `env:"TENANT_INSTANCE"`
+	Addr                 string `env:"ADDR"`
+	AllowedOrigins       string `env:"ALLOWED_ORIGINS"`
+	ClerkApiKey          string `env:"CLERK_API_KEY"`
+	ClusterIp            string `env:"CLUSTER_IP"`
+	MaxProjects          int    `env:"MAX_PROJECTS"`
+	TenantInstance       string `env:"TENANT_INSTANCE"`
+	TenantServiceAccount string `env:"TENANT_SERVICE_ACCOUNT"`
 }
 
 type Github struct {
@@ -53,12 +54,13 @@ func Load() (Config, error) {
 
 	return Config{
 		Server: Server{
-			Addr:           getString("ADDR", ":8080"),
-			AllowedOrigins: getString("ALLOWED_ORIGINS", ""),
-			ClerkApiKey:    getStringOrDie("CLERK_API_KEY"),
-			ClusterIp:      getString("CLUSTER_IP", "192.168.0.18"),
-			MaxProjects:    getInt("MAX_PROJECTS", 10),
-			TenantInstance: getString("TENANT_INSTANCE", "prod"),
+			Addr:                 getString("ADDR", ":8080"),
+			AllowedOrigins:       getString("ALLOWED_ORIGINS", ""),
+			ClerkApiKey:          getStringOrDie("CLERK_API_KEY"),
+			ClusterIp:            getString("CLUSTER_IP", "192.168.0.18"),
+			MaxProjects:          getInt("MAX_PROJECTS", 10),
+			TenantInstance:       getString("TENANT_INSTANCE", "prod"),
+			TenantServiceAccount: getString("TENANT_SERVICE_ACCOUNT", ""),
 		},
 		Supabase: Supabase{
 			ProjectURL: getStringOrDie("SUPABASE_URL"),

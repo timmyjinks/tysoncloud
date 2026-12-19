@@ -27,7 +27,7 @@ func newTestService(t *testing.T, objects ...runtime.Object) (*KubernetesService
 	cs := fake.NewClientset(objects...)
 	gw := gatewayfake.NewClientset()
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	return NewKubernetesServiceWithClients("10.0.0.1", "prod", cs, gw, dyn), cs, gw, dyn
+	return NewKubernetesServiceWithClients("10.0.0.1", "prod", "", cs, gw, dyn), cs, gw, dyn
 }
 
 func TestCreateDeployment(t *testing.T) {
@@ -213,6 +213,34 @@ func TestNamespace(t *testing.T) {
 	}
 }
 
+func TestNamespaceBindsTenantServiceAccount(t *testing.T) {
+	ctx := context.Background()
+	for serviceAccount, want := range map[string]int{"": 0, "tc-preview:tysoncloud-backend": 1} {
+		cs := fake.NewClientset()
+		svc := NewKubernetesServiceWithClients("10.0.0.1", "dev-feat-x", serviceAccount, cs, gatewayfake.NewClientset(), dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+		if err := svc.CreateNamespace(ctx, testNS); err != nil {
+			t.Fatalf("%q: CreateNamespace: %v", serviceAccount, err)
+		}
+		list, err := cs.RbacV1().RoleBindings(testNS).List(ctx, metav1.ListOptions{})
+		if err != nil {
+			t.Fatalf("%q: list role bindings: %v", serviceAccount, err)
+		}
+		if len(list.Items) != want {
+			t.Fatalf("%q: role bindings = %d, want %d", serviceAccount, len(list.Items), want)
+		}
+		if want == 0 {
+			continue
+		}
+		rb := list.Items[0]
+		if rb.RoleRef.Kind != "ClusterRole" || rb.RoleRef.Name != "tysoncloud-backend" {
+			t.Errorf("roleRef = %+v", rb.RoleRef)
+		}
+		if len(rb.Subjects) != 1 || rb.Subjects[0].Kind != "ServiceAccount" || rb.Subjects[0].Namespace != "tc-preview" || rb.Subjects[0].Name != "tysoncloud-backend" {
+			t.Errorf("subjects = %+v", rb.Subjects)
+		}
+	}
+}
+
 func TestListManagedNamespacesScopedToInstance(t *testing.T) {
 	ctx := context.Background()
 	tenant := func(name string, labels map[string]string) runtime.Object {
@@ -233,7 +261,7 @@ func TestListManagedNamespacesScopedToInstance(t *testing.T) {
 	}
 	for instance, want := range cases {
 		cs := fake.NewClientset(objects...)
-		svc := NewKubernetesServiceWithClients("10.0.0.1", instance, cs, gatewayfake.NewClientset(), dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
+		svc := NewKubernetesServiceWithClients("10.0.0.1", instance, "", cs, gatewayfake.NewClientset(), dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()))
 		got, err := svc.ListManagedNamespaces(ctx)
 		if err != nil {
 			t.Fatalf("%s: ListManagedNamespaces: %v", instance, err)

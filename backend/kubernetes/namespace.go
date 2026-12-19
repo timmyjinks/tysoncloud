@@ -3,16 +3,19 @@ package kubernetes
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/timmyjinks/tysoncloud/util"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	appcorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	appmetav1 "k8s.io/client-go/applyconfigurations/meta/v1"
+	apprbacv1 "k8s.io/client-go/applyconfigurations/rbac/v1"
 )
 
 const (
 	instanceLabel = "tysoncloud.dev/instance"
 	prodInstance  = "prod"
+	tenantRole    = "tysoncloud-backend"
 )
 
 func (d *KubernetesService) CreateNamespace(ctx context.Context, namespace string) error {
@@ -34,10 +37,34 @@ func (d *KubernetesService) CreateNamespace(ctx context.Context, namespace strin
 	}, metav1.ApplyOptions{
 		FieldManager: "tysoncloud",
 	})
-	if err != nil {
+	if err != nil || d.TenantServiceAccount == "" {
 		return err
 	}
-	return nil
+
+	subjectNamespace, subjectName, _ := strings.Cut(d.TenantServiceAccount, ":")
+	_, err = d.clientset.RbacV1().RoleBindings(namespace).Apply(ctx, &apprbacv1.RoleBindingApplyConfiguration{
+		TypeMetaApplyConfiguration: appmetav1.TypeMetaApplyConfiguration{
+			APIVersion: util.StringPtr("rbac.authorization.k8s.io/v1"),
+			Kind:       util.StringPtr("RoleBinding"),
+		},
+		ObjectMetaApplyConfiguration: &appmetav1.ObjectMetaApplyConfiguration{
+			Name:      util.StringPtr(tenantRole),
+			Namespace: util.StringPtr(namespace),
+		},
+		RoleRef: &apprbacv1.RoleRefApplyConfiguration{
+			APIGroup: util.StringPtr("rbac.authorization.k8s.io"),
+			Kind:     util.StringPtr("ClusterRole"),
+			Name:     util.StringPtr(tenantRole),
+		},
+		Subjects: []apprbacv1.SubjectApplyConfiguration{{
+			Kind:      util.StringPtr("ServiceAccount"),
+			Namespace: util.StringPtr(subjectNamespace),
+			Name:      util.StringPtr(subjectName),
+		}},
+	}, metav1.ApplyOptions{
+		FieldManager: "tysoncloud",
+	})
+	return err
 }
 
 func (d *KubernetesService) DeleteNamespace(ctx context.Context, namespace string) error {

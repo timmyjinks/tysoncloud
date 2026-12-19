@@ -21,7 +21,7 @@ subjects:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: tysoncloud-backend
+  name: tysoncloud-backend-cluster
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

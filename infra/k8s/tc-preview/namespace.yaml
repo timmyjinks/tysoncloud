@@ -1,0 +1,6 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tc-preview
+  labels:
+    managed-by: tysoncloud-preview

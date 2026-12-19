@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tysoncloud-preview
+  labels:
+    app: tysoncloud-preview
+  namespace: tc-preview
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: tysoncloud-preview
+  template:
+    metadata:
+      labels:
+        app: tysoncloud-preview
+    spec:
+      serviceAccountName: tysoncloud-preview
+      containers:
+        - name: tysoncloud-preview
+          image: timmijinks/tysoncloud-preview
+          env:
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_TOKEN
+                  name: tysoncloud-preview
+            - name: PREVIEW_BACKEND_CLERK_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: CLERK_API_KEY
+                  name: preview-backend
+            - name: PREVIEW_BACKEND_SUPABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  key: SUPABASE_URL
+                  name: preview-backend
+            - name: PREVIEW_BACKEND_SUPABASE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: SUPABASE_API_KEY
+                  name: preview-backend
+            - name: PREVIEW_BACKEND_GITHUB_WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_WEBHOOK_SECRET
+                  name: preview-backend
+            - name: PREVIEW_BACKEND_GITHUB_APP_SLUG
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_SLUG
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_BACKEND_GITHUB_APP_ID
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_ID
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_BACKEND_GITHUB_APP_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_PRIVATE_KEY
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_BACKEND_GITHUB_APP_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_CLIENT_ID
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_BACKEND_GITHUB_APP_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: GITHUB_APP_CLIENT_SECRET
+                  name: preview-backend
+                  optional: true
+            - name: PREVIEW_FRONTEND_VITE_CLERK_PUBLISHABLE_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: VITE_CLERK_PUBLISHABLE_KEY
+                  name: preview-frontend
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

@@ -33,18 +33,14 @@ metadata:
   name: tysoncloud-backend
   namespace: tc-system
 ---
-# Least-privilege role for the API: exactly the resources/verbs used in
-# backend/kubernetes/*.go. Server-side Apply needs create+patch; nothing here
-# can touch RBAC, nodes, or cluster-scoped objects other than namespaces.
+# What the backends may do inside a project namespace: exactly the
+# resources/verbs used in backend/kubernetes/*.go. Only granted through the
+# RoleBinding CreateNamespace applies in each project namespace.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: tysoncloud-backend
 rules:
-  - apiGroups: [""]
-    resources: ["namespaces"]
-    # list: startup reconcile of managed-by=tysoncloud namespaces.
-    verbs: ["get", "list", "create", "patch", "delete"]
   - apiGroups: [""]
     resources: ["secrets", "services", "persistentvolumeclaims", "resourcequotas", "limitranges"]
     verbs: ["get", "create", "patch", "delete"]
@@ -71,23 +67,9 @@ rules:
     resources: ["clusters"]
     verbs: ["get", "create", "patch", "delete"]
 ---
-# Named differently from the old cluster-admin binding because roleRef is
-# immutable; Flux prunes the old `tysoncloud-backend` binding.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: tysoncloud-backend-scoped
-subjects:
-  - kind: ServiceAccount
-    name: tysoncloud-backend
-    namespace: tc-system
-roleRef:
-  kind: ClusterRole
-  name: tysoncloud-backend
-  apiGroup: rbac.authorization.k8s.io
----
-# Cluster-wide rights the backend keeps once project access moves to the
-# RoleBinding CreateNamespace applies in each project namespace.
+# The backend's only cluster-wide rights: manage namespaces and bind
+# tysoncloud-backend inside them. admission-policy.yaml limits both to
+# project namespaces.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

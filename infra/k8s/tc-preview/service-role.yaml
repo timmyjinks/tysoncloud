@@ -7,7 +7,7 @@ metadata:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: tysoncloud-backend
+  name: tysoncloud-preview-backend
   namespace: tc-preview
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -16,7 +16,7 @@ metadata:
   name: tysoncloud-preview-backend
 subjects:
   - kind: ServiceAccount
-    name: tysoncloud-backend
+    name: tysoncloud-preview-backend
     namespace: tc-preview
 roleRef:
   apiGroup: rbac.authorization.k8s.io

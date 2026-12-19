@@ -1,0 +1,68 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: backend-namespaces
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["namespaces"]
+  matchConditions:
+    - name: backend
+      expression: >-
+        request.userInfo.username in [
+          "system:serviceaccount:tc-system:tysoncloud-backend",
+          "system:serviceaccount:tc-preview:tysoncloud-preview-backend"
+        ]
+  validations:
+    - expression: request.name.startsWith("proj-") || request.name.startsWith("prev-")
+      message: the backend can only manage project namespaces (proj-* and prev-*)
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: backend-namespaces
+spec:
+  policyName: backend-namespaces
+  validationActions: ["Deny"]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: backend-rolebindings
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["rolebindings"]
+  matchConditions:
+    - name: backend
+      expression: >-
+        request.userInfo.username in [
+          "system:serviceaccount:tc-system:tysoncloud-backend",
+          "system:serviceaccount:tc-preview:tysoncloud-preview-backend"
+        ]
+  validations:
+    - expression: request.namespace.startsWith("proj-") || request.namespace.startsWith("prev-")
+      message: the backend can only bind roles in project namespaces (proj-* and prev-*)
+    - expression: object.roleRef.kind == "ClusterRole" && object.roleRef.name == "tysoncloud-backend"
+      message: the backend can only bind the tysoncloud-backend ClusterRole
+    - expression: >-
+        object.subjects.all(s, s.kind == "ServiceAccount" && (
+          (s.namespace == "tc-system" && s.name == "tysoncloud-backend") ||
+          (s.namespace == "tc-preview" && s.name == "tysoncloud-preview-backend")))
+      message: the backend can only bind the two backend service accounts
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: backend-rolebindings
+spec:
+  policyName: backend-rolebindings
+  validationActions: ["Deny"]

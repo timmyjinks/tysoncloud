@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"strings"
 
 	"github.com/timmyjinks/tysoncloud/util"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -81,7 +82,9 @@ func (d *KubernetesService) ListManagedNamespaces(ctx context.Context) ([]string
 	}
 	names := make([]string, 0, len(list.Items))
 	for _, ns := range list.Items {
-		names = append(names, ns.Name)
+		if strings.HasPrefix(ns.Name, "proj-") || strings.HasPrefix(ns.Name, "prev-") {
+			names = append(names, ns.Name)
+		}
 	}
 	return names, nil
 }

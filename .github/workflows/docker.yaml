@@ -2,8 +2,6 @@ name: build-and-push
 
 on:
   push:
-    branches:
-      - main
     paths:
       - backend/**
       - frontend/**
@@ -112,6 +110,7 @@ jobs:
           provenance: true
 
   migrate:
+    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     permissions:
       contents: read

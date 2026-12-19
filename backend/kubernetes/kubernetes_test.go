@@ -205,6 +205,21 @@ func TestNamespace(t *testing.T) {
 		t.Fatalf("labels = %v", ns.Labels)
 	}
 
+	rb, err := cs.RbacV1().RoleBindings(testNS).Get(ctx, "tysoncloud-backend", metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("get role binding: %v", err)
+	}
+	if rb.RoleRef.Kind != "ClusterRole" || rb.RoleRef.Name != "tysoncloud-backend" {
+		t.Errorf("roleRef = %+v", rb.RoleRef)
+	}
+	var subjects []string
+	for _, s := range rb.Subjects {
+		subjects = append(subjects, s.Kind+":"+s.Namespace+"/"+s.Name)
+	}
+	if want := []string{"ServiceAccount:tc-system/tysoncloud-backend", "ServiceAccount:tc-preview/tysoncloud-preview-backend"}; !slices.Equal(subjects, want) {
+		t.Errorf("subjects = %v, want %v", subjects, want)
+	}
+
 	if err := svc.DeleteNamespace(ctx, testNS); err != nil {
 		t.Fatalf("DeleteNamespace: %v", err)
 	}

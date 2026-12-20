@@ -1,6 +1,4 @@
 creation_rules:
-  # Kubernetes Secrets under infra/k8s, decrypted in-cluster by Flux
-  # (kustomize-controller, `sops-age` secret in flux-system).
   - path_regex: ^infra/k8s/.*\.sops\.ya?ml$
     encrypted_regex: ^(data|stringData)$
     age: REPLACE_WITH_AGE_PUBLIC_KEY

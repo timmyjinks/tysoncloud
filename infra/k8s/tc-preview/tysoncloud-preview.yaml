@@ -22,6 +22,16 @@ spec:
         - name: tysoncloud-preview
           image: timmijinks/tysoncloud-preview
           env:
+            - name: BACKEND_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: tysoncloud-preview-backend-token
+            - name: BACKEND_CA_CRT
+              valueFrom:
+                secretKeyRef:
+                  key: ca.crt
+                  name: tysoncloud-preview-backend-token
             - name: GITHUB_TOKEN
               valueFrom:
                 secretKeyRef:

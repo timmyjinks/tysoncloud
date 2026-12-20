@@ -1,0 +1,4 @@
+creation_rules:
+  - path_regex: ^infra/k8s/.*\.sops\.ya?ml$
+    encrypted_regex: ^(data|stringData)$
+    age: age1mrp3m7jf7eld74yv6yj4va3k6ucn3jtqsr0us6ju5a0qhgucuckqg5qw96

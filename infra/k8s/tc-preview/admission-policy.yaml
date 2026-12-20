@@ -1,0 +1,59 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: preview-namespaces
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["namespaces"]
+  matchConditions:
+    - name: controller
+      expression: request.userInfo.username == "system:serviceaccount:tc-preview:tysoncloud-preview"
+  validations:
+    - expression: request.name.startsWith("tc-dev-")
+      message: the preview controller can only manage preview namespaces (tc-dev-*)
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: preview-namespaces
+spec:
+  policyName: preview-namespaces
+  validationActions: ["Deny"]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: preview-rolebindings
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["rolebindings"]
+  matchConditions:
+    - name: controller
+      expression: request.userInfo.username == "system:serviceaccount:tc-preview:tysoncloud-preview"
+  validations:
+    - expression: request.namespace.startsWith("tc-dev-")
+      message: the preview controller can only bind roles in preview namespaces (tc-dev-*)
+    - expression: object.roleRef.kind == "ClusterRole" && object.roleRef.name == "tysoncloud-preview"
+      message: the preview controller can only bind the tysoncloud-preview ClusterRole
+    - expression: >-
+        object.subjects.all(s, s.kind == "ServiceAccount" &&
+          s.namespace == "tc-preview" && s.name == "tysoncloud-preview")
+      message: the preview controller can only bind itself
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: preview-rolebindings
+spec:
+  policyName: preview-rolebindings
+  validationActions: ["Deny"]

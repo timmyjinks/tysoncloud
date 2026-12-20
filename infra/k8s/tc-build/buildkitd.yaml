@@ -1,0 +1,156 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: buildkitd
+  namespace: tc-build
+  labels:
+    app: buildkitd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: buildkitd
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: buildkitd
+    spec:
+      serviceAccountName: buildkitd
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: buildkitd
+          # Pinned to match the buildctl client in backend/cmd/deploy/Dockerfile.
+          image: moby/buildkit:v0.23.2@sha256:ddd1ca44b21eda906e81ab14a3d467fa6c39cd73b9a39df1196210edcb8db59e
+          # buildkitd reads its cert only at startup. The copy lets the
+          # liveness probe restart it once cert-manager renews the cert.
+          command:
+            - sh
+            - -c
+            - >-
+              cp /certs/tls.crt /tmp/served.crt &&
+              exec buildkitd
+              --addr tcp://0.0.0.0:1234
+              --addr unix:///run/buildkit/buildkitd.sock
+              --tlscacert /certs/ca.crt
+              --tlscert /certs/tls.crt
+              --tlskey /certs/tls.key
+          ports:
+            - containerPort: 1234
+              name: grpc
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command: ["buildctl", "--addr", "unix:///run/buildkit/buildkitd.sock", "debug", "workers"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - cmp -s /certs/tls.crt /tmp/served.crt && buildctl --addr unix:///run/buildkit/buildkitd.sock debug workers
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+          # Still privileged. Rootless buildkitd is the next step.
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: 2000m
+              memory: 5Gi
+          volumeMounts:
+            - name: tls
+              mountPath: /certs
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/buildkit
+      volumes:
+        - name: tls
+          secret:
+            secretName: buildkitd-server-tls
+            defaultMode: 0400
+        - name: state
+          emptyDir:
+            sizeLimit: 30Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: buildkitd
+  namespace: tc-build
+  labels:
+    app: buildkitd
+spec:
+  selector:
+    app: buildkitd
+  ports:
+    - name: grpc
+      port: 1234
+      targetPort: 1234
+      protocol: TCP
+---
+# Only the prod and preview backends can reach buildkitd, and builds can only
+# reach DNS, the registry and the public internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: buildkitd
+  namespace: tc-build
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tc-system
+          podSelector:
+            matchLabels:
+              app: tysoncloud-backend
+        - namespaceSelector:
+            matchLabels:
+              managed-by: tysoncloud-preview
+          podSelector:
+            matchLabels:
+              app: tysoncloud-backend
+      ports:
+        - port: 1234
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tc-system
+          podSelector:
+            matchLabels:
+              app: registry
+      ports:
+        - port: 5000
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tc-build
+  labels:
+    app.kubernetes.io/part-of: tysoncloud
+    pod-security.kubernetes.io/enforce: privileged

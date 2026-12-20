@@ -86,9 +86,31 @@ spec:
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
+  name: tc-build
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cert-manager
+
+  interval: 10m
+  path: ./infra/k8s/tc-build
+  prune: true
+  wait: true
+  timeout: 10m
+
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
   name: tc-system
   namespace: flux-system
 spec:
+  dependsOn:
+    - name: tc-build
+
   interval: 10m
   path: ./infra/k8s/tc-system
   decryption:

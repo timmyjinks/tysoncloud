@@ -113,3 +113,13 @@ spec:
       ports:
         - port: 5000
           protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tc-build
+          podSelector:
+            matchLabels:
+              app: buildkitd
+      ports:
+        - port: 5000
+          protocol: TCP

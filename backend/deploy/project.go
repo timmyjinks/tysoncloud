@@ -37,6 +37,7 @@ func (d *DeployService) ReconcileProjects(ctx context.Context) error {
 			func(ctx context.Context, ns string) error { return d.svc.CreateNetworkPolicy(ctx, ns, d.svc.ClusterIP) },
 			d.svc.CreateResourceQuota,
 			d.svc.CreateLimitRange,
+			d.svc.ReconcileRegistryPullSecret,
 		} {
 			if err := apply(ctx, namespace); err != nil {
 				slog.Error("reconcile project namespace failed", "namespace", namespace, "err", err)

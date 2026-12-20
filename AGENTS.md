@@ -46,7 +46,7 @@ pnpm dev      # http://localhost:3000
 
 Full local stack, including BuildKit and a local registry: `docker compose up --build` from the repo root. It needs a root `.env` (see `README.md`).
 
-Git hooks (once per clone): `brew install lefthook gitleaks && lefthook install`. Pre-commit scans staged changes for secrets and vets Go; pre-push runs `govulncheck`. CI runs the same checks in `security.yaml`, so skipping a hook only delays the failure. A reviewed false positive goes in `.gitleaksignore` with a comment saying why.
+Git hooks (once per clone): `brew install lefthook gitleaks && lefthook install`. Pre-commit scans staged changes for secrets and vets Go; pre-push runs `govulncheck`. CI runs the same checks in `security.yaml`, so skipping a hook only delays the failure. A reviewed false positive goes in `.gitleaks.toml` as an allowlist scoped to its file and exact value.
 
 Migrations: `supabase db start` applies everything in `supabase/migrations/` to a fresh database. CI does the same, so a new migration has to apply cleanly from scratch.
 

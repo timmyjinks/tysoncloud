@@ -1,6 +1,0 @@
-# Registry auth fixture in a test: base64 of "user:pass" / "other:secret".
-2f2fbfb221891669fdb1b781d74218c9bc0c0953:backend/kubernetes/kubernetes_test.go:generic-api-key:493
-470b578d6aabc7dadcf6260b2c408e1343750064:backend/kubernetes/kubernetes_test.go:generic-api-key:505
-ce794f5bf6d3c4771b71fa74b2f9189fb495cdb5:backend/kubernetes/kubernetes_test.go:generic-api-key:505
-# Placeholder value in the README's example .env.
-fa6837dd467929389a6c887d998cb47e6df45ec6:README.md:generic-api-key:98

@@ -1,0 +1,14 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake registry auth in test fixtures (base64 of other:secret)"
+condition = "AND"
+paths = ['''^backend/kubernetes/kubernetes_test\.go$''']
+regexes = ['''^b3RoZXI6c2VjcmV0$''']
+
+[[allowlists]]
+description = "Placeholder key in the README's example .env"
+condition = "AND"
+paths = ['''^README\.md$''']
+regexes = ['''^CLERK_API_KEY=sk_test_\.\.\.$''']

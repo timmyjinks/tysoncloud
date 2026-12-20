@@ -60,4 +60,5 @@ Migrations: `supabase db start` applies everything in `supabase/migrations/` to 
 - **Domains:** the agreed direction is a `domains` table, with each service table referencing it through a plain `domain_id` foreign key. Today the schema still has `public_domains`.
 - **Secrets:** commit Kubernetes Secrets only as SOPS-encrypted `*.sops.yaml` files under `infra/k8s/` (rules in `.sops.yaml`, decrypted by Flux). Never commit a plaintext Secret or an age private key.
 - **Errors:** return errors through `writeError` (`backend/server/errors.go`) with a public message plus the internal error. The internal error is logged, and on 5xx a cause from `extractCause` is added to the message, so don't wrap secrets or internal details into errors that can reach a 5xx.
+- **Cluster troubleshooting:** use the `tysoncloud-readonly` kube context (ServiceAccount `tc-system/claude`, bound by `infra/k8s/tc-readonly/`). It can read workloads, logs and events in `tc-system`, `tc-preview` and `tc-build`, but not Secrets or any other namespace.
 - **Tests:** put Go tests next to the code they cover (`*_test.go`). Run the race-enabled test command before you call backend work done.

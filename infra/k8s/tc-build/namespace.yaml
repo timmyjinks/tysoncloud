@@ -4,4 +4,6 @@ metadata:
   name: tc-build
   labels:
     app.kubernetes.io/part-of: tysoncloud
+    # Not baseline: rootless buildkitd needs Unconfined seccomp/AppArmor and
+    # procMount Unmasked. Nothing here runs privileged.
     pod-security.kubernetes.io/enforce: privileged

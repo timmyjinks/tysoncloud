@@ -91,6 +91,10 @@ metadata:
 spec:
   interval: 10m
   path: ./infra/k8s/tc-system
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
   prune: true
   wait: true
   timeout: 10m
@@ -110,6 +114,10 @@ spec:
 
   interval: 10m
   path: ./infra/k8s/tc-preview
+  decryption:
+    provider: sops
+    secretRef:
+      name: sops-age
   prune: true
   wait: true
   timeout: 10m

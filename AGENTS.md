@@ -58,5 +58,6 @@ Migrations: `supabase db start` applies everything in `supabase/migrations/` to 
 - **Auth:** every route except the logs websocket goes through Clerk header auth. Project-scoped routes must also go through `RequireProjectOwner` (`backend/server/authz.go`). Handlers rely on that check before they touch the Kubernetes namespace named by `{project_id}`.
 - **Schema changes:** add a new timestamped file in `supabase/migrations/`, never edit an existing one. Update the matching struct in `backend/store/` to match.
 - **Domains:** the agreed direction is a `domains` table, with each service table referencing it through a plain `domain_id` foreign key. Today the schema still has `public_domains`.
+- **Secrets:** commit Kubernetes Secrets only as SOPS-encrypted `*.sops.yaml` files under `infra/k8s/` (rules in `.sops.yaml`, decrypted by Flux). Never commit a plaintext Secret or an age private key.
 - **Errors:** return errors through `writeError` (`backend/server/errors.go`) with a public message plus the internal error. The internal error is logged, and on 5xx a cause from `extractCause` is added to the message, so don't wrap secrets or internal details into errors that can reach a 5xx.
 - **Tests:** put Go tests next to the code they cover (`*_test.go`). Run the race-enabled test command before you call backend work done.

@@ -169,6 +169,22 @@ CI is defined in `.github/workflows/docker.yaml` on pushes to `main` (and manual
 
 Kubernetes manifests live in `infra/k8s/` (per-component overlays for `cert-manager`, `cnpg-system`, `metallb-system`, `nginx-gateway`, `tc-system`, and cluster definitions in `infra/k8s/clusters/`).
 
+### Secrets
+
+Kubernetes Secrets are committed encrypted with [SOPS](https://github.com/getsops/sops) and [age](https://github.com/FiloSottile/age). Flux decrypts them in the cluster using the `sops-age` secret in `flux-system`. The `tc-system` and `tc-preview` Kustomizations have decryption enabled.
+
+Name encrypted files `*.sops.yaml` under `infra/k8s/`. `.sops.yaml` then encrypts only their `data`/`stringData` values:
+
+```bash
+kubectl create secret generic tysoncloud-backend -n tc-system \
+  --from-literal=CLERK_API_KEY=... --dry-run=client -o yaml \
+  > infra/k8s/tc-system/tysoncloud-backend.sops.yaml
+sops -e -i infra/k8s/tc-system/tysoncloud-backend.sops.yaml
+sops infra/k8s/tc-system/tysoncloud-backend.sops.yaml   # edit later
+```
+
+To decrypt locally, add the age private key to `~/Library/Application Support/sops/age/keys.txt` (macOS) or `~/.config/sops/age/keys.txt` (Linux), or point `SOPS_AGE_KEY_FILE` at it.
+
 ---
 
 ## Contributing

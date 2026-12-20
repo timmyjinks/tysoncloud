@@ -4,7 +4,7 @@ metadata:
   name: tc-error-pages
   namespace: tc-system
 data:
-  5xx.html: |
+  response.body: |
     <!doctype html>
     <html lang="en">
 
@@ -118,8 +118,8 @@ data:
 
     </html>
 ---
-apiVersion: gateway.nginx.org/v1alpha1
-kind: SnippetsPolicy
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
 metadata:
   name: tc-error-pages
   namespace: tc-system
@@ -128,13 +128,22 @@ spec:
     - group: gateway.networking.k8s.io
       kind: Gateway
       name: tysoncloud-gateway
-  snippets:
-    - context: http.server
-      value: |
-        proxy_intercept_errors on;
-        error_page 500 502 503 504 /__tc/5xx.html;
-        location = /__tc/5xx.html {
-          internal;
-          alias /var/www/tc-errors/5xx.html;
-          default_type text/html;
-        }
+  responseOverride:
+    - match:
+        statusCodes:
+          - type: Value
+            value: 500
+          - type: Value
+            value: 502
+          - type: Value
+            value: 503
+          - type: Value
+            value: 504
+      response:
+        contentType: text/html
+        body:
+          type: ValueRef
+          valueRef:
+            group: ""
+            kind: ConfigMap
+            name: tc-error-pages

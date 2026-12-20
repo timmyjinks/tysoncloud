@@ -6,7 +6,12 @@ metadata:
   annotations:
     cert-manager.io/issuer: tysoncloud-issuer
 spec:
-  gatewayClassName: nginx
+  gatewayClassName: envoy
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: tysoncloud-gateway
   listeners:
     - name: http-wildcard-base
       port: 80
@@ -37,3 +42,17 @@ spec:
         certificateRefs:
           - name: gateway-tls-secret
             kind: Secret
+---
+# Gives the data plane Service a fixed name for the Cloudflare tunnel origin:
+# http://tysoncloud-gateway.envoy-gateway-system.svc.cluster.local
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: tysoncloud-gateway
+  namespace: tc-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        name: tysoncloud-gateway

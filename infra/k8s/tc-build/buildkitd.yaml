@@ -1,0 +1,194 @@
+# rootlesskit maps build UIDs into the pod's own user namespace, which only
+# has IDs 0-65535. The image's default range starts at 100000.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: buildkitd-subids
+  namespace: tc-build
+data:
+  subuid: |
+    user:1:999
+    user:1001:64535
+  subgid: |
+    user:1:999
+    user:1001:64535
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: buildkitd
+  namespace: tc-build
+  labels:
+    app: buildkitd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: buildkitd
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: buildkitd
+    spec:
+      serviceAccountName: buildkitd
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostUsers: false
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: buildkitd
+          # Pinned to match the buildctl client in backend/cmd/deploy/Dockerfile.
+          image: moby/buildkit:v0.23.2-rootless@sha256:cab936745de5d673465948f1e93ff4d6e372bbe33f218afd3314eba45a6f85a9
+          # buildkitd reads its cert only at startup. The copy lets the
+          # liveness probe restart it once cert-manager renews the cert.
+          command:
+            - sh
+            - -c
+            - >-
+              cp /certs/tls.crt /tmp/served.crt &&
+              exec rootlesskit buildkitd
+              --addr tcp://0.0.0.0:1234
+              --addr unix:///run/user/1000/buildkit/buildkitd.sock
+              --tlscacert /certs/ca.crt
+              --tlscert /certs/tls.crt
+              --tlskey /certs/tls.key
+          ports:
+            - containerPort: 1234
+              name: grpc
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command: ["buildctl", "--addr", "unix:///run/user/1000/buildkit/buildkitd.sock", "debug", "workers"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - cmp -s /certs/tls.crt /tmp/served.crt && buildctl --addr unix:///run/user/1000/buildkit/buildkitd.sock debug workers
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+          # Rootless: uid 1000 in the pod's own user namespace, so container
+          # root isn't node root either. rootlesskit needs to create a nested
+          # user namespace and mount inside it, which the default seccomp and
+          # AppArmor profiles block (tested on this cluster), hence Unconfined.
+          # procMount Unmasked keeps BuildKit's process sandbox, so a build
+          # can't see buildkitd or other builds.
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            procMount: Unmasked
+            seccompProfile:
+              type: Unconfined
+            appArmorProfile:
+              type: Unconfined
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: 2000m
+              memory: 5Gi
+          volumeMounts:
+            - name: tls
+              mountPath: /certs
+              readOnly: true
+            - name: state
+              mountPath: /home/user/.local/share/buildkit
+            - name: subids
+              mountPath: /etc/subuid
+              subPath: subuid
+            - name: subids
+              mountPath: /etc/subgid
+              subPath: subgid
+      volumes:
+        - name: tls
+          secret:
+            secretName: buildkitd-server-tls
+            defaultMode: 0440
+        - name: state
+          emptyDir:
+            sizeLimit: 30Gi
+        - name: subids
+          configMap:
+            name: buildkitd-subids
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: buildkitd
+  namespace: tc-build
+  labels:
+    app: buildkitd
+spec:
+  selector:
+    app: buildkitd
+  ports:
+    - name: grpc
+      port: 1234
+      targetPort: 1234
+      protocol: TCP
+---
+# Only the prod and preview backends can reach buildkitd, and builds can only
+# reach DNS, the registry and the public internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: buildkitd
+  namespace: tc-build
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tc-system
+          podSelector:
+            matchLabels:
+              app: tysoncloud-backend
+        - namespaceSelector:
+            matchLabels:
+              managed-by: tysoncloud-preview
+          podSelector:
+            matchLabels:
+              app: tysoncloud-backend
+      ports:
+        - port: 1234
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tc-system
+          podSelector:
+            matchLabels:
+              app: registry
+      ports:
+        - port: 5000
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10

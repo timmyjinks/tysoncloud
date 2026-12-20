@@ -18,6 +18,13 @@ spec:
         app: tysoncloud-preview
     spec:
       serviceAccountName: tysoncloud-preview
+      volumes:
+        - name: buildkit-tls
+          secret:
+            secretName: buildkit-client-tls
+        - name: registry-auth
+          secret:
+            secretName: registry-auth
       containers:
         - name: tysoncloud-preview
           image: timmijinks/tysoncloud-preview
@@ -98,3 +105,10 @@ spec:
               memory: 32Mi
             limits:
               memory: 128Mi
+          volumeMounts:
+            - name: buildkit-tls
+              mountPath: /etc/tysoncloud-preview/buildkit-tls
+              readOnly: true
+            - name: registry-auth
+              mountPath: /etc/tysoncloud-preview/registry-auth
+              readOnly: true

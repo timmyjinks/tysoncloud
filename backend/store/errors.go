@@ -1,9 +1,12 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
+
+var ErrNotFound = errors.New("not found")
 
 func rpcError(op string, pgErr PostgrestError) error {
 	return fmt.Errorf("%s failed: %s", op, pgErr.Message)

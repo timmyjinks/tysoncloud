@@ -16,6 +16,7 @@ import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { ErrorBanner } from "@/components/error-banner";
 import { GithubServiceLogsDrawer } from "@/components/github-service-logs-drawer";
 import { PreviewServiceEditDialog } from "@/components/preview-service-edit-dialog";
+import { SecurityScanSection } from "@/components/security-scan-section";
 import { SERVICE_RESOURCE_LIMITS } from "@/lib/resource-limits";
 
 export const Route = createFileRoute("/projects/$projectId/github_services/$githubServiceId/")({
@@ -362,6 +363,13 @@ function GithubServiceDetail() {
           <p className="text-base text-[var(--color-text-faint)]">No environment variables set.</p>
         )}
       </section>
+
+      <SecurityScanSection
+        projectId={projectId}
+        kind="github_services"
+        serviceId={service.id}
+        serviceName={service.name}
+      />
 
       <DeleteConfirmDialog
         open={confirmingDelete}

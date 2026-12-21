@@ -32,6 +32,12 @@ func TestProtectedRoutesRequireAuth(t *testing.T) {
 		{http.MethodGet, "/github/connections"},
 		{http.MethodGet, "/github/app"},
 		{http.MethodPut, "/projects/p1/preview_environments/e1/services/s1"},
+		{http.MethodGet, "/projects/p1/services/s1/scan"},
+		{http.MethodPost, "/projects/p1/services/s1/scan"},
+		{http.MethodGet, "/projects/p1/services/s1/sbom"},
+		{http.MethodGet, "/projects/p1/github_services/g1/scan"},
+		{http.MethodPost, "/projects/p1/github_services/g1/scan"},
+		{http.MethodGet, "/projects/p1/github_services/g1/sbom"},
 	}
 	for _, rt := range routes {
 		t.Run(rt.method+" "+rt.path, func(t *testing.T) {

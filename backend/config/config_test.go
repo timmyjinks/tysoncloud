@@ -107,3 +107,32 @@ func TestGetInt(t *testing.T) {
 		t.Errorf("getInt empty = %d, want fallback 7", got)
 	}
 }
+
+func TestGetBool(t *testing.T) {
+	t.Setenv("TC_TEST_BOOL", "false")
+	if got := getBool("TC_TEST_BOOL", true); got {
+		t.Errorf("getBool false = %v, want false", got)
+	}
+	t.Setenv("TC_TEST_BOOL", "nope")
+	if got := getBool("TC_TEST_BOOL", true); !got {
+		t.Errorf("getBool invalid = %v, want fallback true", got)
+	}
+	t.Setenv("TC_TEST_BOOL", "")
+	if got := getBool("TC_TEST_BOOL", true); !got {
+		t.Errorf("getBool empty = %v, want fallback true", got)
+	}
+}
+
+func TestLoadScanDefaults(t *testing.T) {
+	setRequired(t)
+	for _, k := range []string{"SCAN_ENABLED", "SCAN_MAX_CONCURRENT", "SCAN_TIMEOUT_MINUTES", "TRIVY_CACHE_DIR"} {
+		t.Setenv(k, "")
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Scan.Enabled || cfg.Scan.MaxConcurrent != 1 || cfg.Scan.TimeoutMinutes != 10 || cfg.Scan.CacheDir != "" {
+		t.Errorf("scan defaults = %+v", cfg.Scan)
+	}
+}

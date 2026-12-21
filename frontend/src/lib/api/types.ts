@@ -88,6 +88,35 @@ export type BulkDeleteResponse = {
   failed: { id: string; error: string }[];
 };
 
+export type Severity = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN";
+
+export type Vulnerability = {
+  id: string;
+  package: string;
+  installed_version: string;
+  fixed_version?: string;
+  severity: Severity;
+  title?: string;
+  url?: string;
+  target?: string;
+};
+
+export type ImageScanStatus = "pending" | "scanning" | "completed" | "failed";
+
+export type ImageScan = {
+  id: string;
+  service_id: string;
+  image: string;
+  status: ImageScanStatus;
+  error?: string;
+  package_count: number;
+  summary: { critical: number; high: number; medium: number; low: number; unknown: number };
+  vulnerabilities: Vulnerability[];
+  created_at: string;
+  started_at?: string;
+  completed_at?: string;
+};
+
 export type ProjectConfigApplyRequest = {
   content: string;
 };

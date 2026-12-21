@@ -9,6 +9,7 @@ import (
 	"github.com/timmyjinks/tysoncloud/config"
 	"github.com/timmyjinks/tysoncloud/deploy"
 	gh "github.com/timmyjinks/tysoncloud/github"
+	"github.com/timmyjinks/tysoncloud/scan"
 	"github.com/timmyjinks/tysoncloud/store"
 )
 
@@ -17,6 +18,7 @@ type Application struct {
 	Supabase     *store.SupabaseStore
 	Deploy       *deploy.DeployService
 	Github       *gh.Service
+	Scanner      *scan.Scanner
 	TaskRegistry *TaskRegistry
 }
 

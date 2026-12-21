@@ -347,6 +347,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 			slog.Error("failed to mark github service running after successful deploy", "service_id", res.Id, "err", err)
 		}
 		logFn(`[state] running image=` + image)
+		_, _ = app.queueImageScan(res.ProjectId, res.Id, store.ScanServiceTypeGithubService, image)
 	}()
 }
 
@@ -619,6 +620,7 @@ func (app *Application) buildGithubServiceFromGit(userId string, svc store.Githu
 		slog.Error("failed to mark github service running after successful deploy", "service_id", svc.Id, "err", err)
 	}
 	logFn(`[state] running image=` + image)
+	_, _ = app.queueImageScan(svc.ProjectId, svc.Id, store.ScanServiceTypeGithubService, image)
 }
 
 func (app *Application) RedeployGithubService(w http.ResponseWriter, r *http.Request) {

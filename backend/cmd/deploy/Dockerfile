@@ -22,6 +22,8 @@ RUN apt-get update \
 RUN groupadd -r appuser && useradd -r -m -g appuser appuser
 COPY --from=tools /usr/local/bin/railpack /usr/local/bin/railpack
 COPY --from=moby/buildkit:v0.23.2@sha256:ddd1ca44b21eda906e81ab14a3d467fa6c39cd73b9a39df1196210edcb8db59e /usr/bin/buildctl /usr/local/bin/buildctl
+# TODO: pin by digest like buildkit above (docker buildx imagetools inspect aquasec/trivy:0.77.0).
+COPY --from=aquasec/trivy:0.77.0 /usr/local/bin/trivy /usr/local/bin/trivy
 COPY --from=build /out/deploy /usr/local/bin/deploy
 USER appuser
 EXPOSE 8080

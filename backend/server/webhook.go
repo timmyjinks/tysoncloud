@@ -252,6 +252,7 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 				}
 				logFn(`[state] running image=` + builtImage)
 				slog.Info("webhook push: deployed", "service_id", svc.Id, "root_dir", sanitizedRootDir, "image", builtImage)
+				_, _ = app.queueImageScan(svc.ProjectId, svc.Id, store.ScanServiceTypeGithubService, builtImage)
 			}
 		}()
 

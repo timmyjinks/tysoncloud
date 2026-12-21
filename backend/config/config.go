@@ -15,6 +15,7 @@ type Config struct {
 	Github     Github
 	Registry   Registry
 	Buildkit   Buildkit
+	Scan       Scan
 	KubeConfig string `env:"KUBECONFIG"`
 }
 
@@ -48,6 +49,13 @@ type Buildkit struct {
 	TLSCert    string `env:"BUILDKIT_TLS_CERT"`
 	TLSKey     string `env:"BUILDKIT_TLS_KEY"`
 	ServerName string `env:"BUILDKIT_TLS_SERVER_NAME"`
+}
+
+type Scan struct {
+	Enabled        bool   `env:"SCAN_ENABLED"`
+	MaxConcurrent  int    `env:"SCAN_MAX_CONCURRENT"`
+	TimeoutMinutes int    `env:"SCAN_TIMEOUT_MINUTES"`
+	CacheDir       string `env:"TRIVY_CACHE_DIR"`
 }
 
 type Supabase struct {
@@ -92,6 +100,12 @@ func Load() (Config, error) {
 			TLSCert:    getString("BUILDKIT_TLS_CERT", ""),
 			TLSKey:     getString("BUILDKIT_TLS_KEY", ""),
 			ServerName: getString("BUILDKIT_TLS_SERVER_NAME", ""),
+		},
+		Scan: Scan{
+			Enabled:        getBool("SCAN_ENABLED", true),
+			MaxConcurrent:  getInt("SCAN_MAX_CONCURRENT", 1),
+			TimeoutMinutes: getInt("SCAN_TIMEOUT_MINUTES", 10),
+			CacheDir:       getString("TRIVY_CACHE_DIR", ""),
 		},
 		KubeConfig: getString("KUBECONFIG", "~/.kube/config"),
 	}
@@ -141,4 +155,12 @@ func getInt(key string, fallback int) int {
 		return fallback
 	}
 	return i
+}
+
+func getBool(key string, fallback bool) bool {
+	b, err := strconv.ParseBool(os.Getenv(key))
+	if err != nil {
+		return fallback
+	}
+	return b
 }

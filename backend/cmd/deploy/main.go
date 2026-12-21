@@ -14,6 +14,7 @@ import (
 	"github.com/timmyjinks/tysoncloud/deploy"
 	"github.com/timmyjinks/tysoncloud/github"
 	"github.com/timmyjinks/tysoncloud/kubernetes"
+	"github.com/timmyjinks/tysoncloud/scan"
 	"github.com/timmyjinks/tysoncloud/server"
 	"github.com/timmyjinks/tysoncloud/store"
 )
@@ -57,6 +58,11 @@ func main() {
 
 	githubService := github.NewService(cfg.Github, cfg.Registry).WithBuildkit(cfg.Buildkit)
 
+	scanner := scan.NewScanner(cfg.Scan, cfg.Registry)
+	if err := supabaseService.FailInterruptedImageScans(); err != nil {
+		slog.Error("failed to clean up interrupted image scans", "err", err)
+	}
+
 	clerk.SetKey(cfg.Server.ClerkApiKey)
 
 	taskRegistry := server.NewTaskRegistry()
@@ -66,6 +72,7 @@ func main() {
 		Supabase:     supabaseService,
 		Deploy:       deployService,
 		Github:       githubService,
+		Scanner:      scanner,
 		TaskRegistry: taskRegistry,
 	}
 

@@ -6,6 +6,7 @@ import (
 
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 	"github.com/gorilla/mux"
+	"github.com/timmyjinks/tysoncloud/store"
 	"golang.org/x/time/rate"
 )
 
@@ -42,6 +43,9 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/services", projectOwned(s.CreateService)).Methods("POST")
 	r.Handle("/projects/{project_id}/services/{service_id}", projectOwned(s.UpdateService)).Methods("PUT")
 	r.Handle("/projects/{project_id}/services/{service_id}", projectOwned(s.DeleteService)).Methods("DELETE")
+	r.Handle("/projects/{project_id}/services/{service_id}/scan", projectOwned(s.getImageScan(store.ScanServiceTypeService))).Methods("GET")
+	r.Handle("/projects/{project_id}/services/{service_id}/scan", projectOwnedBuild(s.createImageScan(store.ScanServiceTypeService))).Methods("POST")
+	r.Handle("/projects/{project_id}/services/{service_id}/sbom", projectOwned(s.downloadSBOM(store.ScanServiceTypeService))).Methods("GET")
 
 	r.Handle("/github_services/{github_service_id}", authed(s.GetGithubService)).Methods("GET")
 	r.Handle("/projects/{project_id}/github_services", projectOwned(s.GetGithubServices)).Methods("GET")
@@ -51,6 +55,9 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/github_services/{github_service_id}/redeploy", projectOwnedBuild(s.RedeployGithubService)).Methods("POST")
 	r.Handle("/projects/{project_id}/github_services/{github_service_id}", projectOwned(s.DeleteGithubService)).Methods("DELETE")
 	r.HandleFunc("/projects/{project_id}/github_services/{github_service_id}/logs", s.GetGithubServiceLogs).Methods("GET")
+	r.Handle("/projects/{project_id}/github_services/{github_service_id}/scan", projectOwned(s.getImageScan(store.ScanServiceTypeGithubService))).Methods("GET")
+	r.Handle("/projects/{project_id}/github_services/{github_service_id}/scan", projectOwnedBuild(s.createImageScan(store.ScanServiceTypeGithubService))).Methods("POST")
+	r.Handle("/projects/{project_id}/github_services/{github_service_id}/sbom", projectOwned(s.downloadSBOM(store.ScanServiceTypeGithubService))).Methods("GET")
 
 	r.Handle("/projects/{project_id}/preview_environments", projectOwned(s.GetProjectPreviewEnvironments)).Methods("GET")
 	r.Handle("/projects/{project_id}/preview_environments/{preview_environment_id}", projectOwned(s.GetProjectPreviewEnvironment)).Methods("GET")

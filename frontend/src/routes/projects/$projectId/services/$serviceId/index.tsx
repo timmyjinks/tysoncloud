@@ -19,6 +19,7 @@ import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { ServiceLogsDrawer } from "@/components/service-logs-drawer";
 import { ErrorBanner } from "@/components/error-banner";
 import { PreviewServiceEditDialog } from "@/components/preview-service-edit-dialog";
+import { SecurityScanSection } from "@/components/security-scan-section";
 import { SERVICE_RESOURCE_LIMITS } from "@/lib/resource-limits";
 
 export const Route = createFileRoute("/projects/$projectId/services/$serviceId/")({
@@ -439,6 +440,13 @@ function ServiceDetail() {
           )}
         </div>
       </section>
+
+      <SecurityScanSection
+        projectId={projectId}
+        kind="services"
+        serviceId={service.id}
+        serviceName={service.name}
+      />
 
       <DeleteConfirmDialog
         open={confirmingDelete}

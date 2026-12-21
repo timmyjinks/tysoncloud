@@ -254,6 +254,7 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Your service was started, but we couldn't confirm its status. A refresh will show where things stand.", err)
 		return
 	}
+	_, _ = app.queueImageScan(projectId, res.Id, store.ScanServiceTypeService, service.Image)
 
 	w.WriteHeader(http.StatusCreated)
 }
@@ -366,6 +367,7 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Your service was restarted, but we couldn't confirm its status. A refresh will show where things stand.", err)
 		return
 	}
+	_, _ = app.queueImageScan(res.ProjectId, res.Id, store.ScanServiceTypeService, *service.Image)
 }
 
 func (app *Application) DeleteService(w http.ResponseWriter, r *http.Request) {

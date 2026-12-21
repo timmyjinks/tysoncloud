@@ -58,10 +58,7 @@ export function getErrorMessage(err: unknown): string {
   return "Something unexpected went wrong.";
 }
 
-async function request<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<T> {
+async function send(path: string, init: RequestInit = {}): Promise<Response> {
   const token = await getToken();
 
   let res: Response;
@@ -108,6 +105,15 @@ async function request<T>(
     throw new ApiRequestError(res.status, body, message ?? statusFallbackMessage(res.status));
   }
 
+  return res;
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const res = await send(path, init);
+
   // Several endpoints (CreateService, CreateProject, CreateDatabase, CreateVolume,
   // and the Update* handlers) return a success status with no response body at all —
   // not just 204. Read as text first so an empty body never hits JSON.parse.
@@ -124,4 +130,6 @@ export const api = {
     request<T>(path, { method: "PUT", body: body ? JSON.stringify(body) : undefined }),
   delete: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "DELETE", body: body ? JSON.stringify(body) : undefined }),
+  /** Fetches an authenticated endpoint as a file, for downloads a plain link can't do. */
+  blob: async (path: string) => (await send(path, { method: "GET" })).blob(),
 };

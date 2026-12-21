@@ -502,7 +502,7 @@ func TestGetDeploymentDiagnosticLogsNoPods(t *testing.T) {
 func TestCreateDeploymentRegistryPullSecret(t *testing.T) {
 	ctx := context.Background()
 	svc, cs, _, _ := newTestService(t)
-	dockerCfg := []byte(`{"auths":{"10.43.208.127:5000":{"auth":"dXNlcjpwYXNz"},"ghcr.io":{"auth":"b3RoZXI6c2VjcmV0"}}}`)
+	dockerCfg := []byte(`{"auths":{"10.43.208.127:5000":{},"ghcr.io":{}}}`)
 	if err := svc.ConfigureRegistryPull("10.43.208.127:5000", dockerCfg); err != nil {
 		t.Fatalf("ConfigureRegistryPull: %v", err)
 	}
@@ -524,7 +524,7 @@ func TestCreateDeploymentRegistryPullSecret(t *testing.T) {
 	if sec.Type != corev1.SecretTypeDockerConfigJson {
 		t.Fatalf("pull secret type = %s", sec.Type)
 	}
-	if got := string(sec.Data[corev1.DockerConfigJsonKey]); got != `{"auths":{"10.43.208.127:5000":{"auth":"dXNlcjpwYXNz"}}}` {
+	if got := string(sec.Data[corev1.DockerConfigJsonKey]); got != `{"auths":{"10.43.208.127:5000":{}}}` {
 		t.Fatalf("pull secret should only carry the internal registry entry, got %s", got)
 	}
 

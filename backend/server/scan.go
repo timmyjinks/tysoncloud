@@ -86,7 +86,8 @@ func (app *Application) runImageScan(row store.ImageScan) {
 
 	log := slog.With("scan_id", row.Id, "service_id", row.ServiceId, "image", row.Image)
 
-	res, err := app.Scanner.Scan(ctx, row.Image, func() {
+	builtByUs := row.ServiceType == store.ScanServiceTypeGithubService
+	res, err := app.Scanner.Scan(ctx, row.Image, builtByUs, func() {
 		if err := app.Supabase.MarkImageScanStarted(row.Id); err != nil {
 			log.Warn("failed to mark image scan started", "err", err)
 		}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/timmyjinks/tysoncloud/config"
+	"github.com/timmyjinks/tysoncloud/util"
 )
 
 var ErrDisabled = errors.New("image scanning is disabled")
@@ -56,6 +57,7 @@ type Scanner struct {
 	cacheDir         string
 	timeout          time.Duration
 	insecureRegistry string
+	env              []string
 	slots            chan struct{}
 }
 
@@ -75,11 +77,16 @@ func NewScanner(cfg config.Scan, reg config.Registry) *Scanner {
 	if timeout <= 0 {
 		timeout = 10 * time.Minute
 	}
+	var env []string
+	if reg.DockerConfigDir != "" {
+		env = append(env, "DOCKER_CONFIG="+reg.DockerConfigDir)
+	}
 	return &Scanner{
 		enabled:          enabled,
 		cacheDir:         cfg.CacheDir,
 		timeout:          timeout,
-		insecureRegistry: registryHost(reg.URL),
+		insecureRegistry: util.RegistryHost(reg.URL),
+		env:              env,
 		slots:            make(chan struct{}, slots),
 	}
 }
@@ -91,7 +98,7 @@ func (s *Scanner) Enabled() bool {
 // Scan blocks until a scan slot is free, calls onStart, then runs the scan.
 // Trivy's vulnerability DB is a single bolt file, so concurrent runs against
 // one cache dir contend for its lock; the slot limit keeps that in check.
-func (s *Scanner) Scan(ctx context.Context, image string, onStart func()) (Result, error) {
+func (s *Scanner) Scan(ctx context.Context, image string, registryAuth bool, onStart func()) (Result, error) {
 	if !s.Enabled() {
 		return Result{}, ErrDisabled
 	}
@@ -116,13 +123,18 @@ func (s *Scanner) Scan(ctx context.Context, image string, onStart func()) (Resul
 	}
 	defer os.RemoveAll(dir)
 
+	env := os.Environ()
+	if registryAuth {
+		env = append(env, s.env...)
+	}
+
 	sbomPath := filepath.Join(dir, "sbom.cdx.json")
 	reportPath := filepath.Join(dir, "report.json")
 
-	if err := s.run(ctx, s.sbomArgs(image, sbomPath)); err != nil {
+	if err := s.run(ctx, env, s.sbomArgs(image, sbomPath)); err != nil {
 		return Result{}, fmt.Errorf("generate sbom: %w", err)
 	}
-	if err := s.run(ctx, s.vulnArgs(sbomPath, reportPath)); err != nil {
+	if err := s.run(ctx, env, s.vulnArgs(sbomPath, reportPath)); err != nil {
 		return Result{}, fmt.Errorf("scan sbom: %w", err)
 	}
 
@@ -175,8 +187,9 @@ func (s *Scanner) vulnArgs(sbomPath, out string) []string {
 	return append(args, sbomPath)
 }
 
-func (s *Scanner) run(ctx context.Context, args []string) error {
+func (s *Scanner) run(ctx context.Context, env, args []string) error {
 	cmd := exec.CommandContext(ctx, "trivy", args...)
+	cmd.Env = env
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -186,15 +199,6 @@ func (s *Scanner) run(ctx context.Context, args []string) error {
 		return fmt.Errorf("trivy %s: %w: %s", args[0], err, lastLine(stderr.String()))
 	}
 	return nil
-}
-
-// registryHost returns the host of a registry URL like "registry:5000" or
-// "http://10.43.208.127:5000/".
-func registryHost(registryURL string) string {
-	u := strings.TrimSpace(registryURL)
-	u = strings.TrimPrefix(strings.TrimPrefix(u, "https://"), "http://")
-	host, _, _ := strings.Cut(u, "/")
-	return host
 }
 
 // imageRegistry returns the registry host of an image ref, or "" when the ref

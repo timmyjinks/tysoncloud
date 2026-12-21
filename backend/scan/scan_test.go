@@ -3,6 +3,8 @@ package scan
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -104,20 +106,6 @@ func TestCountPackages(t *testing.T) {
 	}
 }
 
-func TestRegistryHost(t *testing.T) {
-	cases := map[string]string{
-		"registry:5000":               "registry:5000",
-		"10.43.208.127:5000":          "10.43.208.127:5000",
-		"http://registry.local:5000/": "registry.local:5000",
-		"":                            "",
-	}
-	for in, want := range cases {
-		if got := registryHost(in); got != want {
-			t.Errorf("registryHost(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestImageRegistry(t *testing.T) {
 	cases := map[string]string{
 		"nginx":                           "",
@@ -163,12 +151,50 @@ func TestVulnArgs(t *testing.T) {
 	}
 }
 
+const fakeTrivy = `#!/bin/sh
+out=""; prev=""
+for a in "$@"; do [ "$prev" = "--output" ] && out="$a"; prev="$a"; done
+echo "${DOCKER_CONFIG:-none}" >> "$TRIVY_ENV_LOG"
+case "$1" in
+  image) echo '{"components":[{"type":"library"}]}' > "$out" ;;
+  sbom) echo '{}' > "$out" ;;
+esac
+`
+
+func TestScanRegistryCredentialsOnlyWhenAsked(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "trivy"), []byte(fakeTrivy), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	envLog := filepath.Join(t.TempDir(), "env.log")
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TRIVY_ENV_LOG", envLog)
+	t.Setenv("DOCKER_CONFIG", "")
+
+	s := NewScanner(config.Scan{Enabled: true}, config.Registry{URL: "registry:5000", DockerConfigDir: "/docker"})
+	if _, err := s.Scan(context.Background(), "registry:5000/svc-a:latest", true, nil); err != nil {
+		t.Fatalf("Scan with auth: %v", err)
+	}
+	if _, err := s.Scan(context.Background(), "registry:5000/svc-b:latest", false, nil); err != nil {
+		t.Fatalf("Scan without auth: %v", err)
+	}
+
+	got, err := os.ReadFile(envLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "/docker\n/docker\nnone\nnone\n"
+	if string(got) != want {
+		t.Fatalf("DOCKER_CONFIG per trivy call = %q, want %q", got, want)
+	}
+}
+
 func TestScanDisabled(t *testing.T) {
 	s := NewScanner(config.Scan{Enabled: false}, config.Registry{})
 	if s.Enabled() {
 		t.Fatal("scanner should be disabled")
 	}
-	if _, err := s.Scan(context.Background(), "nginx", nil); !errors.Is(err, ErrDisabled) {
+	if _, err := s.Scan(context.Background(), "nginx", false, nil); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("Scan err = %v, want ErrDisabled", err)
 	}
 	var nilScanner *Scanner
@@ -184,7 +210,7 @@ func TestScanWaitsForSlot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	started := false
-	_, err := s.Scan(ctx, "nginx", func() { started = true })
+	_, err := s.Scan(ctx, "nginx", false, func() { started = true })
 	if !errors.Is(err, context.DeadlineExceeded) || started {
 		t.Fatalf("err = %v, started = %v; want deadline exceeded before start", err, started)
 	}

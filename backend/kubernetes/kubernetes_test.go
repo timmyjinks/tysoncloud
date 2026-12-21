@@ -216,7 +216,7 @@ func TestNamespace(t *testing.T) {
 	for _, s := range rb.Subjects {
 		subjects = append(subjects, s.Kind+":"+s.Namespace+"/"+s.Name)
 	}
-	if want := []string{"ServiceAccount:tc-system/tysoncloud-backend", "ServiceAccount:tc-preview/tysoncloud-preview-backend"}; !slices.Equal(subjects, want) {
+	if want := []string{"ServiceAccount:tc-system/tysoncloud-backend"}; !slices.Equal(subjects, want) {
 		t.Errorf("subjects = %v, want %v", subjects, want)
 	}
 

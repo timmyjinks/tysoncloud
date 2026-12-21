@@ -13,10 +13,7 @@ spec:
   matchConditions:
     - name: backend
       expression: >-
-        request.userInfo.username in [
-          "system:serviceaccount:tc-system:tysoncloud-backend",
-          "system:serviceaccount:tc-preview:tysoncloud-preview-backend"
-        ]
+        request.userInfo.username == "system:serviceaccount:tc-system:tysoncloud-backend"
   validations:
     - expression: request.name.startsWith("proj-") || request.name.startsWith("prev-")
       message: the backend can only manage project namespaces (proj-* and prev-*)
@@ -44,20 +41,16 @@ spec:
   matchConditions:
     - name: backend
       expression: >-
-        request.userInfo.username in [
-          "system:serviceaccount:tc-system:tysoncloud-backend",
-          "system:serviceaccount:tc-preview:tysoncloud-preview-backend"
-        ]
+        request.userInfo.username == "system:serviceaccount:tc-system:tysoncloud-backend"
   validations:
     - expression: request.namespace.startsWith("proj-") || request.namespace.startsWith("prev-")
       message: the backend can only bind roles in project namespaces (proj-* and prev-*)
     - expression: object.roleRef.kind == "ClusterRole" && object.roleRef.name == "tysoncloud-backend"
       message: the backend can only bind the tysoncloud-backend ClusterRole
     - expression: >-
-        object.subjects.all(s, s.kind == "ServiceAccount" && (
-          (s.namespace == "tc-system" && s.name == "tysoncloud-backend") ||
-          (s.namespace == "tc-preview" && s.name == "tysoncloud-preview-backend")))
-      message: the backend can only bind the two backend service accounts
+        object.subjects.all(s, s.kind == "ServiceAccount" &&
+          s.namespace == "tc-system" && s.name == "tysoncloud-backend")
+      message: the backend can only bind the backend service account
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

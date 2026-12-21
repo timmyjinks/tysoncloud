@@ -18,87 +18,15 @@ spec:
         app: tysoncloud-preview
     spec:
       serviceAccountName: tysoncloud-preview
-      volumes:
-        - name: buildkit-tls
-          secret:
-            secretName: buildkit-client-tls
-        - name: registry-auth
-          secret:
-            secretName: registry-auth
       containers:
         - name: tysoncloud-preview
           image: timmijinks/tysoncloud-preview
           env:
-            - name: BACKEND_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  key: token
-                  name: tysoncloud-preview-backend-token
-            - name: BACKEND_CA_CRT
-              valueFrom:
-                secretKeyRef:
-                  key: ca.crt
-                  name: tysoncloud-preview-backend-token
             - name: GITHUB_TOKEN
               valueFrom:
                 secretKeyRef:
                   key: GITHUB_TOKEN
                   name: tysoncloud-preview
-            - name: PREVIEW_BACKEND_CLERK_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  key: CLERK_API_KEY
-                  name: preview-backend
-            - name: PREVIEW_BACKEND_SUPABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  key: SUPABASE_URL
-                  name: preview-backend
-            - name: PREVIEW_BACKEND_SUPABASE_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  key: SUPABASE_API_KEY
-                  name: preview-backend
-            - name: PREVIEW_BACKEND_GITHUB_WEBHOOK_SECRET
-              valueFrom:
-                secretKeyRef:
-                  key: GITHUB_WEBHOOK_SECRET
-                  name: preview-backend
-            - name: PREVIEW_BACKEND_GITHUB_APP_SLUG
-              valueFrom:
-                secretKeyRef:
-                  key: GITHUB_APP_SLUG
-                  name: preview-backend
-                  optional: true
-            - name: PREVIEW_BACKEND_GITHUB_APP_ID
-              valueFrom:
-                secretKeyRef:
-                  key: GITHUB_APP_ID
-                  name: preview-backend
-                  optional: true
-            - name: PREVIEW_BACKEND_GITHUB_APP_PRIVATE_KEY
-              valueFrom:
-                secretKeyRef:
-                  key: GITHUB_APP_PRIVATE_KEY
-                  name: preview-backend
-                  optional: true
-            - name: PREVIEW_BACKEND_GITHUB_APP_CLIENT_ID
-              valueFrom:
-                secretKeyRef:
-                  key: GITHUB_APP_CLIENT_ID
-                  name: preview-backend
-                  optional: true
-            - name: PREVIEW_BACKEND_GITHUB_APP_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  key: GITHUB_APP_CLIENT_SECRET
-                  name: preview-backend
-                  optional: true
-            - name: PREVIEW_FRONTEND_VITE_CLERK_PUBLISHABLE_KEY
-              valueFrom:
-                secretKeyRef:
-                  key: VITE_CLERK_PUBLISHABLE_KEY
-                  name: preview-frontend
             - name: SOPS_AGE_KEY
               valueFrom:
                 secretKeyRef:
@@ -111,10 +39,3 @@ spec:
               memory: 64Mi
             limits:
               memory: 512Mi
-          volumeMounts:
-            - name: buildkit-tls
-              mountPath: /etc/tysoncloud-preview/buildkit-tls
-              readOnly: true
-            - name: registry-auth
-              mountPath: /etc/tysoncloud-preview/registry-auth
-              readOnly: true

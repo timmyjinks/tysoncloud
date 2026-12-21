@@ -1,0 +1,16 @@
+pre-commit:
+  parallel: true
+  commands:
+    gitleaks:
+      run: gitleaks git --pre-commit --staged --redact --no-banner --verbose
+    go-vet:
+      root: backend/
+      glob: "*.go"
+      run: go vet ./...
+
+pre-push:
+  commands:
+    govulncheck:
+      root: backend/
+      glob: "{*.go,go.mod,go.sum}"
+      run: GOTOOLCHAIN=go$(go list -m -f '{{.GoVersion}}') go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

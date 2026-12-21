@@ -59,6 +59,11 @@ spec:
                 secretKeyRef:
                   key: SUPABASE_API_KEY
                   name: preview-backend
+            - name: PREVIEW_BACKEND_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  key: DATABASE_URL
+                  name: preview-backend
             - name: PREVIEW_BACKEND_GITHUB_WEBHOOK_SECRET
               valueFrom:
                 secretKeyRef:

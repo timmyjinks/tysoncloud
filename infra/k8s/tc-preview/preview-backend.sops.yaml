@@ -9,6 +9,7 @@ data:
     GITHUB_WEBHOOK_SECRET: ENC[AES256_GCM,data:ANacePgdtd/bWlzC/PKelucouXSPZdaghLT7cIHhs1JRXD0lU7k5v4eYgMAxDxgqp7sCMn3UwDhsCVBrkEX1iXhGkC7vJMkJTZxmQ+U673KqF87FVyVLAA==,iv:IZxAvXLdp05hCxa6iZhBYiC6LJPeFLLlUig/6iN9i50=,tag:8Zeh+E1MuuUzb1JqNuBJ5Q==,type:str]
     SUPABASE_API_KEY: ENC[AES256_GCM,data:kLUFcAiMizkP8lIvWdt5cBMwmqmZfcYUW8UX6c9nMZcE/qj18keL4+DvsIZz0tLWLguZJeGH+as=,iv:qAD/9Ad0Thl0qc68vk72veM5Hr0qW5LSrBOmwmBij/Q=,tag:TPy1CZkJX0TYtrfgoLGSTw==,type:str]
     SUPABASE_URL: ENC[AES256_GCM,data:Pnok690itsQfhagbtQrnGwqiW61lUrRdeQc4VbxaCmDwMWuYKnZyisml9j9I91HArGDXYV4ZGEU=,iv:N58t0XMQXjIY2w1HVonPF1iVjyT2suUxNlLkCCh8H9A=,tag:OfE/O0r0ESL14tVHlyz5rA==,type:str]
+    DATABASE_URL: ENC[AES256_GCM,data:afyLaySooGemMwVxqjlSq2GzyxwZRLoCM2Zjl7YiGMnWAChffolCFejUipWWB+MipJ5RXJzxi5VDHqLdhywj7vZn5i/HBhpZ8hNRwtQqfwzXunTt2/QkalGT5AM1e/X23zrCk0Z+dlSMVmStkXk23F8IN6BoAW/QWOdG2LgdUEGnxh4JiOxs45Gtnn3ZTna098vVDSJ5iUhAgGLY2KGq2yy7n52xxULtBsYFCYHO7/8AX64om79nhP6skzCHO5qU3J0S0w==,iv:C5yoOxhjvrOW0ww6EBDul2h/Oe4Obd29V/aIUwlXirc=,tag:Ao4xsRmj2Lt/IxneQ9ukZg==,type:str]
 sops:
     age:
         - enc: |
@@ -30,6 +31,6 @@ sops:
             -----END AGE ENCRYPTED FILE-----
           recipient: age1qu7x9tcjftucjewe6ejqxpujmjha464lp63ng93ydlcmxe5mh98s3uugp2
     encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-12-21T04:57:39Z"
-    mac: ENC[AES256_GCM,data:MqdCeK3e2HSXerGlj47yk8qij875xTv1i+YqNZHu+Bx7GYclSLe3MKDclw039oK711c41YWpmStI8jmfM/zof18KAcbKZfk38xRHv6B+5hZGtN8WI6zg6ftTyFIa5RRXoOZKRPsEYQxpQHpUS2BWQE2FTjzz1+rE/HSP6xlLGcs=,iv:uXv8CGEMQJV/Y/i7WoCWTb/3z8Muj6aF+TUE51LTzCY=,tag:1hmon9Kn8+SzyJH2MZp3iw==,type:str]
+    lastmodified: "2026-12-21T06:29:38Z"
+    mac: ENC[AES256_GCM,data:PubvPZF3lhdfcW+4LBMotCLouTPHXg5rzCr9ARaruaEbQWyS3CdCQ/1z6A9iCBzfmRrss/vscrS4xwq9lj/8DPTtYc1ck7MWRaLOdZPFlbGvnpGiGScG2O1JENr4oGNXiYPRRLKXqpALTS7bYB2SpIN5iAsABkGxhUmX7vZv95k=,iv:cDKXv/0Lnb31F6MPe0GIWVuTfsJJzRzT9ZcMnA/Kr0o=,tag:APDzmpsJvPt6eEeD9VPjVw==,type:str]
     version: 3.13.3

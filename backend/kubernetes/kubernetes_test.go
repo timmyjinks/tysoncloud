@@ -9,6 +9,7 @@ import (
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	netv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -25,6 +26,7 @@ const testNS = "proj-1"
 func newTestService(t *testing.T, objects ...runtime.Object) (*KubernetesService, *fake.Clientset, *gatewayfake.Clientset, *dynamicfake.FakeDynamicClient) {
 	t.Helper()
 	cs := fake.NewClientset(objects...)
+	allowAccess(cs, 0)
 	gw := gatewayfake.NewClientset()
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
 	return NewKubernetesServiceWithClients("10.0.0.1", cs, gw, dyn), cs, gw, dyn
@@ -187,6 +189,41 @@ func TestHPA(t *testing.T) {
 	}
 	if err := svc.DeleteHPA(ctx, res); err != nil {
 		t.Fatalf("DeleteHPA on missing hpa = %v, want nil", err)
+	}
+}
+
+func allowAccess(cs *fake.Clientset, denied int) *int {
+	checks := 0
+	cs.PrependReactor("create", "selfsubjectaccessreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		checks++
+		review := action.(k8stesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectAccessReview).DeepCopy()
+		review.Status.Allowed = checks > denied
+		return true, review, nil
+	})
+	return &checks
+}
+
+func TestCreateNamespaceWaitsForTheRoleBinding(t *testing.T) {
+	svc, cs, _, _ := newTestService(t)
+	checks := allowAccess(cs, 2)
+	if err := svc.CreateNamespace(context.Background(), testNS); err != nil {
+		t.Fatalf("CreateNamespace: %v", err)
+	}
+	if *checks != 3 {
+		t.Errorf("access checked %d times, want it to wait until the third check allows it", *checks)
+	}
+}
+
+func TestCreateNamespaceFailsWhenAccessNeverComes(t *testing.T) {
+	timeout := accessTimeout
+	accessTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { accessTimeout = timeout })
+
+	svc, cs, _, _ := newTestService(t)
+	allowAccess(cs, 1000)
+	err := svc.CreateNamespace(context.Background(), testNS)
+	if err == nil || !strings.Contains(err.Error(), "didn't take effect") {
+		t.Fatalf("CreateNamespace = %v, want a timeout waiting for access", err)
 	}
 }
 

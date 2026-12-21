@@ -2,9 +2,12 @@ package kubernetes
 
 import (
 	"context"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/timmyjinks/tysoncloud/util"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	appcorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	appmetav1 "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -12,6 +15,10 @@ import (
 )
 
 const projectRole = "tysoncloud-backend"
+
+const accessPoll = 100 * time.Millisecond
+
+var accessTimeout = 10 * time.Second
 
 var projectServiceAccounts = []struct{ namespace, name string }{
 	{"tc-system", "tysoncloud-backend"},
@@ -65,7 +72,37 @@ func (d *KubernetesService) CreateNamespace(ctx context.Context, namespace strin
 	}, metav1.ApplyOptions{
 		FieldManager: "tysoncloud",
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return d.waitForAccess(ctx, namespace)
+}
+
+func (d *KubernetesService) waitForAccess(ctx context.Context, namespace string) error {
+	review := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{
+		ResourceAttributes: &authorizationv1.ResourceAttributes{
+			Namespace: namespace,
+			Verb:      "patch",
+			Group:     "networking.k8s.io",
+			Resource:  "networkpolicies",
+		},
+	}}
+	ctx, cancel := context.WithTimeout(ctx, accessTimeout)
+	defer cancel()
+	for {
+		res, err := d.clientset.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, review, metav1.CreateOptions{})
+		if err == nil && res.Status.Allowed {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			if err != nil {
+				return fmt.Errorf("check access to %s: %w", namespace, err)
+			}
+			return fmt.Errorf("the %s RoleBinding in %s didn't take effect within %s", projectRole, namespace, accessTimeout)
+		case <-time.After(accessPoll):
+		}
+	}
 }
 
 func (d *KubernetesService) DeleteNamespace(ctx context.Context, namespace string) error {

@@ -36,6 +36,31 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
 
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+
+      - name: Apply backend RBAC and admission policies
+        run: |
+          kubectl apply -f infra/k8s/tc-system/namespace.yaml \
+            -f infra/k8s/tc-system/service-role.yaml \
+            -f infra/k8s/tc-system/admission-policy.yaml
+
+      - name: Test project lifecycle as the backend service account
+        working-directory: backend
+        run: go test -tags integration -count=1 -run TestProjectLifecycleAsBackend ./deploy/
+
   migrations:
     runs-on: ubuntu-latest
     steps:

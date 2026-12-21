@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -22,6 +23,11 @@ const testNS = "proj-1"
 func newTestDeploy(t *testing.T, objects ...runtime.Object) (*DeployService, *fake.Clientset, *gatewayfake.Clientset) {
 	t.Helper()
 	cs := fake.NewClientset(objects...)
+	cs.PrependReactor("create", "selfsubjectaccessreviews", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		review := action.(k8stesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectAccessReview).DeepCopy()
+		review.Status.Allowed = true
+		return true, review, nil
+	})
 	gw := gatewayfake.NewClientset()
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
 	return NewDeployService(kubernetes.NewKubernetesServiceWithClients("10.0.0.1", cs, gw, dyn)), cs, gw

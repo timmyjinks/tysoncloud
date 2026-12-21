@@ -40,15 +40,25 @@ spec:
   matchConditions:
     - name: controller
       expression: request.userInfo.username == "system:serviceaccount:tc-preview:tysoncloud-preview"
+  variables:
+    - name: infra
+      expression: request.namespace.startsWith("tc-dev-infra-")
+    - name: self
+      expression: >-
+        object.subjects.all(s, s.kind == "ServiceAccount" &&
+          s.namespace == "tc-preview" && s.name == "tysoncloud-preview")
   validations:
     - expression: request.namespace.startsWith("tc-dev-")
       message: the preview controller can only bind roles in preview namespaces (tc-dev-*)
-    - expression: object.roleRef.kind == "ClusterRole" && object.roleRef.name == "tysoncloud-preview"
-      message: the preview controller can only bind the tysoncloud-preview ClusterRole
     - expression: >-
-        object.subjects.all(s, s.kind == "ServiceAccount" &&
-          s.namespace == "tc-preview" && s.name == "tysoncloud-preview")
-      message: the preview controller can only bind itself
+        (object.roleRef.kind == "ClusterRole" && object.roleRef.name == "tysoncloud-preview" && variables.self) ||
+        (variables.infra && object.roleRef.kind == "ClusterRole" &&
+          object.roleRef.name == "tysoncloud-preview-infra" && variables.self) ||
+        (variables.infra && object.roleRef.kind == "Role" &&
+          object.subjects.all(s, s.kind == "ServiceAccount" && s.namespace == request.namespace))
+      message: >-
+        the preview controller can only bind itself to tysoncloud-preview (or tysoncloud-preview-infra in tc-dev-infra-*),
+        or a namespace Role to that namespace's service accounts in tc-dev-infra-*
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
@@ -56,4 +66,49 @@ metadata:
   name: preview-rolebindings
 spec:
   policyName: preview-rolebindings
+  validationActions: ["Deny"]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: infra-preview-pods
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: infra-preview
+      expression: request.namespace.startsWith("tc-dev-infra-")
+  variables:
+    - name: containers
+      expression: >-
+        object.spec.containers +
+        (has(object.spec.initContainers) ? object.spec.initContainers : [])
+  validations:
+    - expression: >-
+        !(has(object.spec.hostNetwork) && object.spec.hostNetwork) &&
+        !(has(object.spec.hostPID) && object.spec.hostPID) &&
+        !(has(object.spec.hostIPC) && object.spec.hostIPC)
+      message: infra previews run on the real nodes, so pods can't use the host network, PID or IPC namespaces
+    - expression: "!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath))"
+      message: infra previews run on the real nodes, so pods can't mount hostPath volumes
+    - expression: >-
+        variables.containers.all(c, !has(c.securityContext) ||
+          !has(c.securityContext.privileged) || !c.securityContext.privileged)
+      message: infra previews run on the real nodes, so containers can't be privileged
+    - expression: >-
+        variables.containers.all(c, !has(c.ports) ||
+          c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))
+      message: infra previews run on the real nodes, so containers can't bind host ports
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: infra-preview-pods
+spec:
+  policyName: infra-preview-pods
   validationActions: ["Deny"]

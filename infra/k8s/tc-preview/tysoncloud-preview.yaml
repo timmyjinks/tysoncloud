@@ -99,12 +99,18 @@ spec:
                 secretKeyRef:
                   key: VITE_CLERK_PUBLISHABLE_KEY
                   name: preview-frontend
+            - name: SOPS_AGE_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: age.agekey
+                  name: sops-age-preview
+                  optional: true
           resources:
             requests:
               cpu: 10m
-              memory: 32Mi
+              memory: 64Mi
             limits:
-              memory: 128Mi
+              memory: 512Mi
           volumeMounts:
             - name: buildkit-tls
               mountPath: /etc/tysoncloud-preview/buildkit-tls

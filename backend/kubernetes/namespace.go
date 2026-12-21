@@ -15,7 +15,6 @@ const projectRole = "tysoncloud-backend"
 
 var projectServiceAccounts = []struct{ namespace, name string }{
 	{"tc-system", "tysoncloud-backend"},
-	{"tc-preview", "tysoncloud-preview-backend"},
 }
 
 func (d *KubernetesService) CreateNamespace(ctx context.Context, namespace string) error {

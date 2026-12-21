@@ -25,9 +25,9 @@ spec:
               valueFrom:
                 secretKeyRef:
                   key: SUPABASE_URL
-                  name: tysoncloud
+                  name: tysoncloud-backend
             - name: SUPABASE_API_KEY
               valueFrom:
                 secretKeyRef:
                   key: SUPABASE_API_KEY
-                  name: tysoncloud
+                  name: tysoncloud-backend

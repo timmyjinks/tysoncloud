@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: registry-auth
+    namespace: tc-system
+type: kubernetes.io/dockerconfigjson
+data:
+    .dockerconfigjson: ENC[AES256_GCM,data:m/68oUBlOZOWfvmN9aB/z/yBJsXb24tB2j9Uo6FaDCVI9NDI2CPZWX6RttBTP2QcPXbtUdpHNDLGC0sLn1R0x7iajZuekwl6ANiKckriHgmCGtTV9jGlCo6s5kqDHK3ooQPG4jeLm4qk7/mfLRVDhXAvyQSVs2xYsG85Jr7Mixnowr5x409KdatQnpL3iGxRRiN7h2yD2qje/FuCw3Q0CPkubz+RC9Tk0HV6maTw6ZhuYoKaeoeZXcSsW4qNSZe58Vx6XKOX1H5wnwUEC7n/z/kTK5byrQBHiZuPELkzgMDIdVCCrpX58QS2GA8gieMEh0y+Ff/Q/qkn+gOIvVoFHKmU/f6MEWFue7RKA86E96A=,iv:FAe9+ZFmgJlYOrfRYlTKfM8fUShm4GWPUuNT8vLD1qk=,tag:9SWScYO6lSJRKj7RcNsVQg==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBDOW14eUI3K243cUlJRmpN
+            Y0ZxS0RZZVhPR1RXdGtEY1oxYUYwL0gxdG5rCkE0QWlodWtlMUNEUVdpVnNwdmQ0
+            TGZVdkI2SW5ySVA2UU05WDJyMnU1ZDAKLS0tIENLczVzOGVVaVU1a3Zkb2lZZ0tY
+            MVFZWmZPSjlyTFc4dUY4NWpGYjBFMm8KvmFecWzTuW8DOQ1qg8IhjdFa/5GD2Jko
+            0YLm+ejqRGhQzqgbxMX1Lw0S1+iJR1vFHLSJg7+1M6gl+UQmrs1neg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1mrp3m7jf7eld74yv6yj4va3k6ucn3jtqsr0us6ju5a0qhgucuckqg5qw96
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAzeVNwRjRlbDJqbURibGNh
+            cTVPUGN5L0VjV0VJaCtrOGtWUVBGeHZSajA0CmFVZVNDSmZpR3VDeCtvMmt0NFpl
+            cWxhajhES2pZQXZZVTFiV1pNSXJTMVEKLS0tIFROR0tId2I5MURZUWVnTWFpZHZo
+            SlVtaUM1Q3dIMXRTN250cGFpYkg1Rm8KkEDuKGvt8XZ5r0uLC3HjCUaqZNO9TZHM
+            W5dtfaiWZIB9PsbbvaHOQ3o+nKUKXd9VBv4MBK3tpKim0THKEUdO6g==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1qu7x9tcjftucjewe6ejqxpujmjha464lp63ng93ydlcmxe5mh98s3uugp2
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-21T04:54:26Z"
+    mac: ENC[AES256_GCM,data:Lfwmz1SjauggefCeFx/6SaRbvUSyLua33RN7p7WY7N5SYOadjIIf5ubl3ELNTlybmpwrUiqtHzvsV/mqwCKZjIOx6PIS3EPsP/McyBBNYWb0cuhUb9mJS5DZ48PKAQgjCEijvHG5zfSpQ4cjKFWrF+TDCorxcrQXr/lxnpFKV78=,iv:brw48UAcnS4gaTrZ2b6nWLJBfLyWAD8AGE7tgsU3uUs=,tag:Grp5ArDdpkvGDEmTfpM8/Q==,type:str]
+    version: 3.13.3

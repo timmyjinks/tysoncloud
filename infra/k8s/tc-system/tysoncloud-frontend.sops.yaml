@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: tysoncloud-frontend
+    namespace: tc-system
+type: Oqaque
+data:
+    VITE_API_URL: ENC[AES256_GCM,data:7FENnheVIAPIksSIzd8sxzbWPeZbOUebus+jIFIPOFtO5XoNz0HgyZCGMAo=,iv:mg1rhw9m1p6ws9aG9MjoMZLIONsp05S73C6KqseT5OQ=,tag:P09RPtJ4/3k5BSY+cmyp+Q==,type:str]
+    VITE_CLERK_PUBLISHABLE_KEY: ENC[AES256_GCM,data:ek6PrDaXAu4OIMVqzbcyXJpKK/TPVuPVS5WTprd0fpq3n4dZkmKBYVG7ByiJC5/r+tFTnA==,iv:19FYEEynwXniQmZ7iy6rhNc/A7tkdYk4UxGU2jlkgLw=,tag:eCIAnvtL+453dkr51XaeFw==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBtbElXcE1RdW9LMUU2NEhU
+            R0UvWHVmTG5nTFVYMzRiMmptdnpTbGgrK2hZCkxEV1JXcFo1bndjd24vR0NCamV5
+            bFp6S0xCc3VBRW1KZEgxRmd3a2F0Y00KLS0tIDhJS3pOL2F0RmtFb0lrelBFSm1B
+            RTlxU3pYVG95TG41L3NjUGhIbzhWdlkKOPztHJjc1fJ6ovKsQvt/JuRLEksR03y+
+            OhBF6xf1Go5X357fwDDNijv+z/Vg5KEJ4K1JGxJI7bW5t23nAOWb9A==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1mrp3m7jf7eld74yv6yj4va3k6ucn3jtqsr0us6ju5a0qhgucuckqg5qw96
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBsQjZIUXJmaWJpTjZrcC8r
+            U3FFVzJsYlFYemM3aUJBbHhQNFg3bDZJZ0hrCmxweFJoM1o0NWJZQ2ZRdjUxKzNz
+            bmZUcFlmMGtLcUkzSm5LZTlIYThCdDAKLS0tIDd5Z0FRaGxGcHZBQkswVkJ5Uldu
+            R2p4KzM1MnM4a3NKK3M0R0JVR3owTkEKtoekoZBbCQU+XM67lrq7mr5sPovLswrA
+            3ja4SRfQdO2y+aPPnlkCFJD0f5HLaHwSX/27ivfKNJnLI66ViafWVw==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1qu7x9tcjftucjewe6ejqxpujmjha464lp63ng93ydlcmxe5mh98s3uugp2
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-21T04:54:27Z"
+    mac: ENC[AES256_GCM,data:sBPOgGcgheSkGhpA5JXrIC9bb97EiryACs/hsXZSsj7okYTC1hIMAcPVGXPTtCbKBPlf7ap0bShHv1ymi/5Rgg3vV2xDUsyZt9yhF/necVhVaQVCnmpTtIcQw3ENPNWTuWnzmlNOpBYT04/fluJM7IJf8d3UnpP2NcL3X0lKzBY=,iv:g4fFoy3Hdnht9TnKxh+HPAjoqgcs12zyn3Sm/AmA/8w=,tag:TIm4ZO8ch+AiWs0KfN+NOQ==,type:str]
+    version: 3.13.3

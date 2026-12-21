@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: tysoncloud-preview
+    namespace: tc-preview
+type: Opaque
+data:
+    GITHUB_TOKEN: ENC[AES256_GCM,data:gFBvETDz2QpDc9yK2rKfUnbRTRj8FueNelUgPlvYspKAhDi+pJH6pXEBUaw+5Yv+XC4301jCQjqQlBZrBg34rmocTXXRoJnuLhSlcuqyjtHu0KGK06AvlXfcPT1Yr9VIItzX7ZzmZz0wvlEaYAJkuIpVHQ9s++WFmV3xkg==,iv:eFyS57kZmqpAIshDp8m605421dOIl8sDvI9EL2mFTUM=,tag:qN/vF7XESxPlHZpwLGMhPQ==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBzalgvcHRIcVJGdFk2aUFV
+            QzVoYkJwaVg4cHVLaDJtYVVyVXQrNXZaM0Q0CkRzajk5TEt5MzBjd1pLdFJmUmNU
+            eVNEcG5lREFuYTh2RDdPOTFCaUEra1EKLS0tIE14c052Y2pEdTZqcEZpMjRUQUVU
+            cUQ0UUdWNFhmTU4wZzRTcE9jdStHelkKfS1CZ9pPSJQ/UvuZAYT/qq9jAUZjh7m0
+            y2LcBWPG+lEd89Ts27yTJWJakznGE3DPPWgeAb+NJRLt8hKv2tPFrA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1mrp3m7jf7eld74yv6yj4va3k6ucn3jtqsr0us6ju5a0qhgucuckqg5qw96
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBzeDZYRk5yZ3lKOGdhOXBu
+            ZVZFWVI0V2dUUjZUQTRwOCsvOEl2czFjUUVzCnI1eTZrb0oyb0ZUUmd0NGxtc0hh
+            NS9OT2JJanJnQ1dNdDF6MlhmU1FURVkKLS0tICs3NlRKQUNlb0JIRVNTV3pSSUxO
+            S0ZJdDhiSUpYNWwzTW5mOEphdnVOMDQK0EgcsZMMJsCmBQXyT29nDYnielR1MYTY
+            6eV+RJY2K4Dv1QzUG0QY8QLMIWKk1Flt1MgeDfqlRIa/XanRW8fdrg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1qu7x9tcjftucjewe6ejqxpujmjha464lp63ng93ydlcmxe5mh98s3uugp2
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-21T04:57:39Z"
+    mac: ENC[AES256_GCM,data:34anGccTPRObDVHFKKomrhRjEw667XmNZwjndNA8cKHeQtBJVTOuC75U3DY7L2lUS9nKjfHF+VWqF8Ev2hlusNslMJ3Hyg8KF520ZJ2ZXftYQL6oNfxiLUE2MFUoTAAxRqaeOIxohVziQ+RF0UWUgTultPOoPvSPRcBycMgzS2U=,iv:v04YJX6bTfh8hevu1obEig5VaiYX+sbMcGQVb41GGgQ=,tag:bWJNXL54gwQP9BPNC0Nz5w==,type:str]
+    version: 3.13.3

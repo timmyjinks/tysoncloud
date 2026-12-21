@@ -132,6 +132,22 @@ jobs:
           sarif_file: trivy-frontend.sarif
           category: trivy-image-frontend
 
+  dependency-graph:
+    needs: [build-backend, build-frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        image: [backend, frontend]
+    steps:
+      - name: Submit ${{ matrix.image }} image SBOM to the dependency graph
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ghcr.io/timmyjinks/tysoncloud-${{ matrix.image }}:sha-${{ github.sha }}
+          artifact-name: ${{ matrix.image }}-image.spdx.json
+          dependency-snapshot: true
+
   migrate:
     if: github.ref_name == 'main'
     runs-on: ubuntu-latest

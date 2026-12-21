@@ -134,7 +134,7 @@ spec:
       targetPort: 1234
       protocol: TCP
 ---
-# Only the prod and preview backends can reach buildkitd, and builds can only
+# Only the prod backend can reach buildkitd, and builds can only
 # reach DNS, the registry and the public internet.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -151,12 +151,6 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: tc-system
-          podSelector:
-            matchLabels:
-              app: tysoncloud-backend
-        - namespaceSelector:
-            matchLabels:
-              managed-by: tysoncloud-preview
           podSelector:
             matchLabels:
               app: tysoncloud-backend

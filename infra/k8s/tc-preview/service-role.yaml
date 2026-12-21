@@ -4,56 +4,10 @@ metadata:
   name: tysoncloud-preview
   namespace: tc-preview
 ---
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: tysoncloud-preview-backend
-  namespace: tc-preview
----
-apiVersion: v1
-kind: Secret
-type: kubernetes.io/service-account-token
-metadata:
-  name: tysoncloud-preview-backend-token
-  namespace: tc-preview
-  annotations:
-    kubernetes.io/service-account.name: tysoncloud-preview-backend
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: tysoncloud-preview-backend
-subjects:
-  - kind: ServiceAccount
-    name: tysoncloud-preview-backend
-    namespace: tc-preview
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: tysoncloud-backend-cluster
----
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: tysoncloud-preview
-rules:
-  - apiGroups: [""]
-    resources: ["secrets", "services"]
-    verbs: ["get", "create", "patch"]
-  - apiGroups: ["apps"]
-    resources: ["deployments"]
-    verbs: ["get", "create", "patch"]
-  - apiGroups: ["networking.k8s.io"]
-    resources: ["networkpolicies"]
-    verbs: ["get", "create", "patch"]
-  - apiGroups: ["gateway.networking.k8s.io"]
-    resources: ["httproutes"]
-    verbs: ["get", "create", "patch"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: tysoncloud-preview-infra
+  name: tysoncloud-preview-vcluster
 rules:
   - apiGroups: ["*"]
     resources: ["*"]
@@ -73,7 +27,7 @@ rules:
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
     verbs: ["bind"]
-    resourceNames: ["tysoncloud-preview", "tysoncloud-preview-infra"]
+    resourceNames: ["tysoncloud-preview-vcluster"]
   - apiGroups: ["apiextensions.k8s.io"]
     resources: ["customresourcedefinitions"]
     verbs: ["get", "list"]

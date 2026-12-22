@@ -21,7 +21,7 @@ func (app *Application) RequireProjectOwner(next http.Handler) http.Handler {
 			return
 		}
 
-		if _, err := app.Supabase.GetProject(projectId, claims.Subject); err != nil {
+		if _, err := app.Store.GetProject(projectId, claims.Subject); err != nil {
 			writeError(w, http.StatusNotFound, "We couldn't find that project.", err)
 			return
 		}

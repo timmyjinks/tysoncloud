@@ -29,7 +29,7 @@ func (app *Application) GetProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	project, err := app.Supabase.GetProject(projectId, claims.Subject)
+	project, err := app.Store.GetProject(projectId, claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that project.", err)
 		return
@@ -49,7 +49,7 @@ func (app *Application) GetProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	projects, err := app.Supabase.GetProjects(claims.Subject)
+	projects, err := app.Store.GetProjects(claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load your projects.", err)
 		return
@@ -80,7 +80,7 @@ func (app *Application) CreateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	existing, err := app.Supabase.GetProjects(claims.Subject)
+	existing, err := app.Store.GetProjects(claims.Subject)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't create the project.", err)
 		return
@@ -91,14 +91,14 @@ func (app *Application) CreateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res, err := app.Supabase.CreateProject(claims.Subject, project.Name)
+	res, err := app.Store.CreateProject(claims.Subject, project.Name)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't create the project.", err)
 		return
 	}
 
 	if err := app.Deploy.CreateProject(r.Context(), res.Namespace); err != nil {
-		if delErr := app.Supabase.DeleteProject(claims.Subject, res.Id); delErr != nil {
+		if delErr := app.Store.DeleteProject(claims.Subject, res.Id); delErr != nil {
 			slog.Error("failed to clean up project after infrastructure setup failed", "project_id", res.Id, "err", delErr)
 		}
 		writeError(w, http.StatusInternalServerError, "Your project was created, but we couldn't finish setting it up, so we removed it. Please try again.", err)
@@ -132,7 +132,7 @@ func (app *Application) UpdateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := app.Supabase.UpdateProject(projectId, claims.Subject, *project.Name); err != nil {
+	if err := app.Store.UpdateProject(projectId, claims.Subject, *project.Name); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't save the project name.", err)
 		return
 	}
@@ -151,7 +151,7 @@ func (app *Application) DeleteProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := app.Supabase.DeleteProject(claims.Subject, projectId); err != nil {
+	if err := app.Store.DeleteProject(claims.Subject, projectId); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't delete the project.", err)
 		return
 	}
@@ -211,7 +211,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	for _, service := range config.Services {
-		res, err := app.Supabase.CreateService(userId, projectId, service.Name, service.Image, nil, int32(service.Port))
+		res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, nil, int32(service.Port))
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Couldn't create one of the services.", err)
 			return
@@ -227,7 +227,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		res, err := app.Supabase.CreateDatabase(userId, projectId, database.Name, database.Engine, port, int32(database.StorageGB))
+		res, err := app.Store.CreateDatabase(userId, projectId, database.Name, database.Engine, port, int32(database.StorageGB))
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Couldn't create one of the databases.", err)
 			return
@@ -251,7 +251,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		if _, err := app.Supabase.CreateVolume(serviceTables[i].Id, userId, service.Volume.MountPath, int32(service.Volume.StorageGB)); err != nil {
+		if _, err := app.Store.CreateVolume(serviceTables[i].Id, userId, service.Volume.MountPath, int32(service.Volume.StorageGB)); err != nil {
 			writeError(w, http.StatusInternalServerError, "Couldn't attach one of the volumes.", err)
 			return
 		}

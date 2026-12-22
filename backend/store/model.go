@@ -1,15 +1,37 @@
 package store
 
 import (
-	"github.com/supabase-community/supabase-go"
+	"context"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type SupabaseStore struct {
-	cli *supabase.Client
+type Store struct {
+	db *pgxpool.Pool
 }
 
-func NewSupabaseStore(cli *supabase.Client) *SupabaseStore {
-	return &SupabaseStore{
-		cli: cli,
+func New(db *pgxpool.Pool) *Store {
+	return &Store{
+		db: db,
 	}
+}
+
+func queryOne[T any](s *Store, sql string, args ...any) (T, error) {
+	rows, _ := s.db.Query(ctx(), sql, args...)
+	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[T])
+}
+
+func queryAll[T any](s *Store, sql string, args ...any) ([]T, error) {
+	rows, _ := s.db.Query(ctx(), sql, args...)
+	return pgx.CollectRows(rows, pgx.RowToStructByName[T])
+}
+
+func exec(s *Store, sql string, args ...any) error {
+	_, err := s.db.Exec(ctx(), sql, args...)
+	return err
+}
+
+func ctx() context.Context {
+	return context.Background()
 }

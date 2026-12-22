@@ -1,115 +1,57 @@
 package store
 
 import (
-	"encoding/json"
 	"fmt"
 	"time"
-
-	"github.com/supabase-community/postgrest-go"
 )
 
 type ProjectsTable struct {
-	Id        string    `json:"id"`
-	UserId    string    `json:"user_id"`
-	Namespace string    `json:"namespace"`
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
+	Id        string    `json:"id" db:"id"`
+	UserId    string    `json:"user_id" db:"user_id"`
+	Namespace string    `json:"namespace" db:"namespace"`
+	Name      string    `json:"name" db:"name"`
+	CreatedAt time.Time `json:"created_at" db:"created_at"`
 }
 
-func (s *SupabaseStore) GetProject(id string, userId string) (ProjectsTable, error) {
-	res, _, err := s.cli.From("projects").Select("*", "exact", false).Order("created_at", &postgrest.OrderOpts{Ascending: false}).Eq("id", id).Eq("user_id", userId).Single().Execute()
-	if err != nil {
-		return ProjectsTable{}, err
-	}
+const projectColumns = "p.id, p.user_id, p.namespace, p.name, p.created_at"
 
-	var table ProjectsTable
-	if err := json.Unmarshal(res, &table); err != nil {
-		return ProjectsTable{}, err
-	}
-
-	return table, nil
+func (s *Store) GetProject(id string, userId string) (ProjectsTable, error) {
+	return queryOne[ProjectsTable](s, `
+		select `+projectColumns+` from projects p
+		where p.id = $1 and p.user_id = $2`,
+		id, userId)
 }
 
-func (s *SupabaseStore) GetProjects(userId string) ([]ProjectsTable, error) {
-	res, _, err := s.cli.From("projects").Select("*", "exact", false).Order("created_at", &postgrest.OrderOpts{Ascending: false}).Eq("user_id", userId).Execute()
-	if err != nil {
-		return nil, err
-	}
-
-	var table []ProjectsTable = []ProjectsTable{}
-	if err := json.Unmarshal(res, &table); err != nil {
-		return nil, err
-	}
-
-	return table, nil
+func (s *Store) GetProjects(userId string) ([]ProjectsTable, error) {
+	return queryAll[ProjectsTable](s, `
+		select `+projectColumns+` from projects p
+		where p.user_id = $1
+		order by p.created_at desc`,
+		userId)
 }
 
-func (s *SupabaseStore) CreateProject(userId, name string) (ProjectsTable, error) {
-	bytes, _, err := s.cli.From("projects").Insert(struct {
-		UserId string `json:"user_id"`
-		Name   string `json:"name"`
-	}{
-		UserId: userId,
-		Name:   name,
-	}, false, "", "", "").Execute()
-	if err != nil {
-		return ProjectsTable{}, err
-	}
-
-	var res []ProjectsTable = []ProjectsTable{}
-	if err := json.Unmarshal(bytes, &res); err != nil {
-		return ProjectsTable{}, err
-	}
-
-	if len(res) == 0 {
-		return ProjectsTable{}, fmt.Errorf("the project wasn't created")
-	}
-
-	return res[0], nil
+func (s *Store) CreateProject(userId, name string) (ProjectsTable, error) {
+	return queryOne[ProjectsTable](s, `
+		insert into projects as p (user_id, name) values ($1, $2)
+		returning `+projectColumns,
+		userId, name)
 }
 
-func (s *SupabaseStore) UpdateProject(id, userId, name string) error {
-	_, _, err := s.cli.From("projects").Update(struct {
-		Id     string `json:"id"`
-		UserId string `json:"user_id"`
-		Name   string `json:"name"`
-	}{
-		Id:     id,
-		UserId: userId,
-		Name:   name,
-	}, "", "").Eq("user_id", userId).Eq("id", id).Execute()
-	if err != nil {
-		return err
-	}
-
-	return nil
+func (s *Store) UpdateProject(id, userId, name string) error {
+	return exec(s, `update projects set name = $3 where id = $1 and user_id = $2`, id, userId, name)
 }
 
-func (s *SupabaseStore) GetProjectOwnerId(projectId string) (string, error) {
-	res, _, err := s.cli.From("projects").
-		Select("user_id", "exact", false).
-		Eq("id", projectId).
-		Single().
-		Execute()
-	if err != nil {
+func (s *Store) GetProjectOwnerId(projectId string) (string, error) {
+	var userId string
+	if err := s.db.QueryRow(ctx(), `select user_id from projects where id = $1`, projectId).Scan(&userId); err != nil {
 		return "", err
 	}
-	var out struct {
-		UserId string `json:"user_id"`
-	}
-	if err := json.Unmarshal(res, &out); err != nil {
-		return "", err
-	}
-	if out.UserId == "" {
+	if userId == "" {
 		return "", fmt.Errorf("project %s has no owner", projectId)
 	}
-	return out.UserId, nil
+	return userId, nil
 }
 
-func (s *SupabaseStore) DeleteProject(userId, id string) error {
-	_, _, err := s.cli.From("projects").Delete("", "").Eq("id", id).Eq("user_id", userId).Execute()
-	if err != nil {
-		return err
-	}
-	return nil
+func (s *Store) DeleteProject(userId, id string) error {
+	return exec(s, `delete from projects where id = $1 and user_id = $2`, id, userId)
 }

@@ -1,20 +1,19 @@
 package store
 
 import (
-	"encoding/json"
 	"fmt"
 	"time"
-
-	"github.com/supabase-community/postgrest-go"
 )
 
 type PreviewEnvironmentService struct {
-	Id                   string    `json:"id,omitempty"`
-	PreviewEnvironmentId string    `json:"preview_environment_id"`
-	SourceType           string    `json:"type"`
-	SourceServiceId      string    `json:"source_service_id"`
-	CreatedAt            time.Time `json:"created_at,omitempty"`
+	Id                   string    `json:"id,omitempty" db:"id"`
+	PreviewEnvironmentId string    `json:"preview_environment_id" db:"preview_environment_id"`
+	SourceType           string    `json:"type" db:"type"`
+	SourceServiceId      string    `json:"source_service_id" db:"source_service_id"`
+	CreatedAt            time.Time `json:"created_at,omitempty" db:"created_at"`
 }
+
+const previewEnvironmentServiceColumns = "id, preview_environment_id, type, source_service_id, created_at"
 
 type PreviewEnvironmentSource struct {
 	Type         string
@@ -39,64 +38,40 @@ func PreviewCopyName(base string, prNumber int) string {
 	return fmt.Sprintf("%s-pr-%d", base, prNumber)
 }
 
-func (s *SupabaseStore) GetPreviewEnvironmentServices(envID string) ([]PreviewEnvironmentService, error) {
-	res, _, err := s.cli.From("preview_environment_services").
-		Select("*", "exact", false).
-		Eq("preview_environment_id", envID).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Execute()
-	if err != nil {
-		return nil, err
-	}
-	out := []PreviewEnvironmentService{}
-	if err := json.Unmarshal(res, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
+func (s *Store) GetPreviewEnvironmentServices(envID string) ([]PreviewEnvironmentService, error) {
+	return queryAll[PreviewEnvironmentService](s, `
+		select `+previewEnvironmentServiceColumns+` from preview_environment_services
+		where preview_environment_id = $1
+		order by created_at desc`,
+		envID)
 }
 
-func (s *SupabaseStore) GetPreviewEnvironmentService(envID, sourceType, sourceServiceID string) (PreviewEnvironmentService, error) {
-	res, _, err := s.cli.From("preview_environment_services").
-		Select("*", "exact", false).
-		Eq("preview_environment_id", envID).
-		Eq("type", sourceType).
-		Eq("source_service_id", sourceServiceID).
-		Single().
-		Execute()
-	if err != nil {
-		return PreviewEnvironmentService{}, err
-	}
-	var out PreviewEnvironmentService
-	if err := json.Unmarshal(res, &out); err != nil {
-		return PreviewEnvironmentService{}, err
-	}
-	return out, nil
+func (s *Store) GetPreviewEnvironmentService(envID, sourceType, sourceServiceID string) (PreviewEnvironmentService, error) {
+	return queryOne[PreviewEnvironmentService](s, `
+		select `+previewEnvironmentServiceColumns+` from preview_environment_services
+		where preview_environment_id = $1 and type = $2 and source_service_id = $3`,
+		envID, sourceType, sourceServiceID)
 }
 
-func (s *SupabaseStore) EnsurePreviewEnvironmentService(envID, sourceType, sourceServiceID string) (PreviewEnvironmentService, error) {
+func (s *Store) EnsurePreviewEnvironmentService(envID, sourceType, sourceServiceID string) (PreviewEnvironmentService, error) {
 	if existing, err := s.GetPreviewEnvironmentService(envID, sourceType, sourceServiceID); err == nil && existing.Id != "" {
 		return existing, nil
 	}
-	res, _, err := s.cli.From("preview_environment_services").Insert(map[string]interface{}{
-		"preview_environment_id": envID,
-		"type":                   sourceType,
-		"source_service_id":      sourceServiceID,
-		"created_at":             time.Now().UTC().Format(time.RFC3339),
-	}, false, "", "", "").Single().Execute()
+	out, err := queryOne[PreviewEnvironmentService](s, `
+		insert into preview_environment_services (preview_environment_id, type, source_service_id, created_at)
+		values ($1, $2, $3, now())
+		returning `+previewEnvironmentServiceColumns,
+		envID, sourceType, sourceServiceID)
 	if err != nil {
 		if existing, aerr := s.GetPreviewEnvironmentService(envID, sourceType, sourceServiceID); aerr == nil && existing.Id != "" {
 			return existing, nil
 		}
 		return PreviewEnvironmentService{}, err
 	}
-	var out PreviewEnvironmentService
-	if err := json.Unmarshal(res, &out); err != nil {
-		return PreviewEnvironmentService{}, err
-	}
 	return out, nil
 }
 
-func (s *SupabaseStore) GetPreviewEnvironmentSource(sourceType, sourceServiceID string) (PreviewEnvironmentSource, error) {
+func (s *Store) GetPreviewEnvironmentSource(sourceType, sourceServiceID string) (PreviewEnvironmentSource, error) {
 	switch sourceType {
 	case "github_service":
 		g, err := s.GetGithubServiceById(sourceServiceID)
@@ -148,17 +123,13 @@ func (s *SupabaseStore) GetPreviewEnvironmentSource(sourceType, sourceServiceID 
 	}
 }
 
-func (s *SupabaseStore) GetPreviewEnvironmentViewsBySource(sourceServiceID string) ([]PreviewEnvironmentView, error) {
-	res, _, err := s.cli.From("preview_environment_services").
-		Select("*", "exact", false).
-		Eq("source_service_id", sourceServiceID).
-		Order("created_at", &postgrest.OrderOpts{Ascending: false}).
-		Execute()
+func (s *Store) GetPreviewEnvironmentViewsBySource(sourceServiceID string) ([]PreviewEnvironmentView, error) {
+	children, err := queryAll[PreviewEnvironmentService](s, `
+		select `+previewEnvironmentServiceColumns+` from preview_environment_services
+		where source_service_id = $1
+		order by created_at desc`,
+		sourceServiceID)
 	if err != nil {
-		return nil, err
-	}
-	var children []PreviewEnvironmentService
-	if err := json.Unmarshal(res, &children); err != nil {
 		return nil, err
 	}
 	out := make([]PreviewEnvironmentView, 0, len(children))
@@ -172,7 +143,7 @@ func (s *SupabaseStore) GetPreviewEnvironmentViewsBySource(sourceServiceID strin
 	return out, nil
 }
 
-func (s *SupabaseStore) GetPreviewEnvironmentViewsByRepoPR(repoId int64, prNumber int) ([]PreviewEnvironmentView, error) {
+func (s *Store) GetPreviewEnvironmentViewsByRepoPR(repoId int64, prNumber int) ([]PreviewEnvironmentView, error) {
 	services, err := s.GetGithubServicesByRepoId(repoId)
 	if err != nil {
 		return nil, err
@@ -193,7 +164,7 @@ func (s *SupabaseStore) GetPreviewEnvironmentViewsByRepoPR(repoId int64, prNumbe
 	return out, nil
 }
 
-func (s *SupabaseStore) GetPreviewCopyIDs(projectId string) (map[string]bool, error) {
+func (s *Store) GetPreviewCopyIDs(projectId string) (map[string]bool, error) {
 	_, membership, err := s.GetPreviewEnvironmentsForProject(projectId)
 	if err != nil {
 		return nil, err
@@ -205,7 +176,7 @@ func (s *SupabaseStore) GetPreviewCopyIDs(projectId string) (map[string]bool, er
 	return ids, nil
 }
 
-func (s *SupabaseStore) IsPreviewCopy(projectId, sourceID string) bool {
+func (s *Store) IsPreviewCopy(projectId, sourceID string) bool {
 	ids, err := s.GetPreviewCopyIDs(projectId)
 	if err != nil {
 		return false
@@ -213,7 +184,7 @@ func (s *SupabaseStore) IsPreviewCopy(projectId, sourceID string) bool {
 	return ids[sourceID]
 }
 
-func (s *SupabaseStore) DeletePreviewCopy(ownerId, sourceType, id string) error {
+func (s *Store) DeletePreviewCopy(ownerId, sourceType, id string) error {
 	switch sourceType {
 	case "github_service":
 		return s.DeleteGithubService(id, ownerId)
@@ -226,7 +197,7 @@ func (s *SupabaseStore) DeletePreviewCopy(ownerId, sourceType, id string) error 
 	}
 }
 
-func (s *SupabaseStore) EnsureServiceCopy(ownerId string, src ServicesTable, prNumber int) (ServicesTable, error) {
+func (s *Store) EnsureServiceCopy(ownerId string, src ServicesTable, prNumber int) (ServicesTable, error) {
 	name := PreviewCopyName(src.Name, prNumber)
 	if all, err := s.GetServicesByProjectId(src.ProjectId); err == nil {
 		for _, v := range all {
@@ -254,7 +225,7 @@ func (s *SupabaseStore) EnsureServiceCopy(ownerId string, src ServicesTable, prN
 	return created, nil
 }
 
-func (s *SupabaseStore) EnsureGithubServiceCopy(ownerId string, src GithubServicesTable, prNumber int) (GithubServicesTable, error) {
+func (s *Store) EnsureGithubServiceCopy(ownerId string, src GithubServicesTable, prNumber int) (GithubServicesTable, error) {
 	if src.GithubConnectionId == "" {
 		return GithubServicesTable{}, fmt.Errorf("github service %s is detached from its GitHub connection", src.Id)
 	}
@@ -280,7 +251,7 @@ func (s *SupabaseStore) EnsureGithubServiceCopy(ownerId string, src GithubServic
 	return created, nil
 }
 
-func (s *SupabaseStore) EnsureDatabaseCopy(ownerId string, src DatabasesTable, prNumber int) (DatabasesTable, error) {
+func (s *Store) EnsureDatabaseCopy(ownerId string, src DatabasesTable, prNumber int) (DatabasesTable, error) {
 	name := PreviewCopyName(src.Name, prNumber)
 	if all, err := s.GetDatabasesByProjectId(src.ProjectId); err == nil {
 		for _, d := range all {
@@ -303,83 +274,22 @@ func (s *SupabaseStore) EnsureDatabaseCopy(ownerId string, src DatabasesTable, p
 	return created, nil
 }
 
-func (s *SupabaseStore) UpdateServiceStatusById(id, status string) (ServicesTable, error) {
-	res, _, err := s.cli.From("services").
-		Update(map[string]interface{}{"status": status}, "", "").
-		Eq("id", id).
-		Execute()
-	if err != nil {
-		return ServicesTable{}, err
-	}
-	var arr []ServicesTable
-	if err := json.Unmarshal(res, &arr); err == nil && len(arr) == 1 {
-		return arr[0], nil
-	}
-	var single ServicesTable
-	if err := json.Unmarshal(res, &single); err != nil {
-		return ServicesTable{}, err
-	}
-	return single, nil
+func (s *Store) UpdateServiceStatusById(id, status string) (ServicesTable, error) {
+	return queryOne[ServicesTable](s, `update services s set status = $2 where s.id = $1 returning `+serviceColumns, id, status)
 }
 
-func (s *SupabaseStore) UpdateServiceImageById(id, image string) (ServicesTable, error) {
-	res, _, err := s.cli.From("services").
-		Update(map[string]interface{}{"image": image}, "", "").
-		Eq("id", id).
-		Execute()
-	if err != nil {
-		return ServicesTable{}, err
-	}
-	var arr []ServicesTable
-	if err := json.Unmarshal(res, &arr); err == nil && len(arr) == 1 {
-		return arr[0], nil
-	}
-	var single ServicesTable
-	if err := json.Unmarshal(res, &single); err != nil {
-		return ServicesTable{}, err
-	}
-	return single, nil
+func (s *Store) UpdateServiceImageById(id, image string) (ServicesTable, error) {
+	return queryOne[ServicesTable](s, `update services s set image = $2 where s.id = $1 returning `+serviceColumns, id, image)
 }
 
-func (s *SupabaseStore) UpdateServicePortById(id string, port int32) (ServicesTable, error) {
-	res, _, err := s.cli.From("services").
-		Update(map[string]interface{}{"port": port}, "", "").
-		Eq("id", id).
-		Execute()
-	if err != nil {
-		return ServicesTable{}, err
-	}
-	var arr []ServicesTable
-	if err := json.Unmarshal(res, &arr); err == nil && len(arr) == 1 {
-		return arr[0], nil
-	}
-	var single ServicesTable
-	if err := json.Unmarshal(res, &single); err != nil {
-		return ServicesTable{}, err
-	}
-	return single, nil
+func (s *Store) UpdateServicePortById(id string, port int32) (ServicesTable, error) {
+	return queryOne[ServicesTable](s, `update services s set port = $2 where s.id = $1 returning `+serviceColumns, id, port)
 }
 
-func (s *SupabaseStore) UpdateGithubServicePortById(id string, port int32) (GithubServicesTable, error) {
-	res, _, err := s.cli.From("github_services").
-		Update(map[string]interface{}{"port": port}, "", "").
-		Eq("id", id).
-		Execute()
-	if err != nil {
-		return GithubServicesTable{}, err
-	}
-	var arr []GithubServicesTable
-	if err := json.Unmarshal(res, &arr); err == nil && len(arr) == 1 {
-		return arr[0], nil
-	}
-	var single GithubServicesTable
-	if err := json.Unmarshal(res, &single); err != nil {
-		return GithubServicesTable{}, err
-	}
-	return single, nil
+func (s *Store) UpdateGithubServicePortById(id string, port int32) (GithubServicesTable, error) {
+	return queryOne[GithubServicesTable](s, `update github_services g set port = $2 where g.id = $1 returning `+githubServiceColumns, id, port)
 }
 
-func (s *SupabaseStore) DeletePreviewEnvironmentServicesBySource(sourceServiceID string) error {
-	_, _, err := s.cli.From("preview_environment_services").Delete("", "").Eq("source_service_id", sourceServiceID).Execute()
-	return err
+func (s *Store) DeletePreviewEnvironmentServicesBySource(sourceServiceID string) error {
+	return exec(s, `delete from preview_environment_services where source_service_id = $1`, sourceServiceID)
 }

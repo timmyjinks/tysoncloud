@@ -13,7 +13,7 @@ TYSONCLOUD is a self-hosted deploy platform. A user pushes a Docker image or con
 | `backend/` | Go API (module `github.com/timmyjinks/tysoncloud`) |
 | `backend/cmd/deploy/` | Entrypoint and distroless Dockerfile |
 | `backend/server/` | HTTP handlers, routing (`route.go`), Clerk auth, authz, CORS, rate limiting, websockets, GitHub webhooks |
-| `backend/store/` | Supabase/PostgREST persistence, one file per table |
+| `backend/store/` | Postgres persistence over pgx (Neon in production), one file per table |
 | `backend/kubernetes/` | client-go wrappers: deployments, services, HTTPRoutes, quotas, network policy, volumes, CNPG databases |
 | `backend/deploy/` | Orchestrates store + kubernetes to deploy projects, services, databases and volumes |
 | `backend/github/` | GitHub App integration and image builds (BuildKit) |
@@ -21,7 +21,7 @@ TYSONCLOUD is a self-hosted deploy platform. A user pushes a Docker image or con
 | `frontend/` | TanStack Start/Router SPA (React 19, Vite, Tailwind 4, TanStack Query, Clerk) |
 | `frontend/src/routes/` | File-based routes; `src/routeTree.gen.ts` is generated, never edit it by hand |
 | `frontend/src/lib/api/` | Backend API client |
-| `supabase/migrations/` | SQL migrations, the source of truth for the database schema |
+| `db/migrations/` | dbmate SQL migrations, the source of truth for the database schema |
 | `infra/k8s/` | Cluster manifests (cert-manager, CNPG, MetalLB, NGINX Gateway Fabric, `tc-system`) |
 | `infra/caddy/` | Caddy reverse-proxy config |
 
@@ -48,7 +48,7 @@ Full local stack, including BuildKit and a local registry: `docker compose up --
 
 Git hooks (once per clone): `brew install lefthook gitleaks && lefthook install`. Pre-commit scans staged changes for secrets and vets Go; pre-push runs `govulncheck`. CI runs the same checks in `security.yaml`, so skipping a hook only delays the failure. A reviewed false positive goes in `.gitleaks.toml` as an allowlist scoped to its file and exact value.
 
-Migrations: `supabase db start` applies everything in `supabase/migrations/` to a fresh database. CI does the same, so a new migration has to apply cleanly from scratch.
+Migrations: `dbmate --no-dump-schema up` applies `db/migrations/` to `$DATABASE_URL`. CI applies them to a fresh Postgres container and then runs the store integration tests against it (`TEST_DATABASE_URL`), so a new migration has to apply cleanly from scratch. Use Neon's direct (non-pooled) connection string for migrations.
 
 ## Conventions
 
@@ -58,7 +58,7 @@ Migrations: `supabase db start` applies everything in `supabase/migrations/` to 
 - **Image tags:** `chore: update image tags ... [skip ci]` commits are made by CI. Don't bump image tags in `infra/` by hand.
 - **CI:** keep workflows simple, with a plain `on: push` trigger and no path or branch filters.
 - **Auth:** every route except the logs websocket goes through Clerk header auth. Project-scoped routes must also go through `RequireProjectOwner` (`backend/server/authz.go`). Handlers rely on that check before they touch the Kubernetes namespace named by `{project_id}`.
-- **Schema changes:** add a new timestamped file in `supabase/migrations/`, never edit an existing one. Update the matching struct in `backend/store/` to match.
+- **Schema changes:** add a new timestamped file in `db/migrations/` (`dbmate new <name>`), never edit an existing one. Update the matching struct, its `db` tags and its column list in `backend/store/` to match.
 - **Domains:** the agreed direction is a `domains` table, with each service table referencing it through a plain `domain_id` foreign key. Today the schema still has `public_domains`.
 - **Secrets:** commit Kubernetes Secrets only as SOPS-encrypted `*.sops.yaml` files under `infra/k8s/` (rules in `.sops.yaml`, decrypted by Flux). Never commit a plaintext Secret or an age private key.
 - **Errors:** return errors through `writeError` (`backend/server/errors.go`) with a public message plus the internal error. The internal error is logged, and on 5xx a cause from `extractCause` is added to the message, so don't wrap secrets or internal details into errors that can reach a 5xx.

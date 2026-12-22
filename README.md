@@ -29,9 +29,9 @@ Live: **https://tysoncloud.tysonjenkins.dev**
                        │  VITE_API_URL
                        ▼
                 ┌─────────────┐      ┌──────────┐      ┌──────────────┐
-                │   Backend   │─────▶│ Supabase │      │  Kubernetes  │
-                │ (Go / :8080)│      │ (Postgres│      │  (CNPG, GW   │
-                │  gorilla/mux│◀─────│  + PostgREST)   │   API, cert- │
+                │   Backend   │─────▶│   Neon   │      │  Kubernetes  │
+                │ (Go / :8080)│      │(Postgres)│      │  (CNPG, GW   │
+                │  gorilla/mux│◀─────│          │      │   API, cert- │
                 └─────────────┘      └──────────┘      │   manager)   │
                        │                               └──────────────┘
                        └────────── Cloudflare (DNS) ──────────┘
@@ -44,7 +44,7 @@ Live: **https://tysoncloud.tysonjenkins.dev**
 ├── backend/            Go API (cmd/deploy, server/, store/, kubernetes/, deploy/, db/, config/)
 │   ├── cmd/deploy/     Entrypoint + Dockerfile (distroless)
 │   ├── server/         HTTP handlers, routing, Clerk + CORS middleware
-│   ├── store/          Supabase/PostgREST persistence layer
+│   ├── store/          Postgres persistence layer (pgx)
 │   └── kubernetes/     k8s client deployments, services, Gateway API routes
 ├── frontend/           TanStack Router SPA (Vite, React 19, Tailwind CSS 4, Clerk)
 │   └── src/routes/     File-based routes → src/routeTree.gen.ts (generated)
@@ -62,7 +62,7 @@ Live: **https://tysoncloud.tysonjenkins.dev**
 | Layer    | Stack |
 |----------|-------|
 | Frontend | React 19, TanStack Router, TanStack Query, Vite 6, Tailwind CSS 4, Clerk React |
-| Backend  | Go 1.26, gorilla/mux, gorilla/websocket, clerk-sdk-go, Supabase (PostgREST), client-go / Gateway API, Cloudflare Go SDK |
+| Backend  | Go 1.26, gorilla/mux, gorilla/websocket, clerk-sdk-go, pgx (Neon Postgres), client-go / Gateway API, Cloudflare Go SDK |
 | Infra    | Kubernetes, CloudNativePG, MetalLB, NGINX Gateway Fabric, cert-manager, Caddy, GHCR, GitHub Actions |
 
 ---
@@ -72,7 +72,7 @@ Live: **https://tysoncloud.tysonjenkins.dev**
 - Go 1.26+
 - Node.js 18+ with [pnpm](https://pnpm.io/) (or npm)
 - Docker & Docker Compose (for local stack)
-- A Supabase project (Postgres + PostgREST)
+- A Postgres database ([Neon](https://neon.com) in production) and [dbmate](https://github.com/amacneil/dbmate) for migrations
 - A Clerk application (publishable + secret key)
 - A Kubernetes cluster + `~/.kube/config` (for full deploy; not required for API-only local dev)
 - Cloudflare account (for custom domains / DNS)
@@ -94,8 +94,7 @@ Create a root `.env` (used by `docker-compose.yaml` and the backend):
 
 ```bash
 # Backend / shared
-SUPABASE_URL=https://<project>.supabase.co
-SUPABASE_API_KEY=<supabase-service-role-key>
+DATABASE_URL=postgresql://<user>:<password>@<host>/<db>?sslmode=require
 CLERK_API_KEY=sk_test_...
 
 # Frontend (also create frontend/.env.local for local Vite dev)
@@ -121,6 +120,7 @@ docker compose up --build
 **Backend:**
 
 ```bash
+dbmate --no-dump-schema up   # applies db/migrations to $DATABASE_URL
 cd backend
 go mod download
 go run ./cmd/deploy

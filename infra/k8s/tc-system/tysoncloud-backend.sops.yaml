@@ -15,6 +15,7 @@ data:
     GITHUB_WEBHOOK_SECRET: ENC[AES256_GCM,data:EK03fh9iLAuVzyY5uRkRuS7lFKTqeYsOrCLHLBVZWYVlVu1Tzw2rafL12c1/QwnMM95wIqadOATdf2fqVu8g33WHXOfHcGrjyybD4iZARh9I4F3Jo+QFyVJBn0tZE9UF1nAlH7PaglOWYaWAy/EXRWHeXEQVNIlnIpsPTpcspZJUlcwMNpxHq5Oo8bi+8NjH2vwIrR/nOcgunXGr41rynMcHHqUdQrFCxBYfYQ==,iv:KAD3A7R23tU7RnR1uChCskStM4U16t7/d2URfUabzVQ=,tag:vnl/NTqCKFXaX69kemeNKA==,type:str]
     SUPABASE_API_KEY: ENC[AES256_GCM,data:QyP3ampr8/toqSjhEM8BJQzInKDSGgb0odiLfBAtVyXSsj4wV7ld/phE0NWyT1vzxiAdSbmYVRE=,iv:+RuVvHDeDzxOhJ8KMEqxC51LtofuqcOHiSIenZStn7w=,tag:0r9ei6YSfQRDs5/TND1fIg==,type:str]
     SUPABASE_URL: ENC[AES256_GCM,data:cfP6M0UFsfjkFDFBG2Mfult2QlY1o0cmLexzu/LcMSiQzbdpyrmHX+aGlx3iU1Ewh5ws/GdQdu0=,iv:ppz7hXFdFq6bB/8fywJdUaJNt4GJKFVMuR9aQmKE0O4=,tag:O1RwVL2H9hxTQJxCA7RowA==,type:str]
+    DATABASE_URL: ENC[AES256_GCM,data:Ma4Vg9P4odnaOcr10HPfz6PQcj7O0nXLinb5+u/JHHIjvkYHskz4eEUCxkEttLFRt2ezKfOKdLQs4w0pb+Xxzm7Vs/BBkTFJr1Kf3TGcujwm/TQlucvvqz4f/0qq/F7/dqKNxvKsvbGZNYsm2DBn1eF5yUCDvH3bnPa93JlwY+tP7Y7DpDF1SEC4PPC00AqUTWmxVF7kYqnhgKuLs4rbEz3Ob7M9LTzVwDI8PrTZKsESlqTI0m7FPMQJ+IlgjMrJsxbb0Q==,iv:hqmQMFjH2KS0WSoH62GRO3SnsVjwWrZ70tV/kuMddvU=,tag:l+AthmOMmcODU78IJwZvmg==,type:str]
 sops:
     age:
         - enc: |
@@ -36,6 +37,6 @@ sops:
             -----END AGE ENCRYPTED FILE-----
           recipient: age1qu7x9tcjftucjewe6ejqxpujmjha464lp63ng93ydlcmxe5mh98s3uugp2
     encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-12-21T04:54:27Z"
-    mac: ENC[AES256_GCM,data:fNCRIGb11hvX+ysSmU0wwlXyg628WUe3GPPVTcObUK+rSkkkDRgHzjdNRTgaNlpywCDwf5f4FaojR/+kLl1CwB5fJ+mDT6gSkFvTi2KKtW7bSgsEDMCmcU1S1DnoRys7wDEj/ZNcIZwU9glHAJPojaw3HfsZHEbyvcgcr69iQCE=,iv:UwQ7wm7SX4lMHmnzt/kkE3KYNBcRi68HUR0cC/pQJ/I=,tag:+9mqGq0wMecB4gI2mZ4CtQ==,type:str]
+    lastmodified: "2026-12-21T06:14:56Z"
+    mac: ENC[AES256_GCM,data:0UgXRlsZLr9OiAisNlymi83yLBxjTE1ihHeClW2SiJvUjZtvQP0ac5iYxGvZEjYEmIRwAfgxj44Akypcv5ESFY96cfoFNgl+lPXhwIgfgzPXkqISpiXcr2E8LlarvC939u44RxtRR0FhpxbbHFM5ZSh7jaL0+pTGDVl/ZqRtZ+g=,iv:oU2HSbdS/wRvazpRIL0bq7K2OfTGUYIebay5JegR7tw=,tag:rrRF+40Wd9LCuyvpE2M9Qg==,type:str]
     version: 3.13.3

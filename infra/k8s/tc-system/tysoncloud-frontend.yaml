@@ -52,7 +52,7 @@ spec:
     spec:
       containers:
         - name: tysoncloud-frontend
-          image: ghcr.io/timmyjinks/tysoncloud-frontend:sha-ac5abb78a99beb6bcf567334789aa58e70d26cf3
+          image: ghcr.io/timmyjinks/tysoncloud-frontend:sha-973030dafdf545721692bdc1fee888ed7c125744
           ports:
             - containerPort: 3000
           env:

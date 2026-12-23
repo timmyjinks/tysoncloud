@@ -108,3 +108,44 @@ metadata:
 spec:
   policyName: preview-pods
   validationActions: ["Deny"]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: preview-load-balancers
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: IfNeeded
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["services"]
+  matchConditions:
+    - name: preview
+      expression: request.namespace.startsWith("tc-dev-")
+    - name: load-balancer
+      expression: object.spec.type == "LoadBalancer"
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{spec: Object.spec{
+            loadBalancerClass: "tysoncloud.dev/preview-none",
+            allocateLoadBalancerNodePorts: false
+          }}
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          object.spec.ports.filter(p, has(p.nodePort)).map(p, JSONPatch{
+            op: "remove",
+            path: "/spec/ports/" + string(object.spec.ports.indexOf(p)) + "/nodePort"
+          })
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: preview-load-balancers
+spec:
+  policyName: preview-load-balancers

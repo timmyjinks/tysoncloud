@@ -32,7 +32,7 @@
     "nitro": "npm:nitro-nightly@3.0.1-20260923-001540-22b17bb3",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.2",
-    "vite": "^8.3.7"
+    "vite": "^8.4.4"
   },
   "packageManager": "pnpm@10.33.0"
 }

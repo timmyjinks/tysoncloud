@@ -65,6 +65,16 @@ spec:
             items:
               - key: .dockerconfigjson
                 path: config.json
+      initContainers:
+        - name: migrate
+          image: ghcr.io/timmyjinks/tysoncloud-backend:sha-ec3fbfcc9eae7cea67a9fd5e8e27a11c3ebd9726
+          command: ["dbmate", "--no-dump-schema", "--migrations-dir", "/db/migrations", "--wait", "up"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  key: DATABASE_URL
+                  name: tysoncloud-backend
       containers:
         - name: tysoncloud-backend
           image: ghcr.io/timmyjinks/tysoncloud-backend:sha-ec3fbfcc9eae7cea67a9fd5e8e27a11c3ebd9726

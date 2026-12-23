@@ -62,6 +62,7 @@ jobs:
         with:
           context: ./backend
           file: ./backend/cmd/deploy/Dockerfile
+          build-contexts: migrations=./db/migrations
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -148,27 +149,8 @@ jobs:
           artifact-name: ${{ matrix.image }}-image.spdx.json
           dependency-snapshot: true
 
-  migrate:
-    if: github.ref_name == 'main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install dbmate
-        run: |
-          sudo curl -fsSL -o /usr/local/bin/dbmate https://github.com/amacneil/dbmate/releases/download/v2.39.0/dbmate-linux-amd64
-          sudo chmod +x /usr/local/bin/dbmate
-
-      - name: Apply migrations
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: dbmate --no-dump-schema up
-
   update-manifests:
-    needs: [migrate, build-backend, build-frontend]
+    needs: [build-backend, build-frontend]
     if: github.ref_name == 'main'
     runs-on: ubuntu-latest
     permissions:

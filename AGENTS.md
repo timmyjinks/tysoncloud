@@ -48,7 +48,7 @@ Full local stack, including BuildKit and a local registry: `docker compose up --
 
 Git hooks (once per clone): `brew install lefthook gitleaks && lefthook install`. Pre-commit scans staged changes for secrets and vets Go; pre-push runs `govulncheck`. CI runs the same checks in `security.yaml`, so skipping a hook only delays the failure. A reviewed false positive goes in `.gitleaks.toml` as an allowlist scoped to its file and exact value.
 
-Migrations: `dbmate --no-dump-schema up` applies `db/migrations/` to `$DATABASE_URL`. CI applies them to a fresh Postgres container and then runs the store integration tests against it (`TEST_DATABASE_URL`), so a new migration has to apply cleanly from scratch. Use Neon's direct (non-pooled) connection string for migrations.
+Migrations: `dbmate --no-dump-schema up` applies `db/migrations/` to `$DATABASE_URL`. The backend image ships dbmate and the migrations, and the backend Deployment's `migrate` init container applies them before the API starts, in prod and in previews alike. Old pods keep serving during a rollout, so a migration must not break the previous backend. CI applies them to a fresh Postgres container and then runs the store integration tests against it (`TEST_DATABASE_URL`), so a new migration has to apply cleanly from scratch. Use Neon's direct (non-pooled) connection string for migrations.
 
 ## Conventions
 

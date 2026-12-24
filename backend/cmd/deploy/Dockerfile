@@ -21,7 +21,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd -r appuser && useradd -r -m -g appuser appuser
 COPY --from=tools /usr/local/bin/railpack /usr/local/bin/railpack
-COPY --from=moby/buildkit:v0.23.2@sha256:ddd1ca44b21eda906e81ab14a3d467fa6c39cd73b9a39df1196210edcb8db59e /usr/bin/buildctl /usr/local/bin/buildctl
+COPY --from=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c /usr/bin/buildctl /usr/local/bin/buildctl
 COPY --from=build /out/deploy /usr/local/bin/deploy
 USER appuser
 EXPOSE 8080

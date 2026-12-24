@@ -1,6 +1,6 @@
 services:
   buildkit:
-    image: moby/buildkit:v0.23.2@sha256:ddd1ca44b21eda906e81ab14a3d467fa6c39cd73b9a39df1196210edcb8db59e
+    image: moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
     container_name: tysoncloud-buildkit
     restart: unless-stopped
     command: --addr tcp://0.0.0.0:1234 --addr unix:///run/buildkit/buildkitd.sock

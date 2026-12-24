@@ -71,27 +71,27 @@ func (s *Store) GetProductionServicesByProjectId(projectId string) ([]ServicesTa
 }
 
 func (s *Store) CreateService(userId, projectId, name, image string, domain *string, port int32) (ServicesTable, error) {
-	res, err := queryOne[ServicesTable](s, `
-		select `+serviceColumns+` from create_service(
+	var serviceId string
+	if err := s.db.QueryRow(ctx(), `
+		select id from create_service(
 			p_project_id => $1, p_user_id => $2, p_name => $3, p_image => $4, p_port => $5, p_domain => $6
-		) s`,
-		projectId, userId, name, image, port, domain)
-	if err != nil {
+		)`,
+		projectId, userId, name, image, port, domain).Scan(&serviceId); err != nil {
 		return ServicesTable{}, rpcError("create_service", err)
 	}
-	return res, nil
+	return s.GetServiceById(serviceId)
 }
 
 func (s *Store) UpdateService(id, userId, name, image string, domain *string, port int32) (ServicesTable, error) {
-	res, err := queryOne[ServicesTable](s, `
-		select `+serviceColumns+` from update_service(
+	var serviceId string
+	if err := s.db.QueryRow(ctx(), `
+		select id from update_service(
 			p_id => $1, p_user_id => $2, p_name => $3, p_image => $4, p_port => $5, p_domain => $6
-		) s`,
-		id, userId, name, image, port, domain)
-	if err != nil {
+		)`,
+		id, userId, name, image, port, domain).Scan(&serviceId); err != nil {
 		return ServicesTable{}, rpcError("update_service", err)
 	}
-	return res, nil
+	return s.GetServiceById(serviceId)
 }
 
 func (s *Store) UpdateServiceStatus(id, userId, status string) (ServicesTable, error) {

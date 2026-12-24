@@ -13,7 +13,7 @@ Live: **https://tysoncloud.tysonjenkins.dev**
 - **Projects & Services** - Group deployments into projects; each service is a Kubernetes `Deployment` + `Service` driven by a user-provided Docker image.
 - **Managed Postgres** - One-click databases via [CloudNativePG](https://cloudnative-pg.io/), scoped to a project.
 - **Persistent Volumes** - Attach storage to services.
-- **Custom Domains** - Automatic TLS via [cert-manager](https://cert-manager.io/) + [NGINX Gateway Fabric](https://github.com/nginx/nginx-gateway-fabric) / Gateway API; Cloudflare DNS integration.
+- **Custom Domains** - Automatic TLS via [cert-manager](https://cert-manager.io/) + [Envoy Gateway](https://gateway.envoyproxy.io/) / Gateway API; Cloudflare DNS integration.
 - **Auth** - [Clerk](https://clerk.com/) on both frontend and backend (header-based auth via `clerk-sdk-go`).
 - **WebSocket build logs** - Stream deploy logs to the dashboard.
 
@@ -49,7 +49,7 @@ Live: **https://tysoncloud.tysonjenkins.dev**
 ├── frontend/           TanStack Router SPA (Vite, React 19, Tailwind CSS 4, Clerk)
 │   └── src/routes/     File-based routes → src/routeTree.gen.ts (generated)
 ├── infra/
-│   ├── k8s/            Cluster manifests (CNPG, MetalLB, NGINX Gateway, cert-manager, tc-system)
+│   ├── k8s/            Cluster manifests (CNPG, MetalLB, Envoy Gateway, cert-manager, tc-system)
 │   └── caddy/          Caddy reverse-proxy config
 ├── docker-compose.yaml Local dev stack (backend + frontend)
 └── .github/workflows/  CI build & push images to GHCR
@@ -63,7 +63,7 @@ Live: **https://tysoncloud.tysonjenkins.dev**
 |----------|-------|
 | Frontend | React 19, TanStack Router, TanStack Query, Vite 6, Tailwind CSS 4, Clerk React |
 | Backend  | Go 1.26, gorilla/mux, gorilla/websocket, clerk-sdk-go, pgx (Neon Postgres), client-go / Gateway API, Cloudflare Go SDK |
-| Infra    | Kubernetes, CloudNativePG, MetalLB, NGINX Gateway Fabric, cert-manager, Caddy, GHCR, GitHub Actions |
+| Infra    | Kubernetes, CloudNativePG, MetalLB, Envoy Gateway, cert-manager, Caddy, GHCR, GitHub Actions |
 
 ---
 
@@ -167,7 +167,7 @@ All routes except `GET /projects/{id}/services/{id}/logs` require a `Authorizati
 
 CI is defined in `.github/workflows/docker.yaml` on pushes to `main` (and manual dispatch) it builds and pushes multi-arch images to `ghcr.io/timmyjinks/tysoncloud-backend` and `ghcr.io/timmyjinks/tysoncloud-frontend` (tags via `docker/metadata-action`).
 
-Kubernetes manifests live in `infra/k8s/` (per-component overlays for `cert-manager`, `cnpg-system`, `metallb-system`, `nginx-gateway`, `tc-system`, and cluster definitions in `infra/k8s/clusters/`).
+Kubernetes manifests live in `infra/k8s/` (per-component overlays for `cert-manager`, `cnpg-system`, `metallb-system`, `envoy-gateway`, `tc-system`, and cluster definitions in `infra/k8s/clusters/`).
 
 ### Secrets
 

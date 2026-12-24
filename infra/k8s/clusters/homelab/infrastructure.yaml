@@ -1,11 +1,11 @@
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: ngf
+  name: envoy-gateway
   namespace: flux-system
 spec:
   interval: 10m
-  path: ./infra/k8s/nginx-gateway
+  path: ./infra/k8s/envoy-gateway
   prune: true
   wait: true
   timeout: 10m
@@ -110,6 +110,7 @@ metadata:
 spec:
   dependsOn:
     - name: tc-build
+    - name: envoy-gateway
 
   interval: 10m
   path: ./infra/k8s/tc-system

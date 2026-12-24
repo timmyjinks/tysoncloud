@@ -22,7 +22,7 @@ TYSONCLOUD is a self-hosted deploy platform. A user pushes a Docker image or con
 | `frontend/src/routes/` | File-based routes; `src/routeTree.gen.ts` is generated, never edit it by hand |
 | `frontend/src/lib/api/` | Backend API client |
 | `db/migrations/` | dbmate SQL migrations, the source of truth for the database schema |
-| `infra/k8s/` | Cluster manifests (cert-manager, CNPG, MetalLB, NGINX Gateway Fabric, `tc-system`) |
+| `infra/k8s/` | Cluster manifests (cert-manager, CNPG, MetalLB, Envoy Gateway, `tc-system`) |
 | `infra/caddy/` | Caddy reverse-proxy config |
 
 ## Commands

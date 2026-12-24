@@ -1,6 +1,6 @@
 module github.com/timmyjinks/tysoncloud
 
-go 1.26.12
+go 1.27.0
 
 require (
 	github.com/BurntSushi/toml v1.6.0
@@ -15,7 +15,7 @@ require (
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
 	k8s.io/client-go v0.37.4
-	sigs.k8s.io/gateway-api v1.6.1
+	sigs.k8s.io/gateway-api v1.7.1
 )
 
 require (

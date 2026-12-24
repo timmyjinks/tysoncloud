@@ -44,28 +44,28 @@ func (s *Store) GetGithubServices(projectId, userId string) ([]GithubServicesTab
 }
 
 func (s *Store) CreateGithubService(userId, projectId, name, githubConnectionId, repo string, repoId int64, rootDir string, branch string, domain *string, port int32) (GithubServicesTable, error) {
-	res, err := queryOne[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from create_github_service(
+	var serviceId string
+	if err := s.db.QueryRow(ctx(), `
+		select id from create_github_service(
 			p_project_id => $1, p_github_connection_id => $2, p_repo_id => $3, p_user_id => $4, p_repo_name => $5,
 			p_name => $6, p_root_dir => $7, p_branch => $8, p_domain => $9, p_port => $10
-		) g`,
-		projectId, githubConnectionId, repoId, userId, repo, name, rootDir, branch, domain, port)
-	if err != nil {
+		)`,
+		projectId, githubConnectionId, repoId, userId, repo, name, rootDir, branch, domain, port).Scan(&serviceId); err != nil {
 		return GithubServicesTable{}, rpcError("create_github_service", err)
 	}
-	return res, nil
+	return s.GetGithubServiceById(serviceId)
 }
 
 func (s *Store) UpdateGithubService(id, userId, name string, domain *string, port int32, branch *string) (GithubServicesTable, error) {
-	res, err := queryOne[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from update_github_service(
+	var serviceId string
+	if err := s.db.QueryRow(ctx(), `
+		select id from update_github_service(
 			p_id => $1, p_user_id => $2, p_name => $3, p_port => $4, p_public_domain => $5, p_branch => $6
-		) g`,
-		id, userId, name, port, domain, branch)
-	if err != nil {
+		)`,
+		id, userId, name, port, domain, branch).Scan(&serviceId); err != nil {
 		return GithubServicesTable{}, rpcError("update_github_service", err)
 	}
-	return res, nil
+	return s.GetGithubServiceById(serviceId)
 }
 
 func (s *Store) GetGithubServicesByRepoId(repoId int64) ([]GithubServicesTable, error) {

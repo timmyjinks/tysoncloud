@@ -3,4 +3,4 @@ kind: Namespace
 metadata:
   name: tc-system
   labels:
-    managed-by: tysoncloud
+    managed-by: tysoncloud-platform

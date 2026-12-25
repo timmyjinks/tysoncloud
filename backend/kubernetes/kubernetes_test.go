@@ -265,6 +265,25 @@ func TestNamespace(t *testing.T) {
 	}
 }
 
+func TestNamespaceRefusesNonTenantNamespaces(t *testing.T) {
+	ctx := context.Background()
+	platform := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "tc-system"}}
+	svc, cs, _, _ := newTestService(t, platform)
+
+	if err := svc.CreateNamespace(ctx, "tc-system"); err == nil {
+		t.Fatalf("CreateNamespace(tc-system) = nil, want error")
+	}
+	if rbs, _ := cs.RbacV1().RoleBindings("tc-system").List(ctx, metav1.ListOptions{}); len(rbs.Items) != 0 {
+		t.Fatalf("tc-system role bindings = %d, want 0", len(rbs.Items))
+	}
+	if err := svc.DeleteNamespace(ctx, "tc-system"); err == nil {
+		t.Fatalf("DeleteNamespace(tc-system) = nil, want error")
+	}
+	if _, err := cs.CoreV1().Namespaces().Get(ctx, "tc-system", metav1.GetOptions{}); err != nil {
+		t.Fatalf("tc-system deleted: %v", err)
+	}
+}
+
 func TestCreateNetworkPolicy(t *testing.T) {
 	ctx := context.Background()
 	svc, cs, _, _ := newTestService(t)

@@ -14,6 +14,7 @@ func (s *Application) registerRoutes(
 
 	apiLimit := newRateLimiter(rate.Limit(10), 40)
 	buildLimit := newRateLimiter(rate.Every(20*time.Second), 5)
+	proxyLimit := newRateLimiter(rate.Limit(10), maxDatabaseProxyConns)
 
 	authed := func(h http.HandlerFunc) http.Handler {
 		return s.RequireAuth(apiLimit.perUser(h))
@@ -67,6 +68,8 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/databases", projectOwned(s.CreateDatabase)).Methods("POST")
 	r.Handle("/projects/{project_id}/databases/{database_id}", projectOwned(s.UpdateDatabase)).Methods("PUT")
 	r.Handle("/projects/{project_id}/databases/{database_id}", projectOwned(s.DeleteDatabase)).Methods("DELETE")
+	r.Handle("/projects/{project_id}/databases/{database_id}/proxy",
+		s.RequireSocketAuth(proxyLimit.perUser(s.RequireProjectOwner(http.HandlerFunc(s.ProxyDatabase))))).Methods("GET")
 
 	r.Handle("/projects/{project_id}/config", projectOwned(s.ConfigProject)).Methods("POST")
 

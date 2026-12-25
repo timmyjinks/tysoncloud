@@ -44,6 +44,24 @@ func (app *Application) RequireAuth(next http.Handler) http.Handler {
 	})
 }
 
+// RequireSocketAuth is RequireAuth for websockets, which carry the token as a
+// subprotocol because browsers can't set headers on them.
+func (app *Application) RequireSocketAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := wsSessionToken(r)
+		if token == "" {
+			writeError(w, http.StatusUnauthorized, msgUnauthorized, nil)
+			return
+		}
+		claims, err := app.verifyToken(r.Context(), token)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, msgUnauthorized, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(clerk.ContextWithSessionClaims(r.Context(), claims)))
+	})
+}
+
 func (app *Application) verifyToken(ctx context.Context, token string) (*clerk.SessionClaims, error) {
 	if isOAuthAccessToken(ctx, token) {
 		return app.verifyOAuthAccessToken(ctx, token)

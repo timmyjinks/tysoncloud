@@ -104,6 +104,8 @@ spec:
                 secretKeyRef:
                   key: CLERK_API_KEY
                   name: tysoncloud-backend
+            - name: CLERK_OAUTH_CLIENT_ID
+              value: 0lSJsD5tnLHdg4QU
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

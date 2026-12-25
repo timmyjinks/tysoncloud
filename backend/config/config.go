@@ -19,11 +19,12 @@ type Config struct {
 }
 
 type Server struct {
-	Addr           string `env:"ADDR"`
-	AllowedOrigins string `env:"ALLOWED_ORIGINS"`
-	ClerkApiKey    string `env:"CLERK_API_KEY"`
-	ClusterIp      string `env:"CLUSTER_IP"`
-	MaxProjects    int    `env:"MAX_PROJECTS"`
+	Addr               string `env:"ADDR"`
+	AllowedOrigins     string `env:"ALLOWED_ORIGINS"`
+	ClerkApiKey        string `env:"CLERK_API_KEY"`
+	ClerkOAuthClientID string `env:"CLERK_OAUTH_CLIENT_ID"`
+	ClusterIp          string `env:"CLUSTER_IP"`
+	MaxProjects        int    `env:"MAX_PROJECTS"`
 }
 
 type Github struct {
@@ -61,11 +62,12 @@ func Load() (Config, error) {
 
 	cfg := Config{
 		Server: Server{
-			Addr:           getString("ADDR", ":8080"),
-			AllowedOrigins: getString("ALLOWED_ORIGINS", ""),
-			ClerkApiKey:    getStringOrDie("CLERK_API_KEY"),
-			ClusterIp:      getString("CLUSTER_IP", "192.168.0.18"),
-			MaxProjects:    getInt("MAX_PROJECTS", 10),
+			Addr:               getString("ADDR", ":8080"),
+			AllowedOrigins:     getString("ALLOWED_ORIGINS", ""),
+			ClerkApiKey:        getStringOrDie("CLERK_API_KEY"),
+			ClerkOAuthClientID: getString("CLERK_OAUTH_CLIENT_ID", ""),
+			ClusterIp:          getString("CLUSTER_IP", "192.168.0.18"),
+			MaxProjects:        getInt("MAX_PROJECTS", 10),
 		},
 		Database: Database{
 			URL: getStringOrDie("DATABASE_URL"),

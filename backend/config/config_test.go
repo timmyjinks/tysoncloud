@@ -65,6 +65,7 @@ func TestLoadRejectsPartialBuildkitTLS(t *testing.T) {
 func TestLoadOverrides(t *testing.T) {
 	setRequired(t)
 	t.Setenv("ADDR", ":9999")
+	t.Setenv("CLERK_OAUTH_CLIENT_ID", "cli-client")
 	t.Setenv("REGISTRY_URL", "registry.local:5000")
 	t.Setenv("GITHUB_WEBHOOK_SECRET", "whsec")
 
@@ -72,7 +73,7 @@ func TestLoadOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Server.Addr != ":9999" || cfg.Registry.URL != "registry.local:5000" || cfg.Github.WebhookSecret != "whsec" {
+	if cfg.Server.Addr != ":9999" || cfg.Server.ClerkOAuthClientID != "cli-client" || cfg.Registry.URL != "registry.local:5000" || cfg.Github.WebhookSecret != "whsec" {
 		t.Errorf("overrides not applied: %+v", cfg)
 	}
 }

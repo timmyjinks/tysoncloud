@@ -142,7 +142,7 @@ pnpm build && pnpm preview   # production preview
 
 ## API Overview
 
-All routes except `GET /projects/{id}/services/{id}/logs` require a `Authorization: Bearer <Clerk JWT>` header (enforced by `clerk-sdk-go` in `backend/server/route.go:10`).
+All routes except `GET /projects/{id}/services/{id}/logs` require a `Authorization: Bearer <Clerk JWT>` header (enforced by `RequireAuth` in `backend/server/auth.go`). The token is a Clerk session token, or an OAuth access token from the `tysoncloud` CLI when `CLERK_OAUTH_CLIENT_ID` is set to its client ID.
 
 | Method | Path | Description |
 |--------|------|-------------|

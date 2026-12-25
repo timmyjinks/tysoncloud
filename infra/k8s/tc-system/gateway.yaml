@@ -31,7 +31,7 @@ spec:
             matchExpressions:
               - key: managed-by
                 operator: In
-                values: ["tysoncloud", "tysoncloud-preview"]
+                values: ["tysoncloud", "tysoncloud-preview", "platform"]
       tls:
         mode: Terminate
         certificateRefs:

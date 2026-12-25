@@ -24,7 +24,14 @@ var projectServiceAccounts = []struct{ namespace, name string }{
 	{"tc-system", "tysoncloud-backend"},
 }
 
+func isTenantNamespace(name string) bool {
+	return strings.HasPrefix(name, "proj-") || strings.HasPrefix(name, "prev-")
+}
+
 func (d *KubernetesService) CreateNamespace(ctx context.Context, namespace string) error {
+	if !isTenantNamespace(namespace) {
+		return fmt.Errorf("refusing to manage non-tenant namespace %q", namespace)
+	}
 	_, err := d.clientset.CoreV1().Namespaces().Apply(ctx, &appcorev1.NamespaceApplyConfiguration{
 		TypeMetaApplyConfiguration: appmetav1.TypeMetaApplyConfiguration{
 			APIVersion: util.StringPtr("v1"),
@@ -106,6 +113,9 @@ func (d *KubernetesService) waitForAccess(ctx context.Context, namespace string)
 }
 
 func (d *KubernetesService) DeleteNamespace(ctx context.Context, namespace string) error {
+	if !isTenantNamespace(namespace) {
+		return fmt.Errorf("refusing to delete non-tenant namespace %q", namespace)
+	}
 	return d.clientset.CoreV1().Namespaces().Delete(ctx, namespace, metav1.DeleteOptions{})
 }
 
@@ -118,7 +128,7 @@ func (d *KubernetesService) ListManagedNamespaces(ctx context.Context) ([]string
 	}
 	names := make([]string, 0, len(list.Items))
 	for _, ns := range list.Items {
-		if strings.HasPrefix(ns.Name, "proj-") || strings.HasPrefix(ns.Name, "prev-") {
+		if isTenantNamespace(ns.Name) {
 			names = append(names, ns.Name)
 		}
 	}

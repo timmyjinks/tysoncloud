@@ -19,7 +19,7 @@ spec:
             matchExpressions:
               - key: managed-by
                 operator: In
-                values: ["tysoncloud", "tysoncloud-preview"]
+                values: ["tysoncloud", "tysoncloud-preview", "tysoncloud-platform"]
     - name: https-wildcard-base
       port: 443
       hostname: "*.tysonjenkins.dev"
@@ -31,7 +31,7 @@ spec:
             matchExpressions:
               - key: managed-by
                 operator: In
-                values: ["tysoncloud", "tysoncloud-preview"]
+                values: ["tysoncloud", "tysoncloud-preview", "tysoncloud-platform"]
       tls:
         mode: Terminate
         certificateRefs:

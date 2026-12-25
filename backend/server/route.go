@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"time"
 
-	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 	"github.com/gorilla/mux"
 	"golang.org/x/time/rate"
 )
@@ -17,13 +16,13 @@ func (s *Application) registerRoutes(
 	buildLimit := newRateLimiter(rate.Every(20*time.Second), 5)
 
 	authed := func(h http.HandlerFunc) http.Handler {
-		return clerkhttp.RequireHeaderAuthorization()(apiLimit.perUser(h))
+		return s.RequireAuth(apiLimit.perUser(h))
 	}
 	projectOwned := func(h http.HandlerFunc) http.Handler {
-		return clerkhttp.RequireHeaderAuthorization()(apiLimit.perUser(s.RequireProjectOwner(h)))
+		return s.RequireAuth(apiLimit.perUser(s.RequireProjectOwner(h)))
 	}
 	projectOwnedBuild := func(h http.HandlerFunc) http.Handler {
-		return clerkhttp.RequireHeaderAuthorization()(apiLimit.perUser(buildLimit.perUser(s.RequireProjectOwner(h))))
+		return s.RequireAuth(apiLimit.perUser(buildLimit.perUser(s.RequireProjectOwner(h))))
 	}
 
 	r.Use(s.CORSMiddleware)

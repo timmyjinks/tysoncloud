@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
-	clerkjwt "github.com/clerk/clerk-sdk-go/v2/jwt"
 	"github.com/gorilla/mux"
 	"github.com/timmyjinks/tysoncloud/deploy"
 	"github.com/timmyjinks/tysoncloud/store"
@@ -107,7 +106,7 @@ func (app *Application) GetServiceLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	claims, err := clerkjwt.Verify(r.Context(), &clerkjwt.VerifyParams{Token: token})
+	claims, err := app.verifyToken(r.Context(), token)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, msgUnauthorized, err)
 		return

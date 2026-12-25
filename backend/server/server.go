@@ -18,6 +18,8 @@ type Application struct {
 	Deploy       *deploy.DeployService
 	Github       *gh.Service
 	TaskRegistry *TaskRegistry
+
+	clerkKeys clerkKeyCache
 }
 
 func Mount(app *Application) http.Handler {

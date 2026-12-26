@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCreateService } from "@/lib/api/services";
 import { getErrorMessage } from "@/lib/api/client";
 import { FormShell } from "@/components/form-shell";
+import { PublicDomainField } from "@/components/public-domain-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,6 +21,7 @@ function NewServicePage() {
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
   const [port, setPort] = useState("3000");
+  const [isPublic, setIsPublic] = useState(true);
   const [domain, setDomain] = useState("");
   const [env, setEnv] = useState("");
 
@@ -43,7 +45,7 @@ function NewServicePage() {
         };
         const payloadDomain = toPayload(trimmed);
         createService.mutate(
-          { name, image, port: Number(port), domain: payloadDomain, env },
+          { name, image, port: Number(port), domain: payloadDomain, public: isPublic, env },
           { onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }) },
         );
       }}
@@ -88,6 +90,8 @@ function NewServicePage() {
           className="mt-2 font-mono"
         />
       </div>
+
+      <PublicDomainField checked={isPublic} onChange={setIsPublic} />
 
       <div>
         <Label htmlFor="domain">Custom domain</Label>

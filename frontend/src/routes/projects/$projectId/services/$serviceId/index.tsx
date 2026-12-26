@@ -149,7 +149,7 @@ function ServiceDetail() {
               { label: "Service ID", value: previewEntry.source_service_id, mono: true },
               {
                 label: "Public domain",
-                value: previewEntry.hostname,
+                value: previewEntry.public === false ? "Off (private)" : previewEntry.hostname,
                 mono: true,
                 href: previewEntry.url || undefined,
               },
@@ -313,9 +313,9 @@ function ServiceDetail() {
             { label: "Service ID", value: service.id, mono: true },
             {
               label: "Public domain",
-              value: service.public_domain,
+              value: service.public === false ? "Off (private)" : service.public_domain,
               mono: true,
-              href: `https://${service.public_domain}`,
+              href: service.public === false ? undefined : `https://${service.public_domain}`,
             },
             {
               label: "Private domain",

@@ -27,7 +27,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Server.ClerkApiKey != "sk_test" || cfg.Database.URL != "postgres://user:pass@db.example/neondb" {
 		t.Errorf("required values not loaded: %+v", cfg)
 	}
-	if cfg.Registry.URL == "" || cfg.KubeConfig == "" || cfg.Server.ClusterIp == "" {
+	if cfg.Registry.URL == "" || cfg.KubeConfig == "" {
 		t.Errorf("defaults missing: %+v", cfg)
 	}
 	if cfg.Buildkit.TLSEnabled() || cfg.Registry.DockerConfigDir != "" {

@@ -12,7 +12,7 @@ func (d *DeployService) CreateProject(ctx context.Context, namespace string) err
 	}
 
 	for _, setup := range []func(context.Context, string) error{
-		func(ctx context.Context, ns string) error { return d.svc.CreateNetworkPolicy(ctx, ns, d.svc.ClusterIP) },
+		d.svc.CreateNetworkPolicy,
 		d.svc.CreateResourceQuota,
 		d.svc.CreateLimitRange,
 	} {
@@ -34,7 +34,6 @@ func (d *DeployService) ReconcileProjects(ctx context.Context) error {
 	for _, namespace := range namespaces {
 		for _, apply := range []func(context.Context, string) error{
 			d.svc.CreateNamespace,
-			func(ctx context.Context, ns string) error { return d.svc.CreateNetworkPolicy(ctx, ns, d.svc.ClusterIP) },
 			d.svc.CreateResourceQuota,
 			d.svc.CreateLimitRange,
 			d.svc.ReconcileRegistryPullSecret,

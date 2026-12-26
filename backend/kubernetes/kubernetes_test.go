@@ -11,6 +11,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	netv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -269,7 +270,7 @@ func TestCreateNetworkPolicy(t *testing.T) {
 	ctx := context.Background()
 	svc, cs, _, _ := newTestService(t)
 
-	if err := svc.CreateNetworkPolicy(ctx, testNS, "10.0.0.1"); err != nil {
+	if err := svc.CreateNetworkPolicy(ctx, testNS); err != nil {
 		t.Fatalf("CreateNetworkPolicy: %v", err)
 	}
 
@@ -318,6 +319,83 @@ func TestCreateNetworkPolicy(t *testing.T) {
 	egress := db.Spec.Egress[0]
 	if egress.To[0].IPBlock.CIDR != "10.0.0.1/32" || egress.Ports[0].Port.IntVal != 6443 {
 		t.Fatalf("db egress = %+v", egress)
+	}
+}
+
+func apiServerSlice(ready bool, port int32, addresses ...string) *discoveryv1.EndpointSlice {
+	slice := &discoveryv1.EndpointSlice{
+		ObjectMeta: metav1.ObjectMeta{Name: "kubernetes", Namespace: "default"},
+		Ports:      []discoveryv1.EndpointPort{{Port: &port}},
+	}
+	for _, address := range addresses {
+		slice.Endpoints = append(slice.Endpoints, discoveryv1.Endpoint{
+			Addresses:  []string{address},
+			Conditions: discoveryv1.EndpointConditions{Ready: &ready},
+		})
+	}
+	return slice
+}
+
+func TestCreateNetworkPolicyDiscoversAPIServer(t *testing.T) {
+	ctx := context.Background()
+	svc, cs, _, _ := newTestService(t, apiServerSlice(true, 6443, "192.168.0.18"))
+	svc.ClusterIP = ""
+
+	check := func(port int32, cidrs ...string) {
+		t.Helper()
+		db, err := cs.NetworkingV1().NetworkPolicies(testNS).Get(ctx, testNS+"-database", metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get database policy: %v", err)
+		}
+		egress := db.Spec.Egress[0]
+		var got []string
+		for _, to := range egress.To {
+			got = append(got, to.IPBlock.CIDR)
+		}
+		if !slices.Equal(got, cidrs) || len(egress.Ports) != 1 || egress.Ports[0].Port.IntVal != port {
+			t.Fatalf("db egress = %v %+v, want %v port %d", got, egress.Ports, cidrs, port)
+		}
+	}
+
+	if err := svc.CreateNetworkPolicy(ctx, testNS); err != nil {
+		t.Fatalf("CreateNetworkPolicy: %v", err)
+	}
+	check(6443, "192.168.0.18/32")
+
+	if _, err := cs.DiscoveryV1().EndpointSlices("default").Update(ctx, apiServerSlice(true, 8443, "192.168.0.232", "fd00::1"), metav1.UpdateOptions{}); err != nil {
+		t.Fatalf("update slice: %v", err)
+	}
+	if err := svc.CreateNetworkPolicy(ctx, testNS); err != nil {
+		t.Fatalf("CreateNetworkPolicy after address change: %v", err)
+	}
+	check(8443, "192.168.0.232/32", "fd00::1/128")
+
+	if _, err := cs.DiscoveryV1().EndpointSlices("default").Update(ctx, apiServerSlice(false, 6443, "192.168.0.99"), metav1.UpdateOptions{}); err != nil {
+		t.Fatalf("update slice: %v", err)
+	}
+	if err := svc.CreateNetworkPolicy(ctx, testNS); err == nil {
+		t.Fatal("no error when the API server has no ready address")
+	}
+	check(8443, "192.168.0.232/32", "fd00::1/128")
+}
+
+func TestCreateNetworkPolicyWithoutAPIServerAddress(t *testing.T) {
+	for name, clusterIP := range map[string]string{"missing slice": "", "invalid CLUSTER_IP": "not-an-ip"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, cs, _, _ := newTestService(t)
+			svc.ClusterIP = clusterIP
+
+			if err := svc.CreateNetworkPolicy(ctx, testNS); err == nil {
+				t.Fatal("expected an error")
+			}
+			if _, err := cs.NetworkingV1().NetworkPolicies(testNS).Get(ctx, testNS, metav1.GetOptions{}); err != nil {
+				t.Fatalf("tenant isolation policy missing: %v", err)
+			}
+			if _, err := cs.NetworkingV1().NetworkPolicies(testNS).Get(ctx, testNS+"-database", metav1.GetOptions{}); err == nil {
+				t.Fatal("database policy applied without a known API server address")
+			}
+		})
 	}
 }
 

@@ -66,7 +66,7 @@ func Load() (Config, error) {
 			AllowedOrigins:     getString("ALLOWED_ORIGINS", ""),
 			ClerkApiKey:        getStringOrDie("CLERK_API_KEY"),
 			ClerkOAuthClientID: getString("CLERK_OAUTH_CLIENT_ID", ""),
-			ClusterIp:          getString("CLUSTER_IP", "192.168.0.18"),
+			ClusterIp:          getString("CLUSTER_IP", ""),
 			MaxProjects:        getInt("MAX_PROJECTS", 10),
 		},
 		Database: Database{

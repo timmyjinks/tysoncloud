@@ -2,6 +2,9 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/netip"
 
 	"github.com/timmyjinks/tysoncloud/util"
 	corev1 "k8s.io/api/core/v1"
@@ -21,7 +24,7 @@ var privateEgressExcept = []string{
 	"100.64.0.0/10",
 }
 
-func (d *KubernetesService) CreateNetworkPolicy(ctx context.Context, namespace, clusterIP string) error {
+func (d *KubernetesService) CreateNetworkPolicy(ctx context.Context, namespace string) error {
 	_, err := d.clientset.NetworkingV1().NetworkPolicies(namespace).Apply(ctx, &v1.NetworkPolicyApplyConfiguration{
 		TypeMetaApplyConfiguration: appmetav1.TypeMetaApplyConfiguration{
 			Kind:       util.StringPtr("NetworkPolicy"),
@@ -109,7 +112,12 @@ func (d *KubernetesService) CreateNetworkPolicy(ctx context.Context, namespace, 
 		return err
 	}
 
-	if _, err := d.clientset.NetworkingV1().NetworkPolicies(namespace).Apply(context.TODO(), &v1.NetworkPolicyApplyConfiguration{
+	apiServerEgress, err := d.apiServerEgress(ctx)
+	if err != nil {
+		return fmt.Errorf("find the kubernetes API server for the database network policy: %w", err)
+	}
+
+	if _, err := d.clientset.NetworkingV1().NetworkPolicies(namespace).Apply(ctx, &v1.NetworkPolicyApplyConfiguration{
 		TypeMetaApplyConfiguration: appmetav1.TypeMetaApplyConfiguration{
 			Kind:       util.StringPtr("NetworkPolicy"),
 			APIVersion: util.StringPtr("networking.k8s.io/v1"),
@@ -127,28 +135,69 @@ func (d *KubernetesService) CreateNetworkPolicy(ctx context.Context, namespace, 
 					"app.kubernetes.io/component": "database",
 				},
 			},
-			Egress: []v1.NetworkPolicyEgressRuleApplyConfiguration{
-				{
-					To: []v1.NetworkPolicyPeerApplyConfiguration{
-						{
-							IPBlock: &v1.IPBlockApplyConfiguration{
-								CIDR: util.StringPtr(clusterIP + "/32"),
-							},
-						},
-					},
-					Ports: []v1.NetworkPolicyPortApplyConfiguration{
-						{
-							Protocol: (*corev1.Protocol)(util.StringPtr("TCP")),
-							Port:     &intstr.IntOrString{IntVal: 6443},
-						},
-					},
-				},
-			},
+			Egress: apiServerEgress,
 		},
-	}, metav1.ApplyOptions{FieldManager: "tysoncloud"}); err != nil {
+	}, metav1.ApplyOptions{FieldManager: "tysoncloud", Force: true}); err != nil {
 		return err
 	}
 	return nil
+}
+
+func (d *KubernetesService) apiServerEgress(ctx context.Context) ([]v1.NetworkPolicyEgressRuleApplyConfiguration, error) {
+	if d.ClusterIP != "" {
+		rule, err := tcpEgressRule([]string{d.ClusterIP}, []int32{6443})
+		if err != nil {
+			return nil, fmt.Errorf("CLUSTER_IP: %w", err)
+		}
+		return []v1.NetworkPolicyEgressRuleApplyConfiguration{rule}, nil
+	}
+
+	slice, err := d.clientset.DiscoveryV1().EndpointSlices("default").Get(ctx, "kubernetes", metav1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	var addresses []string
+	for _, endpoint := range slice.Endpoints {
+		if endpoint.Conditions.Ready == nil || *endpoint.Conditions.Ready {
+			addresses = append(addresses, endpoint.Addresses...)
+		}
+	}
+	var ports []int32
+	for _, port := range slice.Ports {
+		if port.Port != nil && (port.Protocol == nil || *port.Protocol == corev1.ProtocolTCP) {
+			ports = append(ports, *port.Port)
+		}
+	}
+	if len(addresses) == 0 || len(ports) == 0 {
+		return nil, errors.New("EndpointSlice default/kubernetes has no ready address or no TCP port")
+	}
+	rule, err := tcpEgressRule(addresses, ports)
+	if err != nil {
+		return nil, err
+	}
+	return []v1.NetworkPolicyEgressRuleApplyConfiguration{rule}, nil
+}
+
+func tcpEgressRule(addresses []string, ports []int32) (v1.NetworkPolicyEgressRuleApplyConfiguration, error) {
+	var rule v1.NetworkPolicyEgressRuleApplyConfiguration
+	for _, address := range addresses {
+		ip, err := netip.ParseAddr(address)
+		if err != nil {
+			return rule, err
+		}
+		rule.To = append(rule.To, v1.NetworkPolicyPeerApplyConfiguration{
+			IPBlock: &v1.IPBlockApplyConfiguration{
+				CIDR: util.StringPtr(netip.PrefixFrom(ip, ip.BitLen()).String()),
+			},
+		})
+	}
+	for _, port := range ports {
+		rule.Ports = append(rule.Ports, v1.NetworkPolicyPortApplyConfiguration{
+			Protocol: (*corev1.Protocol)(util.StringPtr("TCP")),
+			Port:     &intstr.IntOrString{IntVal: port},
+		})
+	}
+	return rule, nil
 }
 
 func (d *KubernetesService) DeleteNetwork(ctx context.Context, resource Resource) error {

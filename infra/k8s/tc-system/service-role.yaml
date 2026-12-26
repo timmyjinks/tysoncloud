@@ -104,3 +104,30 @@ roleRef:
   kind: ClusterRole
   name: tysoncloud-backend-cluster
   apiGroup: rbac.authorization.k8s.io
+---
+# The backend reads the API server's address for the database network policies
+# (kubernetes/network.go).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tysoncloud-backend-apiserver-address
+  namespace: default
+rules:
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get"]
+    resourceNames: ["kubernetes"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tysoncloud-backend-apiserver-address
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: tysoncloud-backend
+    namespace: tc-system
+roleRef:
+  kind: Role
+  name: tysoncloud-backend-apiserver-address
+  apiGroup: rbac.authorization.k8s.io

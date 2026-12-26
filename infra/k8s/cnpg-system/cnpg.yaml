@@ -18,7 +18,7 @@ spec:
   chart:
     spec:
       chart: cloudnative-pg
-      version: "0.27.x"
+      version: "0.30.x"
       sourceRef:
         kind: HelmRepository
         name: cloudnative-pg

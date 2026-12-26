@@ -13,6 +13,8 @@ import (
 
 const msgVisibilityNotApplied = "We saved your changes, but couldn't finish turning the public domain on or off. Please try again."
 
+const msgDomainNotApplied = "We saved your changes, but couldn't update the public domain. Please try again."
+
 // GetFeatures lets a client check for an option before using it, since the API
 // ignores request fields it doesn't know.
 func (app *Application) GetFeatures(w http.ResponseWriter, r *http.Request) {

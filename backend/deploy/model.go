@@ -7,6 +7,8 @@ type Service struct {
 	Env       map[string][]byte
 	Image     string
 	Port      int32
+	// ImagePulled is what WaitForPull returned.
+	ImagePulled bool
 }
 
 type Volume struct {

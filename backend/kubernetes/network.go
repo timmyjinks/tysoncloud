@@ -137,7 +137,7 @@ func (d *KubernetesService) CreateNetworkPolicy(ctx context.Context, namespace s
 			},
 			Egress: apiServerEgress,
 		},
-	}, metav1.ApplyOptions{FieldManager: "tysoncloud", Force: true}); err != nil {
+	}, metav1.ApplyOptions{FieldManager: "tysoncloud"}); err != nil {
 		return err
 	}
 	return nil

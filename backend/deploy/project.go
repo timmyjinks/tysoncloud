@@ -34,7 +34,6 @@ func (d *DeployService) ReconcileProjects(ctx context.Context) error {
 	for _, namespace := range namespaces {
 		for _, apply := range []func(context.Context, string) error{
 			d.svc.CreateNamespace,
-			d.svc.CreateNetworkPolicy,
 			d.svc.CreateResourceQuota,
 			d.svc.CreateLimitRange,
 			d.svc.ReconcileRegistryPullSecret,

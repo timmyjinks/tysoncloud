@@ -379,36 +379,6 @@ func TestCreateNetworkPolicyDiscoversAPIServer(t *testing.T) {
 	check(8443, "192.168.0.232/32", "fd00::1/128")
 }
 
-func TestCreateNetworkPolicyReplacesHandEditedDatabaseEgress(t *testing.T) {
-	ctx := context.Background()
-	svc, cs, _, _ := newTestService(t)
-	svc.ClusterIP = "192.168.0.17"
-	if err := svc.CreateNetworkPolicy(ctx, testNS); err != nil {
-		t.Fatalf("CreateNetworkPolicy: %v", err)
-	}
-	policies := cs.NetworkingV1().NetworkPolicies(testNS)
-	db, err := policies.Get(ctx, testNS+"-database", metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("get database policy: %v", err)
-	}
-	db.Spec.Egress[0].To[0].IPBlock.CIDR = "192.168.0.18/32"
-	if _, err := policies.Update(ctx, db, metav1.UpdateOptions{FieldManager: "kubectl-edit"}); err != nil {
-		t.Fatalf("edit database policy: %v", err)
-	}
-
-	svc.ClusterIP = "192.168.0.232"
-	if err := svc.CreateNetworkPolicy(ctx, testNS); err != nil {
-		t.Fatalf("CreateNetworkPolicy after a manual edit: %v", err)
-	}
-	db, err = policies.Get(ctx, testNS+"-database", metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("get database policy: %v", err)
-	}
-	if got := db.Spec.Egress[0].To[0].IPBlock.CIDR; got != "192.168.0.232/32" {
-		t.Fatalf("db egress = %s, want 192.168.0.232/32", got)
-	}
-}
-
 func TestCreateNetworkPolicyWithoutAPIServerAddress(t *testing.T) {
 	for name, clusterIP := range map[string]string{"missing slice": "", "invalid CLUSTER_IP": "not-an-ip"} {
 		t.Run(name, func(t *testing.T) {

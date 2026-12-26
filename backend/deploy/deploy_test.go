@@ -164,7 +164,7 @@ func TestCreateProject(t *testing.T) {
 	}
 }
 
-func TestReconcileProjectsAppliesNetworkPolicy(t *testing.T) {
+func TestReconcileProjects(t *testing.T) {
 	ctx := context.Background()
 	legacy := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
 		Name:   "proj-legacy",
@@ -178,21 +178,18 @@ func TestReconcileProjectsAppliesNetworkPolicy(t *testing.T) {
 	if err := d.CreateProject(ctx, testNS); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
-	if err := cs.NetworkingV1().NetworkPolicies(testNS).DeleteCollection(ctx, metav1.DeleteOptions{}, metav1.ListOptions{}); err != nil {
-		t.Fatalf("delete policies: %v", err)
-	}
 
 	if err := d.ReconcileProjects(ctx); err != nil {
 		t.Fatalf("ReconcileProjects: %v", err)
 	}
 	for _, ns := range []string{"proj-legacy", testNS} {
-		policies, _ := cs.NetworkingV1().NetworkPolicies(ns).List(ctx, metav1.ListOptions{})
-		if len(policies.Items) != 2 {
-			t.Fatalf("%s: network policies = %d, want 2", ns, len(policies.Items))
-		}
 		if _, err := cs.RbacV1().RoleBindings(ns).Get(ctx, "tysoncloud-backend", metav1.GetOptions{}); err != nil {
 			t.Fatalf("%s: role binding: %v", ns, err)
 		}
+	}
+	legacyPolicies, _ := cs.NetworkingV1().NetworkPolicies("proj-legacy").List(ctx, metav1.ListOptions{})
+	if len(legacyPolicies.Items) != 0 {
+		t.Fatalf("reconcile applied %d network policies, want none", len(legacyPolicies.Items))
 	}
 	policies, _ := cs.NetworkingV1().NetworkPolicies("tc-system").List(ctx, metav1.ListOptions{})
 	bindings, _ := cs.RbacV1().RoleBindings("tc-system").List(ctx, metav1.ListOptions{})

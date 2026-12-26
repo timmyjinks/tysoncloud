@@ -15,13 +15,14 @@ type ServicesTable struct {
 	URL           string    `json:"url" db:"-"`
 	PublicDomain  string    `json:"public_domain" db:"public_domain"`
 	PrivateDomain string    `json:"private_domain" db:"private_domain"`
+	Public        bool      `json:"public" db:"is_public"`
 	Port          int32     `json:"port" db:"port"`
 	Image         string    `json:"image" db:"image"`
 	Production    *bool     `json:"production,omitempty" db:"-"`
 	CreatedAt     time.Time `json:"created_at" db:"created_at"`
 }
 
-const serviceColumns = "s.id, s.project_id, s.name, s.resource_name, s.status, s.public_domain, s.private_domain, s.port, s.image, s.created_at"
+const serviceColumns = "s.id, s.project_id, s.name, s.resource_name, s.status, s.public_domain, s.private_domain, s.is_public, s.port, s.image, s.created_at"
 
 func IsProductionRow(p *bool) bool {
 	return p == nil || *p
@@ -70,25 +71,26 @@ func (s *Store) GetProductionServicesByProjectId(projectId string) ([]ServicesTa
 	return out, nil
 }
 
-func (s *Store) CreateService(userId, projectId, name, image string, domain *string, port int32) (ServicesTable, error) {
-	var serviceId string
-	if err := s.db.QueryRow(ctx(), `
+func (s *Store) CreateService(userId, projectId, name, image string, domain *string, port int32, public bool) (ServicesTable, error) {
+	serviceId, err := s.writeService("services", &public, `
 		select id from create_service(
 			p_project_id => $1, p_user_id => $2, p_name => $3, p_image => $4, p_port => $5, p_domain => $6
 		)`,
-		projectId, userId, name, image, port, domain).Scan(&serviceId); err != nil {
+		projectId, userId, name, image, port, domain)
+	if err != nil {
 		return ServicesTable{}, rpcError("create_service", err)
 	}
 	return s.GetServiceById(serviceId)
 }
 
-func (s *Store) UpdateService(id, userId, name, image string, domain *string, port int32) (ServicesTable, error) {
-	var serviceId string
-	if err := s.db.QueryRow(ctx(), `
+// UpdateService keeps the current visibility when public is nil.
+func (s *Store) UpdateService(id, userId, name, image string, domain *string, port int32, public *bool) (ServicesTable, error) {
+	serviceId, err := s.writeService("services", public, `
 		select id from update_service(
 			p_id => $1, p_user_id => $2, p_name => $3, p_image => $4, p_port => $5, p_domain => $6
 		)`,
-		id, userId, name, image, port, domain).Scan(&serviceId); err != nil {
+		id, userId, name, image, port, domain)
+	if err != nil {
 		return ServicesTable{}, rpcError("update_service", err)
 	}
 	return s.GetServiceById(serviceId)

@@ -17,10 +17,15 @@ spec:
       serviceAccountName: tysoncloud-status
       containers:
         - name: tysoncloud-status
-          image: timmijinks/tysoncloud-status@sha256:f019661ad6973e7f7389012a2b580438dd795454b0ea338e1a3c408f77d177cd
+          image: timmijinks/tysoncloud-status@sha256:b95efdc030eaab1a58cfffaa35a54b0469f20878d13973e6ef69d13ffb487306
           ports:
             - containerPort: 8080
           env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  key: DATABASE_URL
+                  name: tysoncloud-backend
             - name: SUPABASE_URL
               valueFrom:
                 secretKeyRef:

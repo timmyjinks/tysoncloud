@@ -5,6 +5,7 @@ import { getErrorMessage } from "@/lib/api/client";
 import { formatEnvLines } from "@/lib/utils";
 import { ErrorBanner } from "@/components/error-banner";
 import { FormShell } from "@/components/form-shell";
+import { PublicDomainField } from "@/components/public-domain-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,6 +23,7 @@ function EditGithubServicePage() {
   const [name, setName] = useState("");
   const [port, setPort] = useState("");
   const [branch, setBranch] = useState("");
+  const [isPublic, setIsPublic] = useState(true);
   const [domain, setDomain] = useState("");
   const [env, setEnv] = useState("");
 
@@ -45,6 +47,7 @@ function EditGithubServicePage() {
     if (!service) return;
     setName(service.name);
     setPort(String(service.port));
+    setIsPublic(service.public !== false);
     setDomain(extractDomainMiddle(service.public_domain ?? ""));
     setEnv(formatEnvLines(service.env ?? {}));
   }, [service]);
@@ -72,10 +75,18 @@ function EditGithubServicePage() {
       title="Update GitHub service"
       onSubmit={(e) => {
         e.preventDefault();
-        const payloadDomain = toPayloadDomain(domain);
+        // While private the field is hidden, so send the saved domain to keep it reserved.
+        const payloadDomain = toPayloadDomain(isPublic ? domain : extractDomainMiddle(service.public_domain ?? ""));
         const trimmedBranch = branch.trim();
         updateGithubService.mutate(
-          { name, port: Number(port), domain: payloadDomain, branch: trimmedBranch || undefined, env },
+          {
+            name,
+            port: Number(port),
+            domain: payloadDomain,
+            branch: trimmedBranch || undefined,
+            env,
+            public: isPublic === (service.public !== false) ? undefined : isPublic,
+          },
           {
             onSuccess: () =>
               navigate({
@@ -129,7 +140,9 @@ function EditGithubServicePage() {
         />
       </div>
 
-      <div>
+      <PublicDomainField checked={isPublic} onChange={setIsPublic} />
+
+      <div hidden={!isPublic}>
         <Label htmlFor="domain">Custom domain</Label>
         {domain.trim().includes(".") ? (
           <Input

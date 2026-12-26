@@ -19,6 +19,7 @@ export type Service = {
   port: number;
   status: string;
   public_domain: string;
+  public?: boolean; // missing from older APIs, where every service is public
   private_domain: string; // conceptually "internal_domain"
   env: Record<string, string>;
   created_at: string;
@@ -29,6 +30,7 @@ export type ServiceCreateRequest = {
   image: string;
   port: number;
   domain?: string | null;
+  public?: boolean;
   env?: string;
 };
 
@@ -37,6 +39,7 @@ export type ServiceUpdateRequest = {
   image?: string;
   port?: number;
   domain?: string | null;
+  public?: boolean;
   env?: string;
 };
 
@@ -103,6 +106,7 @@ export type GithubService = {
   port: number;
   status: string;
   public_domain: string;
+  public?: boolean; // missing from older APIs, where every service is public
   private_domain: string;
   env: Record<string, string>;
   created_at: string;
@@ -114,6 +118,7 @@ export type GithubServiceCreateRequest = {
   repo_id: number;
   port: number;
   domain?: string | null;
+  public?: boolean;
   root_dir: string;
   branch?: string;
   env?: string;
@@ -123,6 +128,7 @@ export type GithubServiceUpdateRequest = {
   name?: string;
   port?: number;
   domain?: string | null;
+  public?: boolean;
   env?: string;
   branch?: string;
 };
@@ -169,6 +175,7 @@ export type PreviewEnvironmentService = {
   pr: number;
   pr_url: string;
   branch: string;
+  public?: boolean;
   hostname: string;
   url: string;
   env: Record<string, string>;

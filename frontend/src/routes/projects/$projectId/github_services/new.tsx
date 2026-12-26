@@ -4,6 +4,7 @@ import { ExternalLink, Github, Lock, RefreshCw, Search, X } from "lucide-react";
 import { useCreateGithubService, useGithubApp, useGithubConnections, useGithubRepos } from "@/lib/api/github";
 import { getErrorMessage } from "@/lib/api/client";
 import { FormShell } from "@/components/form-shell";
+import { PublicDomainField } from "@/components/public-domain-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,6 +36,7 @@ function NewGithubServicePage() {
   const [port, setPort] = useState("3000");
   const [rootDir, setRootDir] = useState("");
   const [branch, setBranch] = useState("");
+  const [isPublic, setIsPublic] = useState(true);
   const [domain, setDomain] = useState("");
   const [env, setEnv] = useState("");
   const [filter, setFilter] = useState("");
@@ -81,7 +83,7 @@ function NewGithubServicePage() {
           if (v.includes(".")) v = v.split(".")[0]!;
           return v;
         };
-        const payloadDomain = toPayload(trimmed);
+        const payloadDomain = isPublic ? toPayload(trimmed) : undefined;
         createGithubService.mutate(
           {
             name,
@@ -89,6 +91,7 @@ function NewGithubServicePage() {
             repo_id: Number(repoId),
             port: Number(port),
             domain: payloadDomain,
+            public: isPublic,
             root_dir: rootDir.trim() || ".",
             branch: branch.trim() || "main",
             env,
@@ -288,7 +291,9 @@ function NewGithubServicePage() {
         />
       </div>
 
-      <div>
+      <PublicDomainField checked={isPublic} onChange={setIsPublic} />
+
+      <div hidden={!isPublic}>
         <Label htmlFor="domain">Custom domain</Label>
         {domain.trim().includes(".") ? (
           <Input

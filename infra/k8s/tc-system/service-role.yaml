@@ -46,10 +46,17 @@ rules:
     verbs: ["get", "create", "patch", "delete"]
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list"]
+    # create, delete: the pod that pulls a new image before a service with a
+    # volume is stopped (kubernetes/pull.go).
+    verbs: ["get", "list", "create", "delete"]
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
+  # Shells in service containers. admission-policy.yaml keeps this away from
+  # database pods.
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
     # update: volume attach/detach does Get + Update (kubernetes/volume.go).
@@ -57,6 +64,8 @@ rules:
     verbs: ["get", "list", "create", "update", "patch", "delete"]
   - apiGroups: ["autoscaling"]
     resources: ["horizontalpodautoscalers"]
+    # Only delete is used now. The rest stays until no running backend creates
+    # HPAs, because this role is applied before the new image rolls out.
     verbs: ["get", "create", "patch", "delete"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["networkpolicies"]
@@ -98,4 +107,31 @@ subjects:
 roleRef:
   kind: ClusterRole
   name: tysoncloud-backend-cluster
+  apiGroup: rbac.authorization.k8s.io
+---
+# The backend reads the API server's address for the database network policies
+# (kubernetes/network.go).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tysoncloud-backend-apiserver-address
+  namespace: default
+rules:
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get"]
+    resourceNames: ["kubernetes"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tysoncloud-backend-apiserver-address
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: tysoncloud-backend
+    namespace: tc-system
+roleRef:
+  kind: Role
+  name: tysoncloud-backend-apiserver-address
   apiGroup: rbac.authorization.k8s.io

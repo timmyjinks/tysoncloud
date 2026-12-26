@@ -10,7 +10,9 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	netv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -62,8 +64,18 @@ func TestCreateDeployment(t *testing.T) {
 	if c.ImagePullPolicy != corev1.PullIfNotPresent {
 		t.Fatalf("pull policy = %s, want IfNotPresent", c.ImagePullPolicy)
 	}
-	if len(c.Ports) != 1 || c.Ports[0].ContainerPort != 8080 || c.Ports[0].Protocol != corev1.ProtocolTCP {
+	if len(c.Ports) != 1 || c.Ports[0].ContainerPort != 8080 || c.Ports[0].Name != servicePortName || c.Ports[0].Protocol != corev1.ProtocolTCP {
 		t.Fatalf("ports = %+v", c.Ports)
+	}
+	probe := c.ReadinessProbe
+	if probe == nil || probe.TCPSocket == nil || probe.TCPSocket.Port.IntVal != 8080 {
+		t.Fatalf("readiness probe = %+v, want TCP on the service's port", probe)
+	}
+	if probe.PeriodSeconds != 5 || probe.TimeoutSeconds != 2 || probe.FailureThreshold != 3 {
+		t.Fatalf("readiness probe timings = %+v", probe)
+	}
+	if c.LivenessProbe != nil || c.StartupProbe != nil {
+		t.Fatal("liveness and startup probes would restart services that are slow or don't listen")
 	}
 	if c.Resources.Limits.Cpu().String() != "500m" || c.Resources.Limits.Memory().String() != "1Gi" {
 		t.Fatalf("limits = %v", c.Resources.Limits)
@@ -119,7 +131,7 @@ func TestCreateService(t *testing.T) {
 	if s.Spec.Selector["app"] != "web" {
 		t.Fatalf("selector = %v", s.Spec.Selector)
 	}
-	if len(s.Spec.Ports) != 1 || s.Spec.Ports[0].Port != 8080 || s.Spec.Ports[0].TargetPort.IntVal != 8080 {
+	if len(s.Spec.Ports) != 1 || s.Spec.Ports[0].Port != 8080 || s.Spec.Ports[0].TargetPort.StrVal != servicePortName {
 		t.Fatalf("ports = %+v", s.Spec.Ports)
 	}
 
@@ -162,30 +174,16 @@ func TestSecretRoundTrip(t *testing.T) {
 	}
 }
 
-func TestHPA(t *testing.T) {
+func TestDeleteHPA(t *testing.T) {
 	ctx := context.Background()
-	svc, cs, _, _ := newTestService(t)
+	svc, cs, _, _ := newTestService(t, &autoscalingv2.HorizontalPodAutoscaler{ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: testNS}})
 	res := Resource{Namespace: testNS, Name: "web"}
-
-	if err := svc.CreateHPA(ctx, res); err != nil {
-		t.Fatalf("CreateHPA: %v", err)
-	}
-	h, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("get hpa: %v", err)
-	}
-	if h.Spec.ScaleTargetRef.Kind != "Deployment" || h.Spec.ScaleTargetRef.Name != "web" {
-		t.Fatalf("scale target = %+v", h.Spec.ScaleTargetRef)
-	}
-	if *h.Spec.MinReplicas != 1 || h.Spec.MaxReplicas != 10 {
-		t.Fatalf("replicas = %d..%d, want 1..10", *h.Spec.MinReplicas, h.Spec.MaxReplicas)
-	}
-	if *h.Spec.Metrics[0].Resource.Target.AverageUtilization != 50 {
-		t.Fatalf("cpu target = %d, want 50", *h.Spec.Metrics[0].Resource.Target.AverageUtilization)
-	}
 
 	if err := svc.DeleteHPA(ctx, res); err != nil {
 		t.Fatalf("DeleteHPA: %v", err)
+	}
+	if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
+		t.Fatalf("hpa still exists")
 	}
 	if err := svc.DeleteHPA(ctx, res); err != nil {
 		t.Fatalf("DeleteHPA on missing hpa = %v, want nil", err)
@@ -288,7 +286,7 @@ func TestCreateNetworkPolicy(t *testing.T) {
 	ctx := context.Background()
 	svc, cs, _, _ := newTestService(t)
 
-	if err := svc.CreateNetworkPolicy(ctx, testNS, "10.0.0.1"); err != nil {
+	if err := svc.CreateNetworkPolicy(ctx, testNS); err != nil {
 		t.Fatalf("CreateNetworkPolicy: %v", err)
 	}
 
@@ -337,6 +335,83 @@ func TestCreateNetworkPolicy(t *testing.T) {
 	egress := db.Spec.Egress[0]
 	if egress.To[0].IPBlock.CIDR != "10.0.0.1/32" || egress.Ports[0].Port.IntVal != 6443 {
 		t.Fatalf("db egress = %+v", egress)
+	}
+}
+
+func apiServerSlice(ready bool, port int32, addresses ...string) *discoveryv1.EndpointSlice {
+	slice := &discoveryv1.EndpointSlice{
+		ObjectMeta: metav1.ObjectMeta{Name: "kubernetes", Namespace: "default"},
+		Ports:      []discoveryv1.EndpointPort{{Port: &port}},
+	}
+	for _, address := range addresses {
+		slice.Endpoints = append(slice.Endpoints, discoveryv1.Endpoint{
+			Addresses:  []string{address},
+			Conditions: discoveryv1.EndpointConditions{Ready: &ready},
+		})
+	}
+	return slice
+}
+
+func TestCreateNetworkPolicyDiscoversAPIServer(t *testing.T) {
+	ctx := context.Background()
+	svc, cs, _, _ := newTestService(t, apiServerSlice(true, 6443, "192.168.0.18"))
+	svc.ClusterIP = ""
+
+	check := func(port int32, cidrs ...string) {
+		t.Helper()
+		db, err := cs.NetworkingV1().NetworkPolicies(testNS).Get(ctx, testNS+"-database", metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get database policy: %v", err)
+		}
+		egress := db.Spec.Egress[0]
+		var got []string
+		for _, to := range egress.To {
+			got = append(got, to.IPBlock.CIDR)
+		}
+		if !slices.Equal(got, cidrs) || len(egress.Ports) != 1 || egress.Ports[0].Port.IntVal != port {
+			t.Fatalf("db egress = %v %+v, want %v port %d", got, egress.Ports, cidrs, port)
+		}
+	}
+
+	if err := svc.CreateNetworkPolicy(ctx, testNS); err != nil {
+		t.Fatalf("CreateNetworkPolicy: %v", err)
+	}
+	check(6443, "192.168.0.18/32")
+
+	if _, err := cs.DiscoveryV1().EndpointSlices("default").Update(ctx, apiServerSlice(true, 8443, "192.168.0.232", "fd00::1"), metav1.UpdateOptions{}); err != nil {
+		t.Fatalf("update slice: %v", err)
+	}
+	if err := svc.CreateNetworkPolicy(ctx, testNS); err != nil {
+		t.Fatalf("CreateNetworkPolicy after address change: %v", err)
+	}
+	check(8443, "192.168.0.232/32", "fd00::1/128")
+
+	if _, err := cs.DiscoveryV1().EndpointSlices("default").Update(ctx, apiServerSlice(false, 6443, "192.168.0.99"), metav1.UpdateOptions{}); err != nil {
+		t.Fatalf("update slice: %v", err)
+	}
+	if err := svc.CreateNetworkPolicy(ctx, testNS); err == nil {
+		t.Fatal("no error when the API server has no ready address")
+	}
+	check(8443, "192.168.0.232/32", "fd00::1/128")
+}
+
+func TestCreateNetworkPolicyWithoutAPIServerAddress(t *testing.T) {
+	for name, clusterIP := range map[string]string{"missing slice": "", "invalid CLUSTER_IP": "not-an-ip"} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, cs, _, _ := newTestService(t)
+			svc.ClusterIP = clusterIP
+
+			if err := svc.CreateNetworkPolicy(ctx, testNS); err == nil {
+				t.Fatal("expected an error")
+			}
+			if _, err := cs.NetworkingV1().NetworkPolicies(testNS).Get(ctx, testNS, metav1.GetOptions{}); err != nil {
+				t.Fatalf("tenant isolation policy missing: %v", err)
+			}
+			if _, err := cs.NetworkingV1().NetworkPolicies(testNS).Get(ctx, testNS+"-database", metav1.GetOptions{}); err == nil {
+				t.Fatal("database policy applied without a known API server address")
+			}
+		})
 	}
 }
 
@@ -541,6 +616,47 @@ func TestGetDeploymentDiagnosticLogs(t *testing.T) {
 	case extra := <-lines:
 		t.Fatalf("unexpected extra line %q (sidecar should be skipped)", extra)
 	default:
+	}
+}
+
+func TestGetDeploymentDiagnosticLogsStreamsUnreadyContainer(t *testing.T) {
+	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
+	pod := func(name string, ready bool) *corev1.Pod {
+		return &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNS, Labels: map[string]string{"app": "web"}},
+			Status:     corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: "web", Ready: ready, State: running}}},
+		}
+	}
+	svc, cs, _, _ := newTestService(t, pod("web-new", false), pod("web-old", true))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	lines := make(chan string, 10)
+	done := make(chan error, 1)
+	go func() { done <- svc.GetDeploymentDiagnosticLogs(ctx, Resource{Namespace: testNS, Name: "web"}, lines) }()
+
+	for _, want := range []string{"container is running but not ready", "fake logs"} {
+		select {
+		case l := <-lines:
+			if !strings.HasPrefix(l, want) {
+				t.Fatalf("line = %q, want %q", l, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out waiting for %q", want)
+		}
+	}
+	cancel()
+	if err := <-done; err != context.Canceled {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+
+	logRequests := 0
+	for _, action := range cs.Actions() {
+		if action.GetSubresource() == "log" {
+			logRequests++
+		}
+	}
+	if logRequests != 1 {
+		t.Fatalf("log requests = %d, want only the unready pod's", logRequests)
 	}
 }
 

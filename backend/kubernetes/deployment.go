@@ -5,23 +5,38 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
 	"github.com/timmyjinks/tysoncloud/util"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	resourcev1 "k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	appsv1apply "k8s.io/client-go/applyconfigurations/apps/v1"
 	appcorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	appmetav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
-func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resource) error {
-	pullPolicy := corev1.PullIfNotPresent
-	if strings.HasSuffix(resource.Image, ":latest") {
-		pullPolicy = corev1.PullAlways
+// servicePortName lets the Service find the port on each pod, so a pod on the
+// old port keeps its traffic until its replacement on the new port is ready.
+const servicePortName = "service"
+
+func isLatest(image string) bool {
+	return strings.HasSuffix(image, ":latest")
+}
+
+func pullPolicy(resource Resource) corev1.PullPolicy {
+	if isLatest(resource.Image) && !resource.ImagePulled {
+		return corev1.PullAlways
 	}
+	return corev1.PullIfNotPresent
+}
+
+func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resource) error {
+	pullPolicy := pullPolicy(resource)
 	container := []appcorev1.ContainerApplyConfiguration{
 		{
 			Name:            &resource.Name,
@@ -39,9 +54,22 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 			},
 			Ports: []appcorev1.ContainerPortApplyConfiguration{
 				{
+					Name:          util.StringPtr(servicePortName),
 					Protocol:      (*corev1.Protocol)(util.StringPtr(string(corev1.ProtocolTCP))),
 					ContainerPort: &resource.Port,
 				},
+			},
+			// No startup or liveness probe: a slow or non-listening container
+			// is never restarted, it only stays out of rotation.
+			ReadinessProbe: &appcorev1.ProbeApplyConfiguration{
+				ProbeHandlerApplyConfiguration: appcorev1.ProbeHandlerApplyConfiguration{
+					TCPSocket: &appcorev1.TCPSocketActionApplyConfiguration{
+						Port: &intstr.IntOrString{IntVal: resource.Port},
+					},
+				},
+				PeriodSeconds:    util.IntPtr(5),
+				TimeoutSeconds:   util.IntPtr(2),
+				FailureThreshold: util.IntPtr(3),
 			},
 			SecurityContext: &appcorev1.SecurityContextApplyConfiguration{
 				AllowPrivilegeEscalation: util.BoolPtr(false),
@@ -77,7 +105,23 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 		pullSecrets = []appcorev1.LocalObjectReferenceApplyConfiguration{{Name: &pullSecret}}
 	}
 
+	volume, err := d.ensureVolumeStrategy(ctx, resource)
+	if err != nil {
+		return err
+	}
+	var gracePeriod *int64
+	if !volume {
+		gracePeriod = util.Int64Ptr(drainGracePeriodSeconds)
+		container[0].Lifecycle = &appcorev1.LifecycleApplyConfiguration{
+			PreStop: &appcorev1.LifecycleHandlerApplyConfiguration{
+				Sleep: &appcorev1.SleepActionApplyConfiguration{Seconds: util.Int64Ptr(drainSeconds)},
+			},
+		}
+	}
+
+	// Strategy is left out on purpose: attaching and detaching a volume set it.
 	spec := &appsv1apply.DeploymentSpecApplyConfiguration{
+		Replicas: util.IntPtr(1),
 		Selector: &appmetav1.LabelSelectorApplyConfiguration{
 			MatchLabels: map[string]string{
 				"app": resource.Name,
@@ -94,10 +138,11 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 				},
 			},
 			Spec: &appcorev1.PodSpecApplyConfiguration{
-				Containers:                   container,
-				ImagePullSecrets:             pullSecrets,
-				AutomountServiceAccountToken: util.BoolPtr(false),
-				HostUsers:                    util.BoolPtr(false),
+				Containers:                    container,
+				ImagePullSecrets:              pullSecrets,
+				TerminationGracePeriodSeconds: gracePeriod,
+				AutomountServiceAccountToken:  util.BoolPtr(false),
+				HostUsers:                     util.BoolPtr(false),
 				SecurityContext: &appcorev1.PodSecurityContextApplyConfiguration{
 					Sysctls: []appcorev1.SysctlApplyConfiguration{
 						{
@@ -127,11 +172,37 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 		Spec: spec,
 	}, metav1.ApplyOptions{
 		FieldManager: "tysoncloud",
+		// The autoscaler still owns replicas on services it scaled.
+		Force: true,
 	})
 	if err != nil {
 		return err
 	}
 	return nil
+}
+
+// RunsUnchanged reports whether the service is deployed with this port and env
+// and, unless Image is empty, this image.
+func (d *KubernetesService) RunsUnchanged(ctx context.Context, resource Resource) (bool, error) {
+	live, err := d.clientset.AppsV1().Deployments(resource.Namespace).Get(ctx, resource.Name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	container := live.Spec.Template.Spec.Containers[0]
+	if resource.Image != "" && container.Image != resource.Image {
+		return false, nil
+	}
+	if len(container.Ports) != 1 || container.Ports[0].ContainerPort != resource.Port {
+		return false, nil
+	}
+	env, err := d.GetSecret(ctx, resource)
+	if err != nil {
+		return false, err
+	}
+	return maps.EqualFunc(env, resource.Env, func(live string, want []byte) bool { return live == string(want) }), nil
 }
 
 func (d *KubernetesService) GetDeploymentLogs(ctx context.Context, resource Resource, lines chan string) error {
@@ -145,8 +216,12 @@ func (d *KubernetesService) GetDeploymentLogs(ctx context.Context, resource Reso
 		return fmt.Errorf("no pods found for %s", resource.Name)
 	}
 
+	return d.streamPodLogs(ctx, resource, pods.Items[0].Name, lines)
+}
+
+func (d *KubernetesService) streamPodLogs(ctx context.Context, resource Resource, pod string, lines chan string) error {
 	var tail int64 = 200
-	req := d.clientset.CoreV1().Pods(resource.Namespace).GetLogs(pods.Items[0].Name, &corev1.PodLogOptions{
+	req := d.clientset.CoreV1().Pods(resource.Namespace).GetLogs(pod, &corev1.PodLogOptions{
 		Container: resource.Name,
 		Follow:    true,
 		TailLines: &tail,
@@ -192,10 +267,22 @@ func (d *KubernetesService) GetDeploymentDiagnosticLogs(ctx context.Context, res
 		return errors.New("no pods found")
 	}
 
+	// Shows why a new image can't be pulled while the old version runs on.
+	if pulls, err := d.clientset.CoreV1().Pods(resource.Namespace).List(ctx, metav1.ListOptions{
+		LabelSelector: pullLabel + "=" + resource.Name,
+	}); err == nil {
+		pods.Items = append(pods.Items, pulls.Items...)
+	}
+
+	var unready string
 	for _, pod := range pods.Items {
 		for _, cs := range pod.Status.ContainerStatuses {
 			if cs.Name != resource.Name {
 				continue
+			}
+
+			if cs.State.Running != nil && !cs.Ready && pod.DeletionTimestamp == nil {
+				unready = pod.Name
 			}
 
 			if cs.State.Waiting != nil && cs.State.Waiting.Reason != "" {
@@ -220,6 +307,15 @@ func (d *KubernetesService) GetDeploymentDiagnosticLogs(ctx context.Context, res
 			if cs.State.Terminated != nil && cs.State.Terminated.ExitCode != 0 {
 				_ = send(fmt.Sprintf("init container %s terminated: %s (exit %d) — %s", cs.Name, cs.State.Terminated.Reason, cs.State.Terminated.ExitCode, cs.State.Terminated.Message))
 			}
+		}
+	}
+
+	if unready != "" {
+		if !send("container is running but not ready: nothing is accepting connections on the service's port yet") {
+			return ctx.Err()
+		}
+		if err := d.streamPodLogs(ctx, resource, unready, lines); err != nil {
+			return err
 		}
 	}
 

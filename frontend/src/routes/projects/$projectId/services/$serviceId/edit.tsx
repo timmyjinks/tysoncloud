@@ -5,6 +5,7 @@ import { getErrorMessage } from "@/lib/api/client";
 import { formatEnvLines } from "@/lib/utils";
 import { ErrorBanner } from "@/components/error-banner";
 import { FormShell } from "@/components/form-shell";
+import { PublicDomainField } from "@/components/public-domain-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,6 +23,7 @@ function EditServicePage() {
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
   const [port, setPort] = useState("");
+  const [isPublic, setIsPublic] = useState(true);
   const [domain, setDomain] = useState("");
   const [env, setEnv] = useState("");
 
@@ -49,6 +51,7 @@ function EditServicePage() {
     setName(service.name);
     setImage(service.image);
     setPort(String(service.port));
+    setIsPublic(service.public !== false);
     setDomain(extractDomainMiddle(service.public_domain ?? ""));
     setEnv(formatEnvLines(service.env ?? {}));
   }, [service]);
@@ -80,9 +83,17 @@ function EditServicePage() {
       title="Update service"
       onSubmit={(e) => {
         e.preventDefault();
-        const payloadDomain = toPayloadDomain(domain);
+        // While private the field is hidden, so send the saved domain to keep it reserved.
+        const payloadDomain = toPayloadDomain(isPublic ? domain : extractDomainMiddle(service.public_domain ?? ""));
         updateService.mutate(
-          { name, image, port: Number(port), domain: payloadDomain, env },
+          {
+            name,
+            image,
+            port: Number(port),
+            domain: payloadDomain,
+            env,
+            public: isPublic === (service.public !== false) ? undefined : isPublic,
+          },
           {
             onSuccess: () =>
               navigate({
@@ -133,7 +144,9 @@ function EditServicePage() {
         />
       </div>
 
-      <div>
+      <PublicDomainField checked={isPublic} onChange={setIsPublic} />
+
+      <div hidden={!isPublic}>
         <Label htmlFor="domain">Custom domain</Label>
         {domain.trim().includes(".") ? (
           <Input

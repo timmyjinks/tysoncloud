@@ -7,7 +7,9 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -46,7 +48,7 @@ func TestCreateServiceCreatesAllResources(t *testing.T) {
 	d, cs, gw := newTestDeploy(t)
 	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80, Env: map[string][]byte{"A": []byte("1")}}
 
-	if err := d.CreateService(ctx, s); err != nil {
+	if err := d.CreateService(ctx, s, always(true)); err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
 
@@ -59,8 +61,8 @@ func TestCreateServiceCreatesAllResources(t *testing.T) {
 	if _, err := cs.AppsV1().Deployments(testNS).Get(ctx, "web", metav1.GetOptions{}); err != nil {
 		t.Errorf("deployment missing: %v", err)
 	}
-	if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err != nil {
-		t.Errorf("hpa missing: %v", err)
+	if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
+		t.Errorf("hpa created")
 	}
 	if _, err := gw.GatewayV1().HTTPRoutes(testNS).Get(ctx, "web", metav1.GetOptions{}); err != nil {
 		t.Errorf("httproute missing: %v", err)
@@ -77,31 +79,31 @@ func TestCreateServiceWithoutEnvRemovesSecret(t *testing.T) {
 	stale := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: testNS}, Data: map[string][]byte{"OLD": []byte("x")}}
 	d, cs, _ := newTestDeploy(t, stale)
 
-	if err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}); err != nil {
+	if err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}, always(true)); err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
 	if _, err := cs.CoreV1().Secrets(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
 		t.Fatalf("stale secret not removed when env is empty")
 	}
 
-	if err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}); err != nil {
+	if err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}, always(true)); err != nil {
 		t.Fatalf("CreateService with no existing secret: %v", err)
 	}
 }
 
 func TestCreateServiceStopsOnError(t *testing.T) {
 	ctx := context.Background()
-	d, cs, _ := newTestDeploy(t)
+	d, cs, gw := newTestDeploy(t)
 	cs.PrependReactor("patch", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("deployment apply failed")
 	})
 
-	err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80})
+	err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}, always(true))
 	if err == nil || err.Error() != "deployment apply failed" {
 		t.Fatalf("err = %v, want deployment apply failed", err)
 	}
-	if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
-		t.Fatalf("hpa created after deployment failure")
+	if _, err := gw.GatewayV1().HTTPRoutes(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
+		t.Fatalf("httproute created after deployment failure")
 	}
 }
 
@@ -110,7 +112,7 @@ func TestDeleteServiceIsIdempotent(t *testing.T) {
 	d, cs, gw := newTestDeploy(t)
 	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80, Env: map[string][]byte{"A": []byte("1")}}
 
-	if err := d.CreateService(ctx, s); err != nil {
+	if err := d.CreateService(ctx, s, always(true)); err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
 	if err := d.DeleteService(ctx, s); err != nil {
@@ -164,7 +166,7 @@ func TestCreateProject(t *testing.T) {
 	}
 }
 
-func TestReconcileProjectsAppliesNetworkPolicy(t *testing.T) {
+func TestReconcileProjects(t *testing.T) {
 	ctx := context.Background()
 	legacy := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
 		Name:   "proj-legacy",
@@ -178,21 +180,18 @@ func TestReconcileProjectsAppliesNetworkPolicy(t *testing.T) {
 	if err := d.CreateProject(ctx, testNS); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
-	if err := cs.NetworkingV1().NetworkPolicies(testNS).DeleteCollection(ctx, metav1.DeleteOptions{}, metav1.ListOptions{}); err != nil {
-		t.Fatalf("delete policies: %v", err)
-	}
 
 	if err := d.ReconcileProjects(ctx); err != nil {
 		t.Fatalf("ReconcileProjects: %v", err)
 	}
 	for _, ns := range []string{"proj-legacy", testNS} {
-		policies, _ := cs.NetworkingV1().NetworkPolicies(ns).List(ctx, metav1.ListOptions{})
-		if len(policies.Items) != 2 {
-			t.Fatalf("%s: network policies = %d, want 2", ns, len(policies.Items))
-		}
 		if _, err := cs.RbacV1().RoleBindings(ns).Get(ctx, "tysoncloud-backend", metav1.GetOptions{}); err != nil {
 			t.Fatalf("%s: role binding: %v", ns, err)
 		}
+	}
+	legacyPolicies, _ := cs.NetworkingV1().NetworkPolicies("proj-legacy").List(ctx, metav1.ListOptions{})
+	if len(legacyPolicies.Items) != 0 {
+		t.Fatalf("reconcile applied %d network policies, want none", len(legacyPolicies.Items))
 	}
 	policies, _ := cs.NetworkingV1().NetworkPolicies("tc-system").List(ctx, metav1.ListOptions{})
 	bindings, _ := cs.RbacV1().RoleBindings("tc-system").List(ctx, metav1.ListOptions{})
@@ -256,5 +255,168 @@ func TestVolumeAttachDetach(t *testing.T) {
 	}
 	if _, err := cs.CoreV1().PersistentVolumeClaims(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
 		t.Fatalf("pvc still exists after detach")
+	}
+}
+
+func TestDeployStrategyAndReplicas(t *testing.T) {
+	ctx := context.Background()
+	d, cs, _ := newTestDeploy(t)
+	s := Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}
+	deployments := cs.AppsV1().Deployments(testNS)
+
+	deploy := func() {
+		t.Helper()
+		if err := d.CreateService(ctx, s, always(true)); err != nil {
+			t.Fatalf("CreateService: %v", err)
+		}
+	}
+	// scaleUp leaves the service as the autoscaler would: an HPA, and replicas
+	// owned by the controller manager.
+	scaleUp := func() {
+		t.Helper()
+		hpa := &autoscalingv2.HorizontalPodAutoscaler{ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: testNS}}
+		if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Create(ctx, hpa, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		dep, err := deployments.Get(ctx, "web", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		replicas := int32(2)
+		dep.Spec.Replicas = &replicas
+		if _, err := deployments.Update(ctx, dep, metav1.UpdateOptions{FieldManager: "kube-controller-manager"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(step string, volumes int, recreate bool) {
+		t.Helper()
+		dep, err := deployments.Get(ctx, "web", metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		if dep.Spec.Replicas == nil || *dep.Spec.Replicas != 1 {
+			t.Errorf("%s: replicas = %v, want 1", step, dep.Spec.Replicas)
+		}
+		if got := len(dep.Spec.Template.Spec.Volumes); got != volumes {
+			t.Errorf("%s: volumes = %d, want %d", step, got, volumes)
+		}
+		if got := dep.Spec.Strategy.Type == appsv1.RecreateDeploymentStrategyType; got != recreate {
+			t.Errorf("%s: strategy = %q, want recreate = %v", step, dep.Spec.Strategy.Type, recreate)
+		}
+		if recreate && dep.Spec.Strategy.RollingUpdate != nil {
+			t.Errorf("%s: rollingUpdate left next to Recreate", step)
+		}
+		if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
+			t.Errorf("%s: hpa exists", step)
+		}
+	}
+
+	deploy()
+	check("deploy", 0, false)
+
+	scaleUp()
+	deploy()
+	check("redeploy scaled service", 0, false)
+
+	scaleUp()
+	if err := d.AttachVolume(ctx, s, Volume{MountPath: "/data", StorageGB: 1}); err != nil {
+		t.Fatalf("AttachVolume: %v", err)
+	}
+	check("attach", 1, true)
+
+	deploy()
+	check("redeploy with volume", 1, true)
+
+	dep, _ := deployments.Get(ctx, "web", metav1.GetOptions{})
+	dep.Spec.Strategy = appsv1.DeploymentStrategy{Type: appsv1.RollingUpdateDeploymentStrategyType, RollingUpdate: &appsv1.RollingUpdateDeployment{}}
+	if _, err := deployments.Update(ctx, dep, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	scaleUp()
+	deploy()
+	check("redeploy volume attached before this change", 1, true)
+
+	if err := d.DetachVolume(ctx, s); err != nil {
+		t.Fatalf("DetachVolume: %v", err)
+	}
+	check("detach", 0, false)
+
+	deploy()
+	check("redeploy after detach", 0, false)
+}
+
+func always(public bool) Visibility {
+	return func() (bool, error) { return public, nil }
+}
+
+func hasRoute(t *testing.T, gw *gatewayfake.Clientset) bool {
+	t.Helper()
+	_, err := gw.GatewayV1().HTTPRoutes(testNS).Get(context.Background(), "web", metav1.GetOptions{})
+	if err != nil && !apierrors.IsNotFound(err) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+func TestPrivateServiceHasNoRoute(t *testing.T) {
+	ctx := context.Background()
+	d, cs, gw := newTestDeploy(t)
+	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80}
+
+	for i, public := range []bool{false, false, true, false, true} {
+		if err := d.CreateService(ctx, s, always(public)); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+		if got := hasRoute(t, gw); got != public {
+			t.Errorf("step %d: route exists = %v, want %v", i, got, public)
+		}
+		if _, err := cs.CoreV1().Services(testNS).Get(ctx, "web", metav1.GetOptions{}); err != nil {
+			t.Errorf("step %d: k8s service missing: %v", i, err)
+		}
+	}
+}
+
+func TestPrivateServiceLosesRouteEvenIfDeployFails(t *testing.T) {
+	ctx := context.Background()
+	d, cs, gw := newTestDeploy(t)
+	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80}
+	if err := d.CreateService(ctx, s, always(true)); err != nil {
+		t.Fatal(err)
+	}
+	cs.PrependReactor("patch", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("deployment apply failed")
+	})
+	if err := d.CreateService(ctx, s, always(false)); err == nil {
+		t.Fatal("want the deployment error")
+	}
+	if hasRoute(t, gw) {
+		t.Error("route still exists")
+	}
+}
+
+func TestSwitchToPrivateDuringDeploy(t *testing.T) {
+	d, _, gw := newTestDeploy(t)
+	public := true
+	gw.PrependReactor("patch", "httproutes", func(k8stesting.Action) (bool, runtime.Object, error) {
+		public = false
+		return false, nil, nil
+	})
+	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80}
+	if err := d.CreateService(context.Background(), s, func() (bool, error) { return public, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if public || hasRoute(t, gw) {
+		t.Errorf("public = %v, route exists = %v; want neither", public, hasRoute(t, gw))
+	}
+}
+
+func TestUnknownVisibilityCreatesNoRoute(t *testing.T) {
+	d, _, gw := newTestDeploy(t)
+	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80}
+	if err := d.CreateService(context.Background(), s, func() (bool, error) { return true, errors.New("db down") }); err == nil {
+		t.Fatal("want the lookup error")
+	}
+	if hasRoute(t, gw) {
+		t.Error("route created without knowing the visibility")
 	}
 }

@@ -14,6 +14,10 @@ func (d *DeployService) AttachVolume(ctx context.Context, service Service, volum
 		return err
 	}
 
+	if err := d.svc.DeleteHPA(ctx, resource); err != nil {
+		return err
+	}
+
 	if err := d.svc.AttachPVCToDeployment(ctx, resource); err != nil {
 		return err
 	}

@@ -59,3 +59,32 @@ metadata:
 spec:
   policyName: backend-rolebindings
   validationActions: ["Deny"]
+---
+# Service pods are named svc-<id>-..., database pods db-<id>-<n>.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: backend-exec
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CONNECT"]
+        resources: ["pods/exec"]
+  matchConditions:
+    - name: backend
+      expression: >-
+        request.userInfo.username == "system:serviceaccount:tc-system:tysoncloud-backend"
+  validations:
+    - expression: request.namespace.startsWith("proj-") && request.name.startsWith("svc-")
+      message: the backend can only open shells in service pods (svc-*) of projects
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: backend-exec
+spec:
+  policyName: backend-exec
+  validationActions: ["Deny"]

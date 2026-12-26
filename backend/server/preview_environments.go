@@ -9,7 +9,6 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/gorilla/mux"
 	"github.com/timmyjinks/tysoncloud/store"
-	"github.com/timmyjinks/tysoncloud/util"
 )
 
 func (app *Application) buildPreviewEnvironmentServicesResponse(ctx context.Context, env store.PreviewEnvironment) PreviewEnvironmentServicesResponse {
@@ -25,7 +24,7 @@ func (app *Application) buildPreviewEnvironmentServicesResponse(ctx context.Cont
 			slog.Warn("preview source lookup failed", "env_id", env.Id, "source", c.SourceServiceId, "err", err)
 			continue
 		}
-		hostname := util.PreviewHostname(c.SourceServiceId, env.Pr)
+		hostname := shownPreviewHostname(src, env.Pr)
 		effective, err := app.resolvePreviewEnvironmentServiceEnv(ctx, env, src, hostname)
 		if err != nil {
 			effective = map[string]string{}

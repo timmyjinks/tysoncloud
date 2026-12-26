@@ -3,15 +3,16 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
-	clerkjwt "github.com/clerk/clerk-sdk-go/v2/jwt"
 	"github.com/gorilla/mux"
 	"github.com/timmyjinks/tysoncloud/deploy"
+	"github.com/timmyjinks/tysoncloud/kubernetes"
 	"github.com/timmyjinks/tysoncloud/store"
 	"github.com/timmyjinks/tysoncloud/util"
 )
@@ -54,6 +55,7 @@ func (app *Application) GetService(w http.ResponseWriter, r *http.Request) {
 		Status:         service.Status,
 		PublicDomain:   service.PublicDomain,
 		InternalDomain: service.PrivateDomain,
+		Public:         service.Public,
 		Env:            env,
 		CreatedAt:      service.CreatedAt,
 	}); err != nil {
@@ -107,7 +109,7 @@ func (app *Application) GetServiceLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	claims, err := clerkjwt.Verify(r.Context(), &clerkjwt.VerifyParams{Token: token})
+	claims, err := app.verifyToken(r.Context(), token)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, msgUnauthorized, err)
 		return
@@ -217,7 +219,7 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 
 	domainRequested := service.Domain != nil
 
-	res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, service.Domain, service.Port)
+	res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, service.Domain, service.Port, isPublic(service.Public))
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -242,16 +244,11 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 		Env:       util.ParseEnv(service.Env),
 		Image:     service.Image,
 		Port:      service.Port,
-	}); err != nil {
+	}, app.serviceVisibility(res.Id)); err != nil {
 		if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
 		writeError(w, http.StatusInternalServerError, "Your service was created, but we couldn't start it. A refresh will show its current status.", err)
-		return
-	}
-
-	if _, err := app.Store.UpdateServiceStatus(res.Id, userId, "running"); err != nil {
-		writeError(w, http.StatusInternalServerError, "Your service was started, but we couldn't confirm its status. A refresh will show where things stand.", err)
 		return
 	}
 
@@ -329,7 +326,13 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 
 	domainRequested := service.Domain != nil
 
-	res, err := app.Store.UpdateService(serviceId, userId, *service.Name, *service.Image, service.Domain, *service.Port)
+	before, err := app.Store.GetService(serviceId, userId)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
+		return
+	}
+
+	res, err := app.Store.UpdateService(serviceId, userId, *service.Name, *service.Image, service.Domain, *service.Port, service.Public)
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -347,24 +350,83 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := app.Deploy.CreateService(r.Context(), deploy.Service{
+	if service.Public != nil {
+		if err := app.switchVisibility(r.Context(), "service", deploy.Service{
+			Namespace: "proj-" + res.ProjectId,
+			Name:      res.ResourceName,
+			Hostname:  res.PublicDomain,
+			Port:      res.Port,
+		}, res.Id, res.ProjectId, before.Name, res.Public); err != nil {
+			writeError(w, http.StatusInternalServerError, msgVisibilityNotApplied, err)
+			return
+		}
+	}
+
+	deployed := deploy.Service{
 		Namespace: "proj-" + res.ProjectId,
 		Name:      res.ResourceName,
 		Hostname:  res.PublicDomain,
 		Env:       util.ParseEnv(env),
 		Image:     *service.Image,
 		Port:      *service.Port,
-	}); err != nil {
+	}
+
+	renamed := before.Name != res.Name || before.PublicDomain != res.PublicDomain || before.Public != res.Public
+	if renamed && app.keepsRunning(r.Context(), before.Status, deployed) {
+		if err := app.Deploy.SyncRoute(r.Context(), deployed, app.serviceVisibility(res.Id)); err != nil {
+			writeError(w, http.StatusInternalServerError, msgDomainNotApplied, err)
+		}
+		return
+	}
+
+	// Written before the rollout starts, so it can't overwrite what
+	// tysoncloud-status reports about the new pod.
+	if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "pending"); statusErr != nil {
+		slog.Warn("failed to mark service pending", "service_id", res.Id, "err", statusErr)
+	}
+
+	pull, err := app.Deploy.StartPull(r.Context(), deployed)
+	if err != nil {
+		slog.Warn("couldn't pull the image ahead of the deploy, deploying without", "service_id", res.Id, "err", err)
+	}
+	if pull != "" {
+		go app.deployAfterPull(res.Id, userId, deployed, pull)
+		return
+	}
+
+	if err := app.Deploy.CreateService(r.Context(), deployed, app.serviceVisibility(res.Id)); err != nil {
 		if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
 		writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
 		return
 	}
+}
 
-	if _, err := app.Store.UpdateServiceStatus(res.Id, userId, "running"); err != nil {
-		writeError(w, http.StatusInternalServerError, "Your service was restarted, but we couldn't confirm its status. A refresh will show where things stand.", err)
+// deployAfterPull replaces a service with a volume once its new image is on the
+// node. Until then, and if the pull never succeeds, the old version keeps
+// running.
+func (app *Application) deployAfterPull(id, userId string, service deploy.Service, pull string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	setStatus := func(status string) {
+		if _, err := app.Store.UpdateServiceStatus(id, userId, status); err != nil {
+			slog.Error("failed to update service status", "service_id", id, "status", status, "err", err)
+		}
+	}
+
+	pulled, err := app.Deploy.WaitForPull(ctx, service, pull, func() { setStatus("failed") })
+	if errors.Is(err, kubernetes.ErrPullSuperseded) {
 		return
+	}
+	if err == nil {
+		setStatus("pending")
+		service.ImagePulled = pulled
+		err = app.Deploy.CreateService(ctx, service, app.serviceVisibility(id))
+	}
+	if err != nil {
+		slog.Error("deploy failed", "service_id", id, "err", err)
+		setStatus("failed")
 	}
 }
 
@@ -475,6 +537,7 @@ func ToServicesResponse(servicesTable []store.ServicesTable) []ServiceResponse {
 			Status:         service.Status,
 			PublicDomain:   service.PublicDomain,
 			InternalDomain: service.PrivateDomain,
+			Public:         service.Public,
 			CreatedAt:      service.CreatedAt,
 		})
 	}

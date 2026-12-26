@@ -4,6 +4,10 @@ import (
 	"time"
 )
 
+type FeaturesResponse struct {
+	PrivateServices bool `json:"private_services"`
+}
+
 type VolumeResponse struct {
 	Id        string    `json:"id"`
 	ServiceId string    `json:"service_id"`
@@ -68,6 +72,7 @@ type ServiceResponse struct {
 	Status         string            `json:"status"`
 	PublicDomain   string            `json:"public_domain"`
 	InternalDomain string            `json:"private_domain"`
+	Public         bool              `json:"public"`
 	Env            map[string]string `json:"env"`
 	CreatedAt      time.Time         `json:"created_at"`
 }
@@ -78,6 +83,7 @@ type ServiceCreateRequest struct {
 	Port   int32   `json:"port"`
 	Domain *string `json:"domain"`
 	Env    string  `json:"env"`
+	Public *bool   `json:"public,omitempty"`
 }
 
 type ServiceCreateResponse struct {
@@ -90,6 +96,7 @@ type ServiceUpdateRequest struct {
 	Port   *int32  `json:"port,omitempty"`
 	Domain *string `json:"domain"`
 	Env    *string `json:"env"`
+	Public *bool   `json:"public,omitempty"`
 }
 
 type ServiceDeleteRequest struct {
@@ -108,6 +115,7 @@ type GithubServiceResponse struct {
 	Status         string            `json:"status"`
 	PublicDomain   string            `json:"public_domain"`
 	InternalDomain string            `json:"private_domain"`
+	Public         bool              `json:"public"`
 	Env            map[string]string `json:"env"`
 	CreatedAt      time.Time         `json:"created_at"`
 }
@@ -121,6 +129,7 @@ type GithubServiceCreateRequest struct {
 	RootDir string  `json:"root_dir"`
 	Branch  string  `json:"branch"`
 	Env     string  `json:"env"`
+	Public  *bool   `json:"public,omitempty"`
 }
 
 type GithubServiceUpdateRequest struct {
@@ -129,6 +138,7 @@ type GithubServiceUpdateRequest struct {
 	Domain *string `json:"domain"`
 	Env    *string `json:"env"`
 	Branch *string `json:"branch"`
+	Public *bool   `json:"public,omitempty"`
 }
 
 type GithubServiceDeleteRequest struct {
@@ -148,6 +158,7 @@ type PreviewEnvironmentServiceResponse struct {
 	Pr              int               `json:"pr"`
 	PrURL           string            `json:"pr_url"`
 	Branch          string            `json:"branch"`
+	Public          bool              `json:"public"`
 	Hostname        string            `json:"hostname"`
 	URL             string            `json:"url"`
 	Env             map[string]string `json:"env"`
@@ -214,6 +225,7 @@ type Services struct {
 	Name   string `toml:"name"`
 	Image  string `toml:"image"`
 	Port   int    `toml:"port"`
+	Public *bool  `toml:"public"`
 	Volume *Volume
 }
 

@@ -496,24 +496,31 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	registryURLUpdate := app.Github.RegistryURL()
-	fallbackImage := app.Github.RegistryTag(registryURLUpdate, res.ResourceName, "latest")
-	if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "pending"); statusErr != nil {
-		slog.Warn("failed to mark github service pending", "service_id", res.Id, "err", statusErr)
-	}
-	if err := app.Deploy.CreateService(r.Context(), deploy.Service{
+	deployed := deploy.Service{
 		Namespace: "proj-" + res.ProjectId,
 		Name:      res.ResourceName,
 		Hostname:  res.PublicDomain,
 		Env:       util.ParseEnv(envStr),
-		Image:     fallbackImage,
 		Port:      *req.Port,
-	}, app.githubServiceVisibility(res.Id)); err != nil {
-		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
-			slog.Error("failed to mark github service failed after deploy error", "service_id", res.Id, "err", statusErr)
+	}
+	renamed := existing.Name != res.Name || existing.PublicDomain != res.PublicDomain || existing.Public != res.Public
+	if renamed && app.keepsRunning(r.Context(), existing.Status, deployed) {
+		if err := app.Deploy.SyncRoute(r.Context(), deployed, app.githubServiceVisibility(res.Id)); err != nil {
+			writeError(w, http.StatusInternalServerError, msgDomainNotApplied, err)
+			return
 		}
-		writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
-		return
+	} else {
+		deployed.Image = app.Github.RegistryTag(app.Github.RegistryURL(), res.ResourceName, "latest")
+		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "pending"); statusErr != nil {
+			slog.Warn("failed to mark github service pending", "service_id", res.Id, "err", statusErr)
+		}
+		if err := app.Deploy.CreateService(r.Context(), deployed, app.githubServiceVisibility(res.Id)); err != nil {
+			if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
+				slog.Error("failed to mark github service failed after deploy error", "service_id", res.Id, "err", statusErr)
+			}
+			writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
+			return
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

@@ -46,7 +46,9 @@ rules:
     verbs: ["get", "create", "patch", "delete"]
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list"]
+    # create, delete: the pod that pulls a new image before a service with a
+    # volume is stopped (kubernetes/pull.go).
+    verbs: ["get", "list", "create", "delete"]
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]

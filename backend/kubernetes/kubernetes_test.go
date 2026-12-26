@@ -64,7 +64,7 @@ func TestCreateDeployment(t *testing.T) {
 	if c.ImagePullPolicy != corev1.PullIfNotPresent {
 		t.Fatalf("pull policy = %s, want IfNotPresent", c.ImagePullPolicy)
 	}
-	if len(c.Ports) != 1 || c.Ports[0].ContainerPort != 8080 || c.Ports[0].Protocol != corev1.ProtocolTCP {
+	if len(c.Ports) != 1 || c.Ports[0].ContainerPort != 8080 || c.Ports[0].Name != servicePortName || c.Ports[0].Protocol != corev1.ProtocolTCP {
 		t.Fatalf("ports = %+v", c.Ports)
 	}
 	probe := c.ReadinessProbe
@@ -131,7 +131,7 @@ func TestCreateService(t *testing.T) {
 	if s.Spec.Selector["app"] != "web" {
 		t.Fatalf("selector = %v", s.Spec.Selector)
 	}
-	if len(s.Spec.Ports) != 1 || s.Spec.Ports[0].Port != 8080 || s.Spec.Ports[0].TargetPort.IntVal != 8080 {
+	if len(s.Spec.Ports) != 1 || s.Spec.Ports[0].Port != 8080 || s.Spec.Ports[0].TargetPort.StrVal != servicePortName {
 		t.Fatalf("ports = %+v", s.Spec.Ports)
 	}
 

@@ -163,6 +163,7 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 | GET/PUT/DELETE | `/projects/{project_id}/databases/{database_id}` | Database CRUD |
 | GET | `/projects/{project_id}/databases/{database_id}/proxy` | WebSocket tunnel to the database (used by `tysoncloud databases proxy`) |
 | GET | `/databases/{database_id}` | Get database |
+| GET | `/databases/{database_id}/usage` | Data and WAL size in bytes, from CloudNativePG's metrics port (9187). `{"available":false}` if it can't be read. Service volumes have no usage yet |
 | DELETE | `/projects/{project_id}/databases` | Bulk delete databases |
 
 ---

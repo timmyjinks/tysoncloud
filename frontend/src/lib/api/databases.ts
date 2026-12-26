@@ -1,6 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
-import type { BulkDeleteResponse, Database, DatabaseCreateRequest, DatabaseUpdateRequest } from "./types";
+import type {
+  BulkDeleteResponse,
+  Database,
+  DatabaseCreateRequest,
+  DatabaseUpdateRequest,
+  DatabaseUsage,
+} from "./types";
 
 export const databaseKeys = {
   byProject: (projectId: string) => ["projects", projectId, "databases"] as const,
@@ -20,6 +26,15 @@ export function useDatabase(id: string, opts?: { enabled?: boolean }) {
     queryKey: databaseKeys.detail(id),
     queryFn: () => api.get<Database>(`/databases/${id}`),
     enabled: !!id && (opts?.enabled ?? true),
+  });
+}
+
+export function useDatabaseUsage(id: string, opts?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: [...databaseKeys.detail(id), "usage"],
+    queryFn: () => api.get<DatabaseUsage>(`/databases/${id}/usage`),
+    enabled: !!id && (opts?.enabled ?? true),
+    retry: false,
   });
 }
 

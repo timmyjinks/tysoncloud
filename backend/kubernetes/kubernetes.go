@@ -1,6 +1,8 @@
 package kubernetes
 
 import (
+	"net/http"
+
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -13,6 +15,7 @@ type KubernetesService struct {
 	gatewayClient gatewayclient.Interface
 	dynamicClient dynamic.Interface
 	restConfig    *rest.Config
+	metricsClient *http.Client
 
 	registryURL        string
 	registryPullConfig []byte
@@ -39,5 +42,6 @@ func NewKubernetesServiceWithClients(clusterIp string, clientset kubernetes.Inte
 		clientset:     clientset,
 		gatewayClient: gatewayClient,
 		dynamicClient: dynamicClient,
+		metricsClient: metricsClient,
 	}
 }

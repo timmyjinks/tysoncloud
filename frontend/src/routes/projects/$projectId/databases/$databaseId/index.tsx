@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { MoreVertical, Pencil, Trash2 } from "lucide-react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useDatabase, useDeleteDatabase } from "@/lib/api/databases";
+import { useDatabase, useDatabaseUsage, useDeleteDatabase } from "@/lib/api/databases";
 import {
   useDeletePreviewService,
   useProjectPreviewEnvironment,
@@ -9,7 +9,7 @@ import {
 import { getErrorMessage } from "@/lib/api/client";
 import { ResourceMetaCard } from "@/components/resource-meta-card";
 import { CopyButton } from "@/components/copy-button";
-import { cleanEnvValue, formatEnvLines } from "@/lib/utils";
+import { cleanEnvValue, formatBytes, formatEnvLines } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -36,6 +36,7 @@ function DatabaseDetail() {
   const { data: database, isLoading, error, refetch } = useDatabase(databaseId, {
     enabled: !previewEnvId,
   });
+  const usage = useDatabaseUsage(databaseId, { enabled: !previewEnvId });
   const deleteDatabase = useDeleteDatabase(projectId);
   const deletePreview = useDeletePreviewService(projectId, previewEnvId ?? "");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -185,6 +186,12 @@ function DatabaseDetail() {
     );
   }
 
+  // No percentage of the storage size: not every storage class enforces it.
+  const usedSize = (bytes: number | undefined) => {
+    if (usage.isLoading) return "…";
+    return usage.data?.available && bytes !== undefined ? formatBytes(bytes) : "unavailable";
+  };
+
   return (
     <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
       <Link
@@ -237,6 +244,8 @@ function DatabaseDetail() {
             { label: "Internal host", value: database.internal_domain, mono: true, copyable: true, danger: true },
             { label: "Port", value: String(database.port), mono: true },
             { label: "Storage", value: `${database.storage} GB`, mono: true },
+            { label: "Data size", value: usedSize(usage.data?.data_bytes), mono: true },
+            { label: "WAL size", value: usedSize(usage.data?.wal_bytes), mono: true },
           ]}
         />
       </div>

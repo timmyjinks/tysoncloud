@@ -72,6 +72,7 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/services/{service_id}/volumes", projectOwned(s.DeleteVolume)).Methods("DELETE")
 
 	r.Handle("/databases/{database_id}", authed(s.GetDatabase)).Methods("GET")
+	r.Handle("/databases/{database_id}/usage", authed(s.GetDatabaseUsage)).Methods("GET")
 	r.Handle("/projects/{project_id}/databases", projectOwned(s.GetDatabases)).Methods("GET")
 	r.Handle("/projects/{project_id}/databases", projectOwned(s.DeleteDatabases)).Methods("DELETE")
 	r.Handle("/projects/{project_id}/databases", projectOwned(s.CreateDatabase)).Methods("POST")

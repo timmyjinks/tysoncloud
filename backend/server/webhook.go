@@ -225,8 +225,8 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 				}
 
 				emitState("deploying")
-				if _, statusErr := app.Store.UpdateGithubServiceStatusById(svc.Id, "deploying"); statusErr != nil {
-					slog.Warn("failed to mark service deploying", "service_id", svc.Id, "err", statusErr)
+				if _, statusErr := app.Store.UpdateGithubServiceStatusById(svc.Id, "pending"); statusErr != nil {
+					slog.Warn("failed to mark service pending", "service_id", svc.Id, "err", statusErr)
 				}
 
 				existingEnv := pushEnv
@@ -246,12 +246,8 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 					}
 					continue
 				}
-				emitState("running")
-				if _, err := app.Store.UpdateGithubServiceStatusById(svc.Id, "running"); err != nil {
-					slog.Error("failed to mark service running after webhook deploy", "service_id", svc.Id, "err", err)
-				}
-				logFn(`[state] running image=` + builtImage)
-				slog.Info("webhook push: deployed", "service_id", svc.Id, "root_dir", sanitizedRootDir, "image", builtImage)
+				logFn(`[state] rollout started image=` + builtImage)
+				slog.Info("webhook push: rollout started", "service_id", svc.Id, "root_dir", sanitizedRootDir, "image", builtImage)
 			}
 		}()
 
@@ -941,7 +937,7 @@ func (app *Application) deployPRPreview(svc store.GithubServicesTable, installat
 	}
 
 	track("deploying")
-	setStatus("deploying")
+	setStatus("pending")
 	refreshMain()
 	logFn(`[state] deploying preview image=` + builtImage + ` namespace=` + previewNamespace + ` port=` + strconv.FormatInt(int64(copy.Port), 10))
 	if err := app.Deploy.CreateService(ctx, deploy.Service{
@@ -960,11 +956,13 @@ func (app *Application) deployPRPreview(svc store.GithubServicesTable, installat
 		return
 	}
 
-	track("running")
-	setStatus("running")
-	refreshMain()
-	logFn(`[state] preview running url=` + previewURL + ` image=` + builtImage)
-	slog.Info("preview deploy: running", "copy_id", copy.Id, "pr", prNumber, "preview", previewName, "namespace", previewNamespace, "url", previewURL, "image", builtImage)
+	logFn(`[state] preview rollout started url=` + previewURL + ` image=` + builtImage)
+	slog.Info("preview deploy: rollout started", "copy_id", copy.Id, "pr", prNumber, "preview", previewName, "namespace", previewNamespace, "url", previewURL, "image", builtImage)
+
+	followStatus(ctx, func() (string, error) {
+		current, err := app.Store.GetGithubServiceById(copy.Id)
+		return current.Status, err
+	}, refreshMain)
 }
 
 func (app *Application) previewNamespaceFor(projectId string, prNumber int) string {
@@ -1039,7 +1037,7 @@ func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int
 			if copy.Public {
 				previewURL = "https://" + hostname
 			}
-			_, _ = app.Store.UpdateServiceStatusById(copy.Id, "deploying")
+			_, _ = app.Store.UpdateServiceStatusById(copy.Id, "pending")
 			if err := app.Deploy.CreateService(ctx, deploy.Service{
 				Namespace: previewNamespace,
 				Name:      previewName,
@@ -1056,7 +1054,6 @@ func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int
 				removeCopy("service", copy.Id)
 				continue
 			}
-			_, _ = app.Store.UpdateServiceStatusById(copy.Id, "running")
 		}
 	}
 
@@ -1078,7 +1075,7 @@ func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int
 			if copy.Public {
 				previewURL = "https://" + hostname
 			}
-			_, _ = app.Store.UpdateGithubServiceStatusById(copy.Id, "deploying")
+			_, _ = app.Store.UpdateGithubServiceStatusById(copy.Id, "pending")
 			if err := app.Deploy.CreateService(ctx, deploy.Service{
 				Namespace: previewNamespace,
 				Name:      previewName,
@@ -1095,7 +1092,6 @@ func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int
 				removeCopy("github_service", copy.Id)
 				continue
 			}
-			_, _ = app.Store.UpdateGithubServiceStatusById(copy.Id, "running")
 		}
 	}
 

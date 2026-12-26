@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 type ResourceRowProps = {
   icon: React.ReactNode;
   name: string;
-  /** Only services have a status today — omit for databases. */
   status?: string;
   /** e.g. image tag or db engine version */
   runtime: string;

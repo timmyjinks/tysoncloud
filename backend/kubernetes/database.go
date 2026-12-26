@@ -5,11 +5,18 @@ import (
 	"fmt"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
+	"github.com/timmyjinks/tysoncloud/util"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
+
+var clusterResource = schema.GroupVersionResource{
+	Group:    "postgresql.cnpg.io",
+	Version:  "v1",
+	Resource: "clusters",
+}
 
 func (d *KubernetesService) CreatePostgresDatabase(ctx context.Context, resource Resource) error {
 	cluster := &cnpgv1.Cluster{
@@ -43,8 +50,12 @@ func (d *KubernetesService) CreatePostgresDatabase(ctx context.Context, resource
 		storageSize = 5
 	}
 
+	// The default local-path StorageClass can't expand a volume (nor does it
+	// enforce its size). CNPG would retry the refused resize forever, before it
+	// creates pods, so a database resized while still being set up never starts.
 	cluster.Spec.StorageConfiguration = cnpgv1.StorageConfiguration{
-		Size: fmt.Sprintf("%dGi", storageSize),
+		Size:               fmt.Sprintf("%dGi", storageSize),
+		ResizeInUseVolumes: util.BoolPtr(false),
 	}
 
 	obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(cluster)
@@ -52,13 +63,7 @@ func (d *KubernetesService) CreatePostgresDatabase(ctx context.Context, resource
 		return err
 	}
 
-	gvr := schema.GroupVersionResource{
-		Group:    "postgresql.cnpg.io",
-		Version:  "v1",
-		Resource: "clusters",
-	}
-
-	_, err = d.dynamicClient.Resource(gvr).
+	_, err = d.dynamicClient.Resource(clusterResource).
 		Namespace(resource.Namespace).
 		Apply(
 			ctx,
@@ -75,10 +80,5 @@ func (d *KubernetesService) CreatePostgresDatabase(ctx context.Context, resource
 }
 
 func (d *KubernetesService) DeletePostgresDatabase(ctx context.Context, resource Resource) error {
-	gvr := schema.GroupVersionResource{
-		Group:    "postgresql.cnpg.io",
-		Version:  "v1",
-		Resource: "clusters",
-	}
-	return d.dynamicClient.Resource(gvr).Namespace(resource.Namespace).Delete(ctx, resource.Name, metav1.DeleteOptions{})
+	return d.dynamicClient.Resource(clusterResource).Namespace(resource.Namespace).Delete(ctx, resource.Name, metav1.DeleteOptions{})
 }

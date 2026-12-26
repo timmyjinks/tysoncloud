@@ -17,6 +17,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
@@ -30,7 +31,8 @@ func newTestService(t *testing.T, objects ...runtime.Object) (*KubernetesService
 	cs := fake.NewClientset(objects...)
 	allowAccess(cs, 0)
 	gw := gatewayfake.NewClientset()
-	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{clusterResource: "ClusterList"})
 	return NewKubernetesServiceWithClients("10.0.0.1", cs, gw, dyn), cs, gw, dyn
 }
 
@@ -506,6 +508,10 @@ func TestCreatePostgresDatabase(t *testing.T) {
 			size, _, _ := unstructured.NestedString(applied, "spec", "storage", "size")
 			if size != tt.wantSize {
 				t.Fatalf("storage size = %q, want %q", size, tt.wantSize)
+			}
+			resize, found, _ := unstructured.NestedBool(applied, "spec", "storage", "resizeInUseVolumes")
+			if !found || resize {
+				t.Fatalf("resizeInUseVolumes = %v (set: %v), want false: a refused resize stops CNPG creating pods", resize, found)
 			}
 			component, _, _ := unstructured.NestedString(applied, "spec", "inheritedMetadata", "labels", "app.kubernetes.io/component")
 			if component != "database" {

@@ -32,6 +32,8 @@ func (s *Application) registerRoutes(
 	r.Use(s.CORSMiddleware)
 	r.PathPrefix("/").Methods(http.MethodOptions).HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})
 
+	r.Handle("/features", authed(s.GetFeatures)).Methods("GET")
+
 	r.Handle("/projects/{project_id}", projectOwned(s.GetProject)).Methods("GET")
 	r.Handle("/projects", authed(s.GetProjects)).Methods("GET")
 	r.Handle("/projects", authed(s.CreateProject)).Methods("POST")

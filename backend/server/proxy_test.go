@@ -187,7 +187,7 @@ func TestIntegrationProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc, err := s.CreateService(user, p.Id, "web", "nginx", nil, 8080)
+	svc, err := s.CreateService(user, p.Id, "web", "nginx", nil, 8080, true)
 	if err != nil {
 		t.Fatal(err)
 	}

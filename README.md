@@ -146,10 +146,11 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 
 | Method | Path | Description |
 |--------|------|-------------|
+| GET | `/features` | Options this API supports, for clients to check before using one |
 | GET/POST | `/projects` | List / create projects |
 | GET/PUT/DELETE | `/projects/{project_id}` | Read / update / delete project |
 | POST | `/projects/{project_id}/config` | Project config |
-| GET/POST | `/projects/{project_id}/services` | List / create services |
+| GET/POST | `/projects/{project_id}/services` | List / create services; `"public": false` leaves out the public domain |
 | GET/PUT/DELETE | `/projects/{project_id}/services/{service_id}` | Service CRUD |
 | GET | `/services/{service_id}` | Get service |
 | DELETE | `/projects/{project_id}/services` | Bulk delete services |

@@ -445,9 +445,9 @@ function ProjectDetail() {
                   runtime={resource.data.image}
                   subtitle={SERVICE_RESOURCE_SUMMARY}
                   size={`:${resource.data.port}`}
-                  domain={resource.data.public_domain}
+                  domain={resource.data.public === false ? "private" : resource.data.public_domain}
                   domainHref={
-                    resource.data.public_domain ? `https://${resource.data.public_domain}` : undefined
+                    resource.data.public !== false && resource.data.public_domain ? `https://${resource.data.public_domain}` : undefined
                   }
                   detailHref={`/projects/${projectId}/services/${resource.data.id}`}
                   onUpdate={() =>
@@ -472,9 +472,9 @@ function ProjectDetail() {
                   runtime={resource.data.repo_name}
                   subtitle={`root:${resource.data.root_dir} · ${SERVICE_RESOURCE_SUMMARY}`}
                   size={`:${resource.data.port}`}
-                  domain={resource.data.public_domain}
+                  domain={resource.data.public === false ? "private" : resource.data.public_domain}
                   domainHref={
-                    resource.data.public_domain ? `https://${resource.data.public_domain}` : undefined
+                    resource.data.public !== false && resource.data.public_domain ? `https://${resource.data.public_domain}` : undefined
                   }
                   privateDomain={resource.data.private_domain}
                   detailHref={`/projects/${projectId}/github_services/${resource.data.id}`}
@@ -584,7 +584,7 @@ function ProjectDetail() {
                           : `${s.branch} · ${s.repo_name}`
                     }
                     size={s.port ? `:${s.port}` : ""}
-                    domain={isDb ? "internal" : s.hostname}
+                    domain={isDb ? "internal" : s.public === false ? "private" : s.hostname}
                     domainHref={!isDb && s.url ? s.url : undefined}
                     detailHref={detailHref}
                     onUpdate={

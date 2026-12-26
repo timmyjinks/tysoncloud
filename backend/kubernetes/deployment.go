@@ -90,7 +90,13 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 		pullSecrets = []appcorev1.LocalObjectReferenceApplyConfiguration{{Name: &pullSecret}}
 	}
 
+	if err := d.ensureVolumeStrategy(ctx, resource); err != nil {
+		return err
+	}
+
+	// Strategy is left out on purpose: attaching and detaching a volume set it.
 	spec := &appsv1apply.DeploymentSpecApplyConfiguration{
+		Replicas: util.IntPtr(1),
 		Selector: &appmetav1.LabelSelectorApplyConfiguration{
 			MatchLabels: map[string]string{
 				"app": resource.Name,
@@ -140,6 +146,8 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 		Spec: spec,
 	}, metav1.ApplyOptions{
 		FieldManager: "tysoncloud",
+		// The autoscaler still owns replicas on services it scaled.
+		Force: true,
 	})
 	if err != nil {
 		return err

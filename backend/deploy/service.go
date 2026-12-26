@@ -52,11 +52,12 @@ func (d *DeployService) CreateService(ctx context.Context, service Service, visi
 		}
 	}
 
-	if err := d.svc.CreateDeployment(ctx, ServiceToResource(service)); err != nil {
+	// Services deployed before autoscaling was removed may still have an HPA.
+	if err := d.svc.DeleteHPA(ctx, ServiceToResource(service)); err != nil {
 		return err
 	}
 
-	if err := d.svc.CreateHPA(ctx, ServiceToResource(service)); err != nil {
+	if err := d.svc.CreateDeployment(ctx, ServiceToResource(service)); err != nil {
 		return err
 	}
 

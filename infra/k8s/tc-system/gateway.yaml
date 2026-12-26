@@ -37,3 +37,16 @@ spec:
         certificateRefs:
           - name: gateway-tls-secret
             kind: Secret
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: ClientSettingsPolicy
+metadata:
+  name: tysoncloud-gateway
+  namespace: tc-system
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: tysoncloud-gateway
+  body:
+    maxSize: 50m

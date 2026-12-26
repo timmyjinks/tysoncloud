@@ -38,11 +38,19 @@ func (q sizeQueue) Next() *TerminalSize {
 // RunningPod returns the newest pod whose container is running, or
 // ErrNotRunning.
 func (d *KubernetesService) RunningPod(ctx context.Context, resource Resource) (string, error) {
+	pod, err := d.runningPod(ctx, resource)
+	if err != nil {
+		return "", err
+	}
+	return pod.Name, nil
+}
+
+func (d *KubernetesService) runningPod(ctx context.Context, resource Resource) (*corev1.Pod, error) {
 	pods, err := d.clientset.CoreV1().Pods(resource.Namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: fmt.Sprintf("app=%s", resource.Name),
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var newest *corev1.Pod
 	for i := range pods.Items {
@@ -55,9 +63,9 @@ func (d *KubernetesService) RunningPod(ctx context.Context, resource Resource) (
 		}
 	}
 	if newest == nil {
-		return "", ErrNotRunning
+		return nil, ErrNotRunning
 	}
-	return newest.Name, nil
+	return newest, nil
 }
 
 func containerRunning(pod *corev1.Pod, name string) bool {

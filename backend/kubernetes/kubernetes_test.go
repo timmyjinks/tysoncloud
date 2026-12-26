@@ -10,6 +10,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	netv1 "k8s.io/api/networking/v1"
@@ -63,7 +64,7 @@ func TestCreateDeployment(t *testing.T) {
 	if c.ImagePullPolicy != corev1.PullIfNotPresent {
 		t.Fatalf("pull policy = %s, want IfNotPresent", c.ImagePullPolicy)
 	}
-	if len(c.Ports) != 1 || c.Ports[0].ContainerPort != 8080 || c.Ports[0].Protocol != corev1.ProtocolTCP {
+	if len(c.Ports) != 1 || c.Ports[0].ContainerPort != 8080 || c.Ports[0].Name != servicePortName || c.Ports[0].Protocol != corev1.ProtocolTCP {
 		t.Fatalf("ports = %+v", c.Ports)
 	}
 	probe := c.ReadinessProbe
@@ -130,7 +131,7 @@ func TestCreateService(t *testing.T) {
 	if s.Spec.Selector["app"] != "web" {
 		t.Fatalf("selector = %v", s.Spec.Selector)
 	}
-	if len(s.Spec.Ports) != 1 || s.Spec.Ports[0].Port != 8080 || s.Spec.Ports[0].TargetPort.IntVal != 8080 {
+	if len(s.Spec.Ports) != 1 || s.Spec.Ports[0].Port != 8080 || s.Spec.Ports[0].TargetPort.StrVal != servicePortName {
 		t.Fatalf("ports = %+v", s.Spec.Ports)
 	}
 
@@ -173,30 +174,16 @@ func TestSecretRoundTrip(t *testing.T) {
 	}
 }
 
-func TestHPA(t *testing.T) {
+func TestDeleteHPA(t *testing.T) {
 	ctx := context.Background()
-	svc, cs, _, _ := newTestService(t)
+	svc, cs, _, _ := newTestService(t, &autoscalingv2.HorizontalPodAutoscaler{ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: testNS}})
 	res := Resource{Namespace: testNS, Name: "web"}
-
-	if err := svc.CreateHPA(ctx, res); err != nil {
-		t.Fatalf("CreateHPA: %v", err)
-	}
-	h, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{})
-	if err != nil {
-		t.Fatalf("get hpa: %v", err)
-	}
-	if h.Spec.ScaleTargetRef.Kind != "Deployment" || h.Spec.ScaleTargetRef.Name != "web" {
-		t.Fatalf("scale target = %+v", h.Spec.ScaleTargetRef)
-	}
-	if *h.Spec.MinReplicas != 1 || h.Spec.MaxReplicas != 10 {
-		t.Fatalf("replicas = %d..%d, want 1..10", *h.Spec.MinReplicas, h.Spec.MaxReplicas)
-	}
-	if *h.Spec.Metrics[0].Resource.Target.AverageUtilization != 50 {
-		t.Fatalf("cpu target = %d, want 50", *h.Spec.Metrics[0].Resource.Target.AverageUtilization)
-	}
 
 	if err := svc.DeleteHPA(ctx, res); err != nil {
 		t.Fatalf("DeleteHPA: %v", err)
+	}
+	if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
+		t.Fatalf("hpa still exists")
 	}
 	if err := svc.DeleteHPA(ctx, res); err != nil {
 		t.Fatalf("DeleteHPA on missing hpa = %v, want nil", err)

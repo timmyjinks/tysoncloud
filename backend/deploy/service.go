@@ -23,6 +23,20 @@ func (d *DeployService) Exec(ctx context.Context, service Service, pod string, o
 	return d.svc.Exec(ctx, ServiceToResource(service), pod, opts)
 }
 
+// StartPull and WaitForPull fetch the new image of a service with a volume while
+// its old pod keeps running. See the kubernetes package.
+func (d *DeployService) StartPull(ctx context.Context, service Service) (string, error) {
+	return d.svc.StartPull(ctx, ServiceToResource(service))
+}
+
+func (d *DeployService) WaitForPull(ctx context.Context, service Service, pull string, onFailing func()) (bool, error) {
+	return d.svc.WaitForPull(ctx, ServiceToResource(service), pull, onFailing)
+}
+
+func (d *DeployService) RunsUnchanged(ctx context.Context, service Service) (bool, error) {
+	return d.svc.RunsUnchanged(ctx, ServiceToResource(service))
+}
+
 // Visibility reads whether a service is public right now. It is called again
 // after a deploy because the answer can change during a long build.
 type Visibility func() (public bool, err error)
@@ -52,11 +66,12 @@ func (d *DeployService) CreateService(ctx context.Context, service Service, visi
 		}
 	}
 
-	if err := d.svc.CreateDeployment(ctx, ServiceToResource(service)); err != nil {
+	// Services deployed before autoscaling was removed may still have an HPA.
+	if err := d.svc.DeleteHPA(ctx, ServiceToResource(service)); err != nil {
 		return err
 	}
 
-	if err := d.svc.CreateHPA(ctx, ServiceToResource(service)); err != nil {
+	if err := d.svc.CreateDeployment(ctx, ServiceToResource(service)); err != nil {
 		return err
 	}
 
@@ -97,6 +112,10 @@ func (d *DeployService) GetServiceEnv(ctx context.Context, service Service) (map
 }
 
 func (d *DeployService) DeleteService(ctx context.Context, service Service) error {
+	if err := d.svc.CancelPull(ctx, ServiceToResource(service)); err != nil {
+		return err
+	}
+
 	if err := d.svc.DeleteSecret(ctx, ServiceToResource(service)); err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}

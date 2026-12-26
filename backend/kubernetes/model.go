@@ -10,4 +10,6 @@ type Resource struct {
 	Engine    string
 	StorageGB int32
 	MountPath string
+	// ImagePulled is set once StartPull has put the image on the pod's node.
+	ImagePulled bool
 }

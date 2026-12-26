@@ -46,7 +46,9 @@ rules:
     verbs: ["get", "create", "patch", "delete"]
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list"]
+    # create, delete: the pod that pulls a new image before a service with a
+    # volume is stopped (kubernetes/pull.go).
+    verbs: ["get", "list", "create", "delete"]
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
@@ -62,6 +64,8 @@ rules:
     verbs: ["get", "list", "create", "update", "patch", "delete"]
   - apiGroups: ["autoscaling"]
     resources: ["horizontalpodautoscalers"]
+    # Only delete is used now. The rest stays until no running backend creates
+    # HPAs, because this role is applied before the new image rolls out.
     verbs: ["get", "create", "patch", "delete"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["networkpolicies"]

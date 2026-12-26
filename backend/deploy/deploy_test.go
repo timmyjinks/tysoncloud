@@ -7,6 +7,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -59,8 +60,8 @@ func TestCreateServiceCreatesAllResources(t *testing.T) {
 	if _, err := cs.AppsV1().Deployments(testNS).Get(ctx, "web", metav1.GetOptions{}); err != nil {
 		t.Errorf("deployment missing: %v", err)
 	}
-	if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err != nil {
-		t.Errorf("hpa missing: %v", err)
+	if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
+		t.Errorf("hpa created")
 	}
 	if _, err := gw.GatewayV1().HTTPRoutes(testNS).Get(ctx, "web", metav1.GetOptions{}); err != nil {
 		t.Errorf("httproute missing: %v", err)
@@ -91,7 +92,7 @@ func TestCreateServiceWithoutEnvRemovesSecret(t *testing.T) {
 
 func TestCreateServiceStopsOnError(t *testing.T) {
 	ctx := context.Background()
-	d, cs, _ := newTestDeploy(t)
+	d, cs, gw := newTestDeploy(t)
 	cs.PrependReactor("patch", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("deployment apply failed")
 	})
@@ -100,8 +101,8 @@ func TestCreateServiceStopsOnError(t *testing.T) {
 	if err == nil || err.Error() != "deployment apply failed" {
 		t.Fatalf("err = %v, want deployment apply failed", err)
 	}
-	if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
-		t.Fatalf("hpa created after deployment failure")
+	if _, err := gw.GatewayV1().HTTPRoutes(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
+		t.Fatalf("httproute created after deployment failure")
 	}
 }
 
@@ -254,4 +255,91 @@ func TestVolumeAttachDetach(t *testing.T) {
 	if _, err := cs.CoreV1().PersistentVolumeClaims(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
 		t.Fatalf("pvc still exists after detach")
 	}
+}
+
+func TestDeployStrategyAndReplicas(t *testing.T) {
+	ctx := context.Background()
+	d, cs, _ := newTestDeploy(t)
+	s := Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}
+	deployments := cs.AppsV1().Deployments(testNS)
+
+	deploy := func() {
+		t.Helper()
+		if err := d.CreateService(ctx, s); err != nil {
+			t.Fatalf("CreateService: %v", err)
+		}
+	}
+	// scaleUp leaves the service as the autoscaler would: an HPA, and replicas
+	// owned by the controller manager.
+	scaleUp := func() {
+		t.Helper()
+		hpa := &autoscalingv2.HorizontalPodAutoscaler{ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: testNS}}
+		if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Create(ctx, hpa, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		dep, err := deployments.Get(ctx, "web", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		replicas := int32(2)
+		dep.Spec.Replicas = &replicas
+		if _, err := deployments.Update(ctx, dep, metav1.UpdateOptions{FieldManager: "kube-controller-manager"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(step string, volumes int, recreate bool) {
+		t.Helper()
+		dep, err := deployments.Get(ctx, "web", metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		if dep.Spec.Replicas == nil || *dep.Spec.Replicas != 1 {
+			t.Errorf("%s: replicas = %v, want 1", step, dep.Spec.Replicas)
+		}
+		if got := len(dep.Spec.Template.Spec.Volumes); got != volumes {
+			t.Errorf("%s: volumes = %d, want %d", step, got, volumes)
+		}
+		if got := dep.Spec.Strategy.Type == appsv1.RecreateDeploymentStrategyType; got != recreate {
+			t.Errorf("%s: strategy = %q, want recreate = %v", step, dep.Spec.Strategy.Type, recreate)
+		}
+		if recreate && dep.Spec.Strategy.RollingUpdate != nil {
+			t.Errorf("%s: rollingUpdate left next to Recreate", step)
+		}
+		if _, err := cs.AutoscalingV2().HorizontalPodAutoscalers(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
+			t.Errorf("%s: hpa exists", step)
+		}
+	}
+
+	deploy()
+	check("deploy", 0, false)
+
+	scaleUp()
+	deploy()
+	check("redeploy scaled service", 0, false)
+
+	scaleUp()
+	if err := d.AttachVolume(ctx, s, Volume{MountPath: "/data", StorageGB: 1}); err != nil {
+		t.Fatalf("AttachVolume: %v", err)
+	}
+	check("attach", 1, true)
+
+	deploy()
+	check("redeploy with volume", 1, true)
+
+	dep, _ := deployments.Get(ctx, "web", metav1.GetOptions{})
+	dep.Spec.Strategy = appsv1.DeploymentStrategy{Type: appsv1.RollingUpdateDeploymentStrategyType, RollingUpdate: &appsv1.RollingUpdateDeployment{}}
+	if _, err := deployments.Update(ctx, dep, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	scaleUp()
+	deploy()
+	check("redeploy volume attached before this change", 1, true)
+
+	if err := d.DetachVolume(ctx, s); err != nil {
+		t.Fatalf("DetachVolume: %v", err)
+	}
+	check("detach", 0, false)
+
+	deploy()
+	check("redeploy after detach", 0, false)
 }

@@ -4,16 +4,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/BurntSushi/toml"
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/gorilla/mux"
 	"github.com/timmyjinks/tysoncloud/deploy"
 	"github.com/timmyjinks/tysoncloud/store"
+	"github.com/timmyjinks/tysoncloud/util"
 )
 
 func (app *Application) GetProject(w http.ResponseWriter, r *http.Request) {
@@ -211,9 +215,21 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	for _, service := range config.Services {
-		res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, nil, int32(service.Port), isPublic(service.Public))
+		var domain *string
+		if service.Domain != nil {
+			label := util.NormalizeDomain(*service.Domain)
+			domain = &label
+		}
+		res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, domain, int32(service.Port), isPublic(service.Public))
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "Couldn't create one of the services.", err)
+			switch {
+			case domain != nil && isDomainTakenError(err):
+				writeError(w, http.StatusConflict, fmt.Sprintf("The domain %q is already taken. Please choose a different one.", *domain), err)
+			case isDuplicateKeyError(err):
+				writeError(w, http.StatusConflict, fmt.Sprintf("A service named %q already exists. %s", service.Name, msgConfigOnlyCreates), err)
+			default:
+				writeError(w, http.StatusInternalServerError, "Couldn't create one of the services.", err)
+			}
 			return
 		}
 		rb.serviceTables = append(rb.serviceTables, res)
@@ -229,6 +245,10 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 
 		res, err := app.Store.CreateDatabase(userId, projectId, database.Name, database.Engine, port, int32(database.StorageGB))
 		if err != nil {
+			if isDuplicateKeyError(err) {
+				writeError(w, http.StatusConflict, fmt.Sprintf("A database named %q already exists. %s", database.Name, msgConfigOnlyCreates), err)
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "Couldn't create one of the databases.", err)
 			return
 		}
@@ -239,11 +259,14 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 	services, databases := ToProjectData(serviceTables, databaseTables)
 
 	for i, service := range services {
+		env, _ := configEnv(config.Services[i].Env) // checked by ValidateToml
+		service.Env = util.ParseEnv(env)
+		// Marked first, so a half-finished deploy doesn't leave its secret behind.
+		rb.deployedServices[i] = struct{}{}
 		if err := app.Deploy.CreateService(r.Context(), service, app.serviceVisibility(serviceTables[i].Id)); err != nil {
 			writeError(w, http.StatusInternalServerError, "Your services were created, but we couldn't start them. A refresh will show which ones are running.", err)
 			return
 		}
-		rb.deployedServices[i] = struct{}{}
 	}
 
 	for i, service := range config.Services {
@@ -307,6 +330,16 @@ func ValidateToml(config Config) []Issue {
 		if service.Name != "" && service.Port < 1 {
 			issues = append(issues, Issue{Message: fmt.Sprintf("Service %q has an invalid port (must be 1 or greater).", service.Name)})
 		}
+		if service.Domain != nil {
+			if ok, _ := util.ValidateDomainLabel(util.NormalizeDomain(*service.Domain)); !ok {
+				issues = append(issues, Issue{Message: fmt.Sprintf("Service %q has an invalid domain: use 1-63 lowercase letters, numbers and hyphens, or leave it out.", service.Name)})
+			} else if !isPublic(service.Public) {
+				issues = append(issues, Issue{Message: fmt.Sprintf("Service %q is private, so it can't have a domain.", service.Name)})
+			}
+		}
+		if _, err := configEnv(service.Env); err != nil {
+			issues = append(issues, Issue{Message: fmt.Sprintf("Service %q: %s", service.Name, err)})
+		}
 	}
 
 	for i, database := range config.Databases {
@@ -322,6 +355,32 @@ func ValidateToml(config Config) []Issue {
 	}
 
 	return issues
+}
+
+const msgConfigOnlyCreates = "Applying a config here only creates, so nothing was changed. Use `tysoncloud config apply` to update what exists."
+
+var envKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// configEnv encodes a config's variables as KEY=value lines. "$${" stands for a
+// literal "${". A bare "${" is a reference, which only the CLI can fill in.
+func configEnv(env map[string]string) (string, error) {
+	lines := make([]string, 0, len(env))
+	for _, key := range slices.Sorted(maps.Keys(env)) {
+		if !envKeyRe.MatchString(key) {
+			return "", fmt.Errorf("%q isn't a variable name; use letters, digits and underscores.", key)
+		}
+		value := strings.Trim(env[key], "\r\n")
+		if strings.Contains(strings.ReplaceAll(value, "$${", "\x00"), "${") {
+			return "", fmt.Errorf("%s has a ${...} reference, which only `tysoncloud config apply` can fill in. Write $${ for a literal ${.", key)
+		}
+		// The API drops spaces after a value when it saves it.
+		value = strings.TrimRightFunc(strings.ReplaceAll(value, "$${", "${"), unicode.IsSpace)
+		if strings.Contains(value, "\n") {
+			return "", fmt.Errorf("%s has a line break in it, which can't be stored.", key)
+		}
+		lines = append(lines, key+"="+value)
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 var tomlLineRe = regexp.MustCompile(`line (\d+)`)

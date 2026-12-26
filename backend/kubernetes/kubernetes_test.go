@@ -560,7 +560,7 @@ func TestGetDeploymentDiagnosticLogs(t *testing.T) {
 	go func() { done <- svc.GetDeploymentDiagnosticLogs(ctx, Resource{Namespace: testNS, Name: "web"}, lines) }()
 
 	var got []string
-	for range 3 {
+	for range 7 {
 		select {
 		case l := <-lines:
 			got = append(got, l)
@@ -576,7 +576,11 @@ func TestGetDeploymentDiagnosticLogs(t *testing.T) {
 	want := []string{
 		"container waiting: CrashLoopBackOff — back-off",
 		"last termination: Error (exit 1) — boom",
-		"init container migrate terminated: Error (exit 2) — ",
+		"restart count: 0",
+		"--- output from before the container stopped (not live), last 50 lines at most ---",
+		"fake logs",
+		"--- end of earlier output ---",
+		"init container migrate terminated: Error (exit 2)",
 	}
 	for i := range want {
 		if got[i] != want[i] {

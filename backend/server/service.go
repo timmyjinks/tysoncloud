@@ -119,6 +119,7 @@ func (app *Application) GetServiceLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	previous := previousRequested(r)
 	upgrader := app.newUpgrader()
 	ws, err := upgrader.Upgrade(w, r, http.Header{})
 	if err != nil {
@@ -140,7 +141,9 @@ func (app *Application) GetServiceLogs(w http.ResponseWriter, r *http.Request) {
 		status := strings.ToLower(strings.TrimSpace(service.Status))
 		isDiagnostic := status == "pending" || status == "failed"
 		var logErr error
-		if isDiagnostic {
+		if previous {
+			logErr = app.Deploy.GetServicePreviousLogs(ctx, svc, lines)
+		} else if isDiagnostic {
 			logErr = app.Deploy.GetServiceDiagnosticLogs(ctx, svc, lines)
 		} else {
 			logErr = app.Deploy.GetServiceLogs(ctx, svc, lines)

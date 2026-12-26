@@ -434,6 +434,7 @@ func (app *Application) GetPreviewEnvironmentServiceLogs(w http.ResponseWriter, 
 		return
 	}
 
+	previous := previousRequested(r)
 	upgrader := app.newUpgrader()
 	ws, err := upgrader.Upgrade(w, r, http.Header{})
 	if err != nil {
@@ -449,7 +450,7 @@ func (app *Application) GetPreviewEnvironmentServiceLogs(w http.ResponseWriter, 
 	hostname := shownPreviewHostname(src, env.Pr)
 	status := strings.ToLower(strings.TrimSpace(src.Status))
 
-	if child.SourceType == "github_service" && (status == "pending" || status == "building" || status == "deploying" || status == "") {
+	if !previous && child.SourceType == "github_service" && (status == "pending" || status == "building" || status == "deploying" || status == "") {
 		buildLogID := util.PreviewBuildLogID(child.SourceServiceId, env.Pr)
 		lines := make(chan string, 64)
 		subID, ch, snap := app.Github.SubscribeBuildLogs(buildLogID)
@@ -513,7 +514,9 @@ func (app *Application) GetPreviewEnvironmentServiceLogs(w http.ResponseWriter, 
 		}
 		isDiagnostic := status == "pending" || status == "failed"
 		var logErr error
-		if isDiagnostic {
+		if previous {
+			logErr = app.Deploy.GetServicePreviousLogs(ctx, svcRes, lines)
+		} else if isDiagnostic {
 			logErr = app.Deploy.GetServiceDiagnosticLogs(ctx, svcRes, lines)
 		} else {
 			logErr = app.Deploy.GetServiceLogs(ctx, svcRes, lines)

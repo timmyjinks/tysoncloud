@@ -28,6 +28,13 @@ func (d *DeployService) CreateDatabase(ctx context.Context, database Database) e
 	}
 }
 
+func (d *DeployService) DatabaseUsage(ctx context.Context, database Database) (kubernetes.DatabaseUsage, error) {
+	return d.svc.DatabaseUsage(ctx, kubernetes.Resource{
+		Namespace: database.Namespace,
+		Name:      database.Name,
+	})
+}
+
 func (d *DeployService) DeleteDatabase(ctx context.Context, database Database) error {
 	switch database.Engine {
 	case "postgres":

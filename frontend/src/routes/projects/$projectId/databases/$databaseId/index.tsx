@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { MoreVertical, Pencil, Terminal, Trash2 } from "lucide-react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useDatabase, useDeleteDatabase } from "@/lib/api/databases";
 import {
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { ErrorBanner } from "@/components/error-banner";
+import { DatabaseLogsDrawer } from "@/components/database-logs-drawer";
 
 export const Route = createFileRoute("/projects/$projectId/databases/$databaseId/")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -39,6 +40,7 @@ function DatabaseDetail() {
   const deleteDatabase = useDeleteDatabase(projectId);
   const deletePreview = useDeletePreviewService(projectId, previewEnvId ?? "");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [logsOpen, setLogsOpen] = useState(false);
 
   if (previewEnvId) {
     if (previewDetail.isLoading) {
@@ -210,6 +212,10 @@ function DatabaseDetail() {
             </Button>
           }
         >
+          <DropdownMenuItem onClick={() => setLogsOpen(true)}>
+            <Terminal className="h-4 w-4" />
+            View logs
+          </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() =>
               navigate({
@@ -232,6 +238,8 @@ function DatabaseDetail() {
       <div className="mt-6">
         <ResourceMetaCard
           meta={[
+            ...(database.status ? [{ label: "Status", value: database.status, status: true }] : []),
+            ...(database.status_reason ? [{ label: "Status detail", value: database.status_reason }] : []),
             { label: "Database ID", value: database.id, mono: true },
             { label: "Engine", value: database.engine, mono: true },
             { label: "Internal host", value: database.internal_domain, mono: true, copyable: true, danger: true },
@@ -269,7 +277,9 @@ function DatabaseDetail() {
           </div>
         ) : (
           <p className="text-base text-[var(--color-text-faint)]">
-            No environment variables set.
+            {database.status && database.status !== "running"
+              ? "Connection details aren't available yet."
+              : "No environment variables set."}
           </p>
         )}
       </section>
@@ -286,6 +296,14 @@ function DatabaseDetail() {
             onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }),
           })
         }
+      />
+
+      <DatabaseLogsDrawer
+        open={logsOpen}
+        onOpenChange={setLogsOpen}
+        projectId={projectId}
+        databaseId={database.id}
+        databaseName={database.name}
       />
     </main>
   );

@@ -30,13 +30,18 @@ func (app *Application) GetDatabase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	status := app.Deploy.DatabaseStatus(r.Context(), deploy.Database{
+		Namespace: "proj-" + database.ProjectId,
+		Name:      database.ResourceName,
+	})
+
 	env, err := app.Deploy.GetServiceEnv(r.Context(), deploy.Service{
 		Namespace: "proj-" + database.ProjectId,
 		Name:      database.ResourceName + "-app",
 	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Couldn't load the database's connection details.", err)
-		return
+		// The rest of the database is still worth showing.
+		slog.Error("couldn't load database connection details", "database_id", database.Id, "err", err)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -49,6 +54,8 @@ func (app *Application) GetDatabase(w http.ResponseWriter, r *http.Request) {
 		Storage:        database.StorageGB,
 		InternalDomain: database.InternalDomain,
 		Env:            env,
+		Status:         status.Status,
+		StatusReason:   status.Reason,
 		CreatedAt:      database.CreatedAt,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, msgServerError, err)
@@ -75,8 +82,20 @@ func (app *Application) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	response := ToDatabasesResponse(databases)
+	if len(databases) > 0 {
+		names := make([]string, len(databases))
+		for i, database := range databases {
+			names[i] = database.ResourceName
+		}
+		statuses := app.Deploy.DatabaseStatuses(r.Context(), "proj-"+projectId, names)
+		for i, name := range names {
+			response[i].Status, response[i].StatusReason = statuses[name].Status, statuses[name].Reason
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(ToDatabasesResponse(databases)); err != nil {
+	if err := json.NewEncoder(w).Encode(response); err != nil {
 		writeError(w, http.StatusInternalServerError, msgServerError, err)
 		return
 	}

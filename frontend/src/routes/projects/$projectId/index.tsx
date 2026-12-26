@@ -493,7 +493,9 @@ function ProjectDetail() {
                   key={`db-${resource.data.id}`}
                   icon={<DatabaseIcon className="h-5 w-5" />}
                   name={resource.data.name}
+                  status={resource.data.status}
                   runtime={resource.data.engine}
+                  subtitle={resource.data.status === "running" ? undefined : resource.data.status_reason}
                   size={`${resource.data.storage} GB`}
                   domain={resource.data.internal_domain || "internal"}
                   detailHref={`/projects/${projectId}/databases/${resource.data.id}`}

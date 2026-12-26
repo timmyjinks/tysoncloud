@@ -12,6 +12,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
@@ -418,5 +419,28 @@ func TestUnknownVisibilityCreatesNoRoute(t *testing.T) {
 	}
 	if hasRoute(t, gw) {
 		t.Error("route created without knowing the visibility")
+	}
+}
+
+func TestDatabaseStatuses(t *testing.T) {
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+		{Group: "postgresql.cnpg.io", Version: "v1", Resource: "clusters"}: "ClusterList",
+	})
+	d := NewDeployService(kubernetes.NewKubernetesServiceWithClients("", fake.NewClientset(), gatewayfake.NewClientset(), dyn))
+
+	got := d.DatabaseStatuses(context.Background(), "proj-1", []string{"db-a"})
+	if got["db-a"] != kubernetes.MissingDatabaseStatus {
+		t.Fatalf("missing cluster = %+v", got)
+	}
+
+	dyn.PrependReactor("*", "clusters", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("connection refused")
+	})
+	got = d.DatabaseStatuses(context.Background(), "proj-1", []string{"db-a"})
+	if got["db-a"] != unknownDatabaseStatus {
+		t.Fatalf("unreachable cluster = %+v", got)
+	}
+	if status := d.DatabaseStatus(context.Background(), Database{Namespace: "proj-1", Name: "db-a"}); status != unknownDatabaseStatus {
+		t.Fatalf("unreachable cluster, single = %+v", status)
 	}
 }

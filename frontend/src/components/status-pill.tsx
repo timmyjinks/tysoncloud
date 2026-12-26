@@ -1,9 +1,8 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Only services carry a status today (see backend/store/services.go) — databases have
- * no status field, so this pill is service-only. Anything not recognized falls back to
- * the neutral "in progress" treatment rather than guessing at good/bad.
+ * Shared by services and databases. Anything not recognized falls back to the neutral
+ * "in progress" treatment rather than guessing at good/bad.
  */
 function classify(status: string): { label: string; tone: "good" | "bad" | "warn" } {
   const normalized = status.toLowerCase();

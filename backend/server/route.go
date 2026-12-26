@@ -78,6 +78,7 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/databases/{database_id}", projectOwned(s.UpdateDatabase)).Methods("PUT")
 	r.Handle("/projects/{project_id}/databases/{database_id}", projectOwned(s.DeleteDatabase)).Methods("DELETE")
 	r.Handle("/projects/{project_id}/databases/{database_id}/proxy", projectSocket(s.ProxyDatabase)).Methods("GET")
+	r.Handle("/projects/{project_id}/databases/{database_id}/logs", projectSocket(s.GetDatabaseLogs)).Methods("GET")
 
 	r.Handle("/projects/{project_id}/config", projectOwned(s.ConfigProject)).Methods("POST")
 

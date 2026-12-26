@@ -191,3 +191,11 @@ func TestConfigProjectValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestDatabaseLogsRequireAuth(t *testing.T) {
+	rec := httptest.NewRecorder()
+	Mount(&Application{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/projects/p1/databases/d1/logs", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401 without a token", rec.Code)
+	}
+}

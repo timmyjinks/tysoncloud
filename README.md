@@ -161,9 +161,14 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 | POST/DELETE | `/projects/{project_id}/services/{service_id}/volumes` | Create / delete volume |
 | GET/POST | `/projects/{project_id}/databases` | List / create databases |
 | GET/PUT/DELETE | `/projects/{project_id}/databases/{database_id}` | Database CRUD |
+| GET | `/projects/{project_id}/databases/{database_id}/logs` | WebSocket database logs, or why it isn't running yet |
 | GET | `/projects/{project_id}/databases/{database_id}/proxy` | WebSocket tunnel to the database (used by `tysoncloud databases proxy`) |
 | GET | `/databases/{database_id}` | Get database |
 | DELETE | `/projects/{project_id}/databases` | Bulk delete databases |
+
+Databases are returned with a `status` read from the cluster (`running`, `pending`, `failed`, or `unknown` when the cluster can't be reached) and, unless healthy, a `status_reason`. Database logs leave out the SQL of logged statements and redact passwords.
+
+A database storage increase is saved, but its existing volume isn't resized: `local-path`, the default StorageClass, can't expand one and doesn't enforce its size.
 
 ---
 

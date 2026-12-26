@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"net"
 	"sync"
 	"time"
@@ -17,32 +18,54 @@ const (
 	tunnelCloseTimeout = 5 * time.Second
 )
 
-// tunnel copies bytes between a websocket and a TCP connection until either
-// side ends, then closes both. Both ends ping: a peer that is stuck writing
-// can't read, so it can't answer pings, but it can still send its own.
-func tunnel(ws *websocket.Conn, conn net.Conn) (received, sent int64) {
-	ws.SetReadLimit(tunnelMessageLimit)
-	alive := func() error { return ws.SetReadDeadline(time.Now().Add(tunnelPeerTimeout)) }
+// keepAlive pings the peer until stop is called, and calls lost if that fails.
+// alive must be called before every read; it gives the peer more time. Both
+// ends ping: a peer that is stuck writing can't read, so it can't answer pings,
+// but it can still send its own.
+func keepAlive(ws *websocket.Conn, lost func()) (alive func() error, stop func()) {
+	alive = func() error { return ws.SetReadDeadline(time.Now().Add(tunnelPeerTimeout)) }
 	ws.SetPongHandler(func(string) error { return alive() })
 	ws.SetPingHandler(func(data string) error {
 		_ = ws.WriteControl(websocket.PongMessage, []byte(data), time.Now().Add(tunnelWriteTimeout))
 		return alive()
 	})
 
-	stop := make(chan struct{})
-	defer close(stop)
+	stopped := make(chan struct{})
 	go func() {
 		ticker := time.NewTicker(tunnelPingInterval)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-stop:
+			case <-stopped:
 				return
 			case <-ticker.C:
-				_ = ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(tunnelWriteTimeout))
+				err := ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(tunnelWriteTimeout))
+				if err != nil && !isTimeout(err) {
+					lost()
+					return
+				}
 			}
 		}
 	}()
+	return alive, func() { close(stopped) }
+}
+
+// isTimeout reports a control write that gave up waiting for its turn, which
+// doesn't mean the connection is broken.
+func isTimeout(err error) bool {
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+// tunnel copies bytes between a websocket and a TCP connection until either
+// side ends, then closes both.
+func tunnel(ws *websocket.Conn, conn net.Conn) (received, sent int64) {
+	ws.SetReadLimit(tunnelMessageLimit)
+	alive, stop := keepAlive(ws, func() {
+		ws.Close()
+		conn.Close()
+	})
+	defer stop()
 
 	done := make(chan int64, 1)
 	go func() {

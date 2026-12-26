@@ -142,7 +142,7 @@ pnpm build && pnpm preview   # production preview
 
 ## API Overview
 
-All routes except the WebSockets (`.../logs` and `.../databases/{id}/proxy`) require a `Authorization: Bearer <Clerk JWT>` header (enforced by `RequireAuth` in `backend/server/auth.go`). The WebSockets take the same token as a subprotocol: `Sec-WebSocket-Protocol: bearer, <Clerk JWT>`. The token is a Clerk session token, or an OAuth access token from the `tysoncloud` CLI when `CLERK_OAUTH_CLIENT_ID` is set to its client ID.
+All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) require a `Authorization: Bearer <Clerk JWT>` header (enforced by `RequireAuth` in `backend/server/auth.go`). The WebSockets take the same token as a subprotocol: `Sec-WebSocket-Protocol: bearer, <Clerk JWT>`. The token is a Clerk session token, or an OAuth access token from the `tysoncloud` CLI when `CLERK_OAUTH_CLIENT_ID` is set to its client ID.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -154,6 +154,8 @@ All routes except the WebSockets (`.../logs` and `.../databases/{id}/proxy`) req
 | GET | `/services/{service_id}` | Get service |
 | DELETE | `/projects/{project_id}/services` | Bulk delete services |
 | GET | `/projects/{project_id}/services/{service_id}/logs` | WebSocket build logs |
+| GET | `/projects/{project_id}/services/{service_id}/proxy` | WebSocket tunnel to the service's port (also under `github_services`) |
+| GET | `/projects/{project_id}/services/{service_id}/shell` | WebSocket shell in the running container (also under `github_services`) |
 | GET | `/services/{service_id}/volumes` | Get volume |
 | POST/DELETE | `/projects/{project_id}/services/{service_id}/volumes` | Create / delete volume |
 | GET/POST | `/projects/{project_id}/databases` | List / create databases |

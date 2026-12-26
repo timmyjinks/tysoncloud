@@ -50,6 +50,11 @@ rules:
   - apiGroups: [""]
     resources: ["pods/log"]
     verbs: ["get"]
+  # Shells in service containers. admission-policy.yaml keeps this away from
+  # database pods.
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
     # update: volume attach/detach does Get + Update (kubernetes/volume.go).

@@ -21,9 +21,10 @@ type Application struct {
 	Github       *gh.Service
 	TaskRegistry *TaskRegistry
 
-	clerkKeys       clerkKeyCache
-	databaseProxies tunnelCounter
-	dial            func(ctx context.Context, network, addr string) (net.Conn, error)
+	clerkKeys clerkKeyCache
+	proxies   tunnelCounter
+	shells    tunnelCounter
+	dial      func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 func Mount(app *Application) http.Handler {

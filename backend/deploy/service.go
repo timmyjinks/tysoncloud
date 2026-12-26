@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 
+	"github.com/timmyjinks/tysoncloud/kubernetes"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 
@@ -12,6 +13,14 @@ func (d *DeployService) GetServiceLogs(ctx context.Context, service Service, lin
 
 func (d *DeployService) GetServiceDiagnosticLogs(ctx context.Context, service Service, lines chan string) error {
 	return d.svc.GetDeploymentDiagnosticLogs(ctx, ServiceToResource(service), lines)
+}
+
+func (d *DeployService) RunningPod(ctx context.Context, service Service) (string, error) {
+	return d.svc.RunningPod(ctx, ServiceToResource(service))
+}
+
+func (d *DeployService) Exec(ctx context.Context, service Service, pod string, opts kubernetes.ExecOptions) error {
+	return d.svc.Exec(ctx, ServiceToResource(service), pod, opts)
 }
 
 func (d *DeployService) CreateService(ctx context.Context, service Service) error {

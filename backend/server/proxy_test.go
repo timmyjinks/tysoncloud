@@ -136,7 +136,7 @@ func TestTunnelCounter(t *testing.T) {
 	}
 }
 
-func TestDatabaseProxyRequiresAuth(t *testing.T) {
+func TestSocketsRequireAuth(t *testing.T) {
 	f := newFakeClerk(t)
 	router := Mount(&Application{Config: config.Config{Server: config.Server{ClerkOAuthClientID: testOAuthClient}}})
 	for name, protocol := range map[string]string{
@@ -144,19 +144,21 @@ func TestDatabaseProxyRequiresAuth(t *testing.T) {
 		"bad token":       "bearer, nope",
 		"other oauth app": "bearer, " + f.token(t, "at+jwt", jwt.MapClaims{"client_id": "other"}),
 	} {
-		req := httptest.NewRequest(http.MethodGet, "/projects/p1/databases/d1/proxy", nil)
-		if protocol != "" {
-			req.Header.Set("Sec-WebSocket-Protocol", protocol)
-		}
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("%s: status = %d, want 401", name, rec.Code)
+		for _, target := range []string{"databases/d1/proxy", "services/s1/proxy", "services/s1/shell", "github_services/s1/proxy", "github_services/s1/shell"} {
+			req := httptest.NewRequest(http.MethodGet, "/projects/p1/"+target, nil)
+			if protocol != "" {
+				req.Header.Set("Sec-WebSocket-Protocol", protocol)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("%s with %s: status = %d, want 401", target, name, rec.Code)
+			}
 		}
 	}
 }
 
-func TestIntegrationDatabaseProxy(t *testing.T) {
+func TestIntegrationProxy(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL not set")
@@ -185,6 +187,11 @@ func TestIntegrationDatabaseProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	svc, err := s.CreateService(user, p.Id, "web", "nginx", nil, 8080)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	f := newFakeClerk(t)
 	var dialed string
 	var dialErr error
@@ -203,19 +210,28 @@ func TestIntegrationDatabaseProxy(t *testing.T) {
 	}
 	srv := httptest.NewServer(Mount(app))
 	t.Cleanup(srv.Close)
-	connect := func(user, project, database string) (*websocket.Conn, int) {
+	connect := func(user, project, target string) (*websocket.Conn, int) {
 		dialer := websocket.Dialer{Subprotocols: []string{"bearer", f.token(t, "at+jwt", jwt.MapClaims{"client_id": testOAuthClient, "sub": user})}}
-		ws, res, err := dialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/projects/"+project+"/databases/"+database+"/proxy", nil)
+		ws, res, err := dialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/projects/"+project+"/"+target, nil)
 		if res == nil {
 			t.Fatal(err)
 		}
 		return ws, res.StatusCode
 	}
 
+	const missing = "00000000-0000-4000-8000-000000000000"
+	database, web := "databases/"+d.Id+"/proxy", "services/"+svc.Id
 	for name, args := range map[string][3]string{
-		"another user":     {"someone-else", p.Id, d.Id},
-		"wrong project":    {user, other.Id, d.Id},
-		"missing database": {user, p.Id, "00000000-0000-4000-8000-000000000000"},
+		"another user's database":        {"someone-else", p.Id, database},
+		"database in another project":    {user, other.Id, database},
+		"missing database":               {user, p.Id, "databases/" + missing + "/proxy"},
+		"another user's service":         {"someone-else", p.Id, web + "/proxy"},
+		"service in another project":     {user, other.Id, web + "/proxy"},
+		"shell in another user's":        {"someone-else", p.Id, web + "/shell"},
+		"shell in another project":       {user, other.Id, web + "/shell"},
+		"missing github service":         {user, p.Id, "github_services/" + missing + "/proxy"},
+		"shell in missing github one":    {user, p.Id, "github_services/" + missing + "/shell"},
+		"service id as a github service": {user, p.Id, "github_services/" + svc.Id + "/shell"},
 	} {
 		if _, code := connect(args[0], args[1], args[2]); code != http.StatusNotFound {
 			t.Errorf("%s: status = %d, want 404", name, code)
@@ -226,23 +242,25 @@ func TestIntegrationDatabaseProxy(t *testing.T) {
 	}
 
 	dialErr = errors.New("dial tcp: connection refused")
-	if _, code := connect(user, p.Id, d.Id); code != http.StatusBadGateway {
+	if _, code := connect(user, p.Id, database); code != http.StatusBadGateway {
 		t.Errorf("unreachable database: status = %d, want 502", code)
 	}
 	dialErr = nil
 
-	ws, code := connect(user, p.Id, d.Id)
-	if code != http.StatusSwitchingProtocols {
-		t.Fatalf("status = %d, want 101", code)
-	}
-	defer ws.Close()
-	if want := d.InternalDomain + ":5432"; dialed != want {
-		t.Errorf("dialed %s, want %s", dialed, want)
-	}
-	if err := ws.WriteMessage(websocket.BinaryMessage, []byte("ping")); err != nil {
-		t.Fatal(err)
-	}
-	if _, data, err := ws.ReadMessage(); err != nil || string(data) != "ping" {
-		t.Errorf("echo = %q, %v", data, err)
+	for target, want := range map[string]string{database: d.InternalDomain + ":5432", web + "/proxy": svc.PrivateDomain + ":8080"} {
+		ws, code := connect(user, p.Id, target)
+		if code != http.StatusSwitchingProtocols {
+			t.Fatalf("%s: status = %d, want 101", target, code)
+		}
+		if dialed != want {
+			t.Errorf("dialed %s, want %s", dialed, want)
+		}
+		if err := ws.WriteMessage(websocket.BinaryMessage, []byte("ping")); err != nil {
+			t.Fatal(err)
+		}
+		if _, data, err := ws.ReadMessage(); err != nil || string(data) != "ping" {
+			t.Errorf("echo = %q, %v", data, err)
+		}
+		ws.Close()
 	}
 }

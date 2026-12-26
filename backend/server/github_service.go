@@ -824,6 +824,7 @@ func (app *Application) GetGithubServiceLogs(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
 	}
+	previous := previousRequested(r)
 	upgrader := app.newUpgrader()
 	ws, err := upgrader.Upgrade(w, r, http.Header{})
 	if err != nil {
@@ -834,7 +835,7 @@ func (app *Application) GetGithubServiceLogs(w http.ResponseWriter, r *http.Requ
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	status := strings.ToLower(strings.TrimSpace(svc.Status))
-	isPreDeploy := status == "pending" || status == "building" || status == "deploying" || status == ""
+	isPreDeploy := !previous && (status == "pending" || status == "building" || status == "deploying" || status == "")
 	buildLogID := svc.Id
 	if isPreDeploy {
 		lines := make(chan string, 64)
@@ -898,7 +899,9 @@ func (app *Application) GetGithubServiceLogs(w http.ResponseWriter, r *http.Requ
 		}
 		isDiagnostic := status == "pending" || status == "failed"
 		var logErr error
-		if isDiagnostic {
+		if previous {
+			logErr = app.Deploy.GetServicePreviousLogs(ctx, svcRes, lines)
+		} else if isDiagnostic {
 			logErr = app.Deploy.GetServiceDiagnosticLogs(ctx, svcRes, lines)
 		} else {
 			logErr = app.Deploy.GetServiceLogs(ctx, svcRes, lines)

@@ -154,7 +154,7 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 | GET/PUT/DELETE | `/projects/{project_id}/services/{service_id}` | Service CRUD |
 | GET | `/services/{service_id}` | Get service |
 | DELETE | `/projects/{project_id}/services` | Bulk delete services |
-| GET | `/projects/{project_id}/services/{service_id}/logs` | WebSocket build logs |
+| GET | `/projects/{project_id}/services/{service_id}/logs` | WebSocket build or container logs, with the reason when the container is down (also under `github_services` and preview environment services); `?previous=true` sends the output from before the last stop |
 | GET | `/projects/{project_id}/services/{service_id}/proxy` | WebSocket tunnel to the service's port (also under `github_services`) |
 | GET | `/projects/{project_id}/services/{service_id}/shell` | WebSocket shell in the running container (also under `github_services`) |
 | GET | `/services/{service_id}/volumes` | Get volume |

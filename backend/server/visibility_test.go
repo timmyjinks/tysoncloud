@@ -117,7 +117,7 @@ func TestIntegrationPrivateServices(t *testing.T) {
 		}
 	}
 
-	if body := call("GET", "/features", "", http.StatusOK); !strings.Contains(body, `"private_services":true`) {
+	if body := call("GET", "/features", "", http.StatusOK); !strings.Contains(body, `"private_services":true`) || !strings.Contains(body, `"previous_logs":true`) {
 		t.Errorf("features = %s", body)
 	}
 

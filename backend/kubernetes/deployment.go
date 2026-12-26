@@ -153,8 +153,18 @@ func (d *KubernetesService) GetDeploymentLogs(ctx context.Context, resource Reso
 		return fmt.Errorf("no pods found for %s", resource.Name)
 	}
 
+	pod := newestPod(pods.Items)
+	if cs := containerStatus(pod, resource.Name); cs != nil && isDown(cs) {
+		d.describePod(ctx, resource, pod, lineSender(ctx, lines))
+		return ctx.Err()
+	}
+
+	return d.streamPodLogs(ctx, resource, pod.Name, lines)
+}
+
+func (d *KubernetesService) streamPodLogs(ctx context.Context, resource Resource, pod string, lines chan string) error {
 	var tail int64 = 200
-	req := d.clientset.CoreV1().Pods(resource.Namespace).GetLogs(pods.Items[0].Name, &corev1.PodLogOptions{
+	req := d.clientset.CoreV1().Pods(resource.Namespace).GetLogs(pod, &corev1.PodLogOptions{
 		Container: resource.Name,
 		Follow:    true,
 		TailLines: &tail,
@@ -177,14 +187,7 @@ func (d *KubernetesService) GetDeploymentLogs(ctx context.Context, resource Reso
 }
 
 func (d *KubernetesService) GetDeploymentDiagnosticLogs(ctx context.Context, resource Resource, lines chan string) error {
-	send := func(msg string) bool {
-		select {
-		case lines <- msg:
-			return true
-		case <-ctx.Done():
-			return false
-		}
-	}
+	send := lineSender(ctx, lines)
 
 	pods, err := d.clientset.CoreV1().Pods(resource.Namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: fmt.Sprintf("app=%s", resource.Name),
@@ -200,36 +203,7 @@ func (d *KubernetesService) GetDeploymentDiagnosticLogs(ctx context.Context, res
 		return errors.New("no pods found")
 	}
 
-	for _, pod := range pods.Items {
-		for _, cs := range pod.Status.ContainerStatuses {
-			if cs.Name != resource.Name {
-				continue
-			}
-
-			if cs.State.Waiting != nil && cs.State.Waiting.Reason != "" {
-				_ = send(fmt.Sprintf("container waiting: %s — %s", cs.State.Waiting.Reason, cs.State.Waiting.Message))
-			}
-
-			if cs.State.Terminated != nil && cs.State.Terminated.Reason != "" {
-				_ = send(fmt.Sprintf("container terminated: %s (exit %d) — %s", cs.State.Terminated.Reason, cs.State.Terminated.ExitCode, cs.State.Terminated.Message))
-			}
-
-			if cs.LastTerminationState.Terminated != nil && cs.LastTerminationState.Terminated.Reason != "" {
-				lt := cs.LastTerminationState.Terminated
-				_ = send(fmt.Sprintf("last termination: %s (exit %d) — %s", lt.Reason, lt.ExitCode, lt.Message))
-			}
-		}
-
-		for _, cs := range pod.Status.InitContainerStatuses {
-			if cs.State.Waiting != nil && cs.State.Waiting.Reason != "" {
-				_ = send(fmt.Sprintf("init container %s waiting: %s — %s", cs.Name, cs.State.Waiting.Reason, cs.State.Waiting.Message))
-			}
-
-			if cs.State.Terminated != nil && cs.State.Terminated.ExitCode != 0 {
-				_ = send(fmt.Sprintf("init container %s terminated: %s (exit %d) — %s", cs.Name, cs.State.Terminated.Reason, cs.State.Terminated.ExitCode, cs.State.Terminated.Message))
-			}
-		}
-	}
+	d.describePod(ctx, resource, newestPod(pods.Items), send)
 
 	<-ctx.Done()
 	return ctx.Err()

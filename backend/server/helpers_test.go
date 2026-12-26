@@ -93,8 +93,8 @@ func TestResponseMappersReturnEmptySlices(t *testing.T) {
 
 func TestToServicesResponse(t *testing.T) {
 	now := time.Now()
-	got := ToServicesResponse([]store.ServicesTable{{Id: "s1", ProjectId: "p1", Name: "web", Image: "nginx", Port: 80, Status: "running", PublicDomain: "pub", PrivateDomain: "priv", CreatedAt: now}})
-	want := ServiceResponse{Id: "s1", ProjectId: "p1", Name: "web", Image: "nginx", Port: 80, Status: "running", PublicDomain: "pub", InternalDomain: "priv", CreatedAt: now}
+	got := ToServicesResponse([]store.ServicesTable{{Id: "s1", ProjectId: "p1", Name: "web", Image: "nginx", Port: 80, Status: "running", PublicDomain: "pub", PrivateDomain: "priv", Public: true, CreatedAt: now}})
+	want := ServiceResponse{Id: "s1", ProjectId: "p1", Name: "web", Image: "nginx", Port: 80, Status: "running", PublicDomain: "pub", InternalDomain: "priv", Public: true, CreatedAt: now}
 	if !reflect.DeepEqual(got, []ServiceResponse{want}) {
 		t.Fatalf("got %+v", got)
 	}

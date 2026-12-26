@@ -23,7 +23,21 @@ func (d *DeployService) Exec(ctx context.Context, service Service, pod string, o
 	return d.svc.Exec(ctx, ServiceToResource(service), pod, opts)
 }
 
-func (d *DeployService) CreateService(ctx context.Context, service Service) error {
+// Visibility reads whether a service is public right now. It is called again
+// after a deploy because the answer can change during a long build.
+type Visibility func() (public bool, err error)
+
+func (d *DeployService) CreateService(ctx context.Context, service Service, visibility Visibility) error {
+	public, err := visibility()
+	if err != nil {
+		return err
+	}
+	if !public {
+		if err := d.applyRoute(ctx, service, false); err != nil {
+			return err
+		}
+	}
+
 	if err := d.svc.CreateService(ctx, ServiceToResource(service)); err != nil {
 		return err
 	}
@@ -47,10 +61,35 @@ func (d *DeployService) CreateService(ctx context.Context, service Service) erro
 		return err
 	}
 
-	if err := d.svc.CreateHTTPRoute(ctx, ServiceToResource(service)); err != nil {
+	return d.SyncRoute(ctx, service, visibility)
+}
+
+// SyncRoute adds or removes the HTTPRoute to match the service's visibility. It
+// reads the visibility again after each change, so a deploy that overlaps with
+// a switch to private can't leave the route behind.
+func (d *DeployService) SyncRoute(ctx context.Context, service Service, visibility Visibility) error {
+	applied, err := visibility()
+	for err == nil {
+		if err := d.applyRoute(ctx, service, applied); err != nil {
+			return err
+		}
+		var current bool
+		current, err = visibility()
+		if err == nil && current == applied {
+			return nil
+		}
+		applied = current
+	}
+	return err
+}
+
+func (d *DeployService) applyRoute(ctx context.Context, service Service, public bool) error {
+	if public {
+		return d.svc.CreateHTTPRoute(ctx, ServiceToResource(service))
+	}
+	if err := d.svc.DeleteHTTPRoute(ctx, ServiceToResource(service)); err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
-
 	return nil
 }
 

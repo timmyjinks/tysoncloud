@@ -9,6 +9,7 @@ import (
 	authorizationv1 "k8s.io/api/authorization/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -47,7 +48,7 @@ func TestCreateServiceCreatesAllResources(t *testing.T) {
 	d, cs, gw := newTestDeploy(t)
 	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80, Env: map[string][]byte{"A": []byte("1")}}
 
-	if err := d.CreateService(ctx, s); err != nil {
+	if err := d.CreateService(ctx, s, always(true)); err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
 
@@ -78,14 +79,14 @@ func TestCreateServiceWithoutEnvRemovesSecret(t *testing.T) {
 	stale := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: testNS}, Data: map[string][]byte{"OLD": []byte("x")}}
 	d, cs, _ := newTestDeploy(t, stale)
 
-	if err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}); err != nil {
+	if err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}, always(true)); err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
 	if _, err := cs.CoreV1().Secrets(testNS).Get(ctx, "web", metav1.GetOptions{}); err == nil {
 		t.Fatalf("stale secret not removed when env is empty")
 	}
 
-	if err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}); err != nil {
+	if err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}, always(true)); err != nil {
 		t.Fatalf("CreateService with no existing secret: %v", err)
 	}
 }
@@ -97,7 +98,7 @@ func TestCreateServiceStopsOnError(t *testing.T) {
 		return true, nil, errors.New("deployment apply failed")
 	})
 
-	err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80})
+	err := d.CreateService(ctx, Service{Namespace: testNS, Name: "web", Image: "nginx", Port: 80}, always(true))
 	if err == nil || err.Error() != "deployment apply failed" {
 		t.Fatalf("err = %v, want deployment apply failed", err)
 	}
@@ -111,7 +112,7 @@ func TestDeleteServiceIsIdempotent(t *testing.T) {
 	d, cs, gw := newTestDeploy(t)
 	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80, Env: map[string][]byte{"A": []byte("1")}}
 
-	if err := d.CreateService(ctx, s); err != nil {
+	if err := d.CreateService(ctx, s, always(true)); err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
 	if err := d.DeleteService(ctx, s); err != nil {
@@ -265,7 +266,7 @@ func TestDeployStrategyAndReplicas(t *testing.T) {
 
 	deploy := func() {
 		t.Helper()
-		if err := d.CreateService(ctx, s); err != nil {
+		if err := d.CreateService(ctx, s, always(true)); err != nil {
 			t.Fatalf("CreateService: %v", err)
 		}
 	}
@@ -342,4 +343,80 @@ func TestDeployStrategyAndReplicas(t *testing.T) {
 
 	deploy()
 	check("redeploy after detach", 0, false)
+}
+
+func always(public bool) Visibility {
+	return func() (bool, error) { return public, nil }
+}
+
+func hasRoute(t *testing.T, gw *gatewayfake.Clientset) bool {
+	t.Helper()
+	_, err := gw.GatewayV1().HTTPRoutes(testNS).Get(context.Background(), "web", metav1.GetOptions{})
+	if err != nil && !apierrors.IsNotFound(err) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+func TestPrivateServiceHasNoRoute(t *testing.T) {
+	ctx := context.Background()
+	d, cs, gw := newTestDeploy(t)
+	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80}
+
+	for i, public := range []bool{false, false, true, false, true} {
+		if err := d.CreateService(ctx, s, always(public)); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+		if got := hasRoute(t, gw); got != public {
+			t.Errorf("step %d: route exists = %v, want %v", i, got, public)
+		}
+		if _, err := cs.CoreV1().Services(testNS).Get(ctx, "web", metav1.GetOptions{}); err != nil {
+			t.Errorf("step %d: k8s service missing: %v", i, err)
+		}
+	}
+}
+
+func TestPrivateServiceLosesRouteEvenIfDeployFails(t *testing.T) {
+	ctx := context.Background()
+	d, cs, gw := newTestDeploy(t)
+	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80}
+	if err := d.CreateService(ctx, s, always(true)); err != nil {
+		t.Fatal(err)
+	}
+	cs.PrependReactor("patch", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("deployment apply failed")
+	})
+	if err := d.CreateService(ctx, s, always(false)); err == nil {
+		t.Fatal("want the deployment error")
+	}
+	if hasRoute(t, gw) {
+		t.Error("route still exists")
+	}
+}
+
+func TestSwitchToPrivateDuringDeploy(t *testing.T) {
+	d, _, gw := newTestDeploy(t)
+	public := true
+	gw.PrependReactor("patch", "httproutes", func(k8stesting.Action) (bool, runtime.Object, error) {
+		public = false
+		return false, nil, nil
+	})
+	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80}
+	if err := d.CreateService(context.Background(), s, func() (bool, error) { return public, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if public || hasRoute(t, gw) {
+		t.Errorf("public = %v, route exists = %v; want neither", public, hasRoute(t, gw))
+	}
+}
+
+func TestUnknownVisibilityCreatesNoRoute(t *testing.T) {
+	d, _, gw := newTestDeploy(t)
+	s := Service{Namespace: testNS, Name: "web", Hostname: "web.example.com", Image: "nginx", Port: 80}
+	if err := d.CreateService(context.Background(), s, func() (bool, error) { return true, errors.New("db down") }); err == nil {
+		t.Fatal("want the lookup error")
+	}
+	if hasRoute(t, gw) {
+		t.Error("route created without knowing the visibility")
+	}
 }

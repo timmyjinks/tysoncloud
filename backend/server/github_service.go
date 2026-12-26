@@ -129,6 +129,7 @@ func (app *Application) GetGithubService(w http.ResponseWriter, r *http.Request)
 		Status:         svc.Status,
 		PublicDomain:   svc.PublicDomain,
 		InternalDomain: svc.PrivateDomain,
+		Public:         svc.Public,
 		Env:            env,
 		CreatedAt:      svc.CreatedAt,
 	}); err != nil {
@@ -240,7 +241,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 
 	domainRequested := req.Domain != nil
 
-	res, err := app.Store.CreateGithubService(userId, projectId, req.Name, connection.Id, req.Repo, req.RepoId, sanitizedRootDir, sanitizedBranch, req.Domain, req.Port)
+	res, err := app.Store.CreateGithubService(userId, projectId, req.Name, connection.Id, req.Repo, req.RepoId, sanitizedRootDir, sanitizedBranch, req.Domain, req.Port, isPublic(req.Public))
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -272,6 +273,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 		Status:         res.Status,
 		PublicDomain:   res.PublicDomain,
 		InternalDomain: res.PrivateDomain,
+		Public:         res.Public,
 		CreatedAt:      res.CreatedAt,
 	})
 
@@ -331,7 +333,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 			Env:       util.ParseEnv(req.Env),
 			Port:      req.Port,
 			Image:     image,
-		}); err != nil {
+		}, app.githubServiceVisibility(res.Id)); err != nil {
 			slog.Error("failed to deploy github service", "service_id", res.Id, "err", err)
 			logFn(`[state] deploying failed: ` + err.Error())
 			emitState("failed")
@@ -427,7 +429,7 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 		oldBranch = "main"
 	}
 
-	res, err := app.Store.UpdateGithubService(githubServiceId, userId, *req.Name, req.Domain, *req.Port, sanitizedBranch)
+	res, err := app.Store.UpdateGithubService(githubServiceId, userId, *req.Name, req.Domain, *req.Port, sanitizedBranch, req.Public)
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -443,6 +445,18 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 		}
 		writeError(w, http.StatusInternalServerError, "Couldn't save the service.", err)
 		return
+	}
+
+	if req.Public != nil {
+		if err := app.switchVisibility(r.Context(), "github_service", deploy.Service{
+			Namespace: "proj-" + res.ProjectId,
+			Name:      res.ResourceName,
+			Hostname:  res.PublicDomain,
+			Port:      res.Port,
+		}, res.Id, res.ProjectId, existing.Name, res.Public); err != nil {
+			writeError(w, http.StatusInternalServerError, msgVisibilityNotApplied, err)
+			return
+		}
 	}
 
 	envStr := ""
@@ -478,6 +492,7 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 			Status:         res.Status,
 			PublicDomain:   res.PublicDomain,
 			InternalDomain: res.PrivateDomain,
+			Public:         res.Public,
 			CreatedAt:      res.CreatedAt,
 		})
 
@@ -494,7 +509,7 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 		Env:       util.ParseEnv(envStr),
 		Image:     fallbackImage,
 		Port:      *req.Port,
-	}); err != nil {
+	}, app.githubServiceVisibility(res.Id)); err != nil {
 		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark github service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
@@ -520,6 +535,7 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 		Status:         res.Status,
 		PublicDomain:   res.PublicDomain,
 		InternalDomain: res.PrivateDomain,
+		Public:         res.Public,
 		CreatedAt:      res.CreatedAt,
 	})
 }
@@ -603,7 +619,7 @@ func (app *Application) buildGithubServiceFromGit(userId string, svc store.Githu
 		Env:       env,
 		Port:      svc.Port,
 		Image:     image,
-	}); err != nil {
+	}, app.githubServiceVisibility(svc.Id)); err != nil {
 		slog.Error("failed to deploy github service", "service_id", svc.Id, "err", err)
 		logFn(`[state] deploying failed: ` + err.Error())
 		emitState("failed")
@@ -676,6 +692,7 @@ func (app *Application) RedeployGithubService(w http.ResponseWriter, r *http.Req
 		Status:         "building",
 		PublicDomain:   svc.PublicDomain,
 		InternalDomain: svc.PrivateDomain,
+		Public:         svc.Public,
 		CreatedAt:      svc.CreatedAt,
 	})
 
@@ -823,7 +840,7 @@ func (app *Application) GetGithubServiceLogs(w http.ResponseWriter, r *http.Requ
 		lines := make(chan string, 64)
 		subID, ch, snap := app.Github.SubscribeBuildLogs(buildLogID)
 		defer app.Github.UnsubscribeBuildLogs(buildLogID, subID)
-		stateLine := `[state] ` + svc.Status + ` repo=` + svc.RepoName + ` branch=` + svc.Branch + ` root_dir=` + svc.RootDir + ` domain=` + svc.PublicDomain + ` port=` + strconv.FormatInt(int64(svc.Port), 10)
+		stateLine := `[state] ` + svc.Status + ` repo=` + svc.RepoName + ` branch=` + svc.Branch + ` root_dir=` + svc.RootDir + ` domain=` + svc.PublicDomain + ` public=` + strconv.FormatBool(svc.Public) + ` port=` + strconv.FormatInt(int64(svc.Port), 10)
 		go func() {
 			defer close(lines)
 			select {
@@ -928,6 +945,7 @@ func ToGithubServicesResponse(tables []store.GithubServicesTable) []GithubServic
 			Status:         t.Status,
 			PublicDomain:   t.PublicDomain,
 			InternalDomain: t.PrivateDomain,
+			Public:         t.Public,
 			CreatedAt:      t.CreatedAt,
 		})
 	}

@@ -211,7 +211,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	for _, service := range config.Services {
-		res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, nil, int32(service.Port))
+		res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, nil, int32(service.Port), isPublic(service.Public))
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Couldn't create one of the services.", err)
 			return
@@ -239,7 +239,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 	services, databases := ToProjectData(serviceTables, databaseTables)
 
 	for i, service := range services {
-		if err := app.Deploy.CreateService(r.Context(), service); err != nil {
+		if err := app.Deploy.CreateService(r.Context(), service, app.serviceVisibility(serviceTables[i].Id)); err != nil {
 			writeError(w, http.StatusInternalServerError, "Your services were created, but we couldn't start them. A refresh will show which ones are running.", err)
 			return
 		}

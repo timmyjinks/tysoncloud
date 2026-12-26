@@ -2,8 +2,6 @@ package deploy
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 )
 
@@ -48,20 +46,6 @@ func (d *DeployService) ReconcileProjects(ctx context.Context) error {
 	}
 	slog.Info("reconciled project namespaces", "count", len(namespaces))
 	return nil
-}
-
-func (d *DeployService) ReconcileNetworkPolicies(ctx context.Context) error {
-	namespaces, err := d.svc.ListManagedNamespaces(ctx)
-	if err != nil {
-		return err
-	}
-	var errs []error
-	for _, namespace := range namespaces {
-		if err := d.svc.CreateNetworkPolicy(ctx, namespace); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", namespace, err))
-		}
-	}
-	return errors.Join(errs...)
 }
 
 func (d *DeployService) DeleteProject(ctx context.Context, namespace string) error {

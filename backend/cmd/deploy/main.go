@@ -18,8 +18,6 @@ import (
 	"github.com/timmyjinks/tysoncloud/store"
 )
 
-const networkPolicyInterval = 5 * time.Minute
-
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
@@ -55,13 +53,6 @@ func main() {
 		defer cancel()
 		if err := deployService.ReconcileProjects(ctx); err != nil {
 			slog.Error("reconcile project namespaces failed", "err", err)
-		}
-		for range time.Tick(networkPolicyInterval) {
-			ctx, cancel := context.WithTimeout(context.Background(), networkPolicyInterval)
-			if err := deployService.ReconcileNetworkPolicies(ctx); err != nil {
-				slog.Error("reconcile network policies failed", "err", err)
-			}
-			cancel()
 		}
 	}()
 

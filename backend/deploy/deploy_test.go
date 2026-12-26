@@ -201,30 +201,6 @@ func TestReconcileProjectsAppliesNetworkPolicy(t *testing.T) {
 	}
 }
 
-func TestReconcileNetworkPolicies(t *testing.T) {
-	ctx := context.Background()
-	project := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
-		Name:   testNS,
-		Labels: map[string]string{"managed-by": "tysoncloud"},
-	}}
-	d, cs, _ := newTestDeploy(t, project)
-
-	if err := d.ReconcileNetworkPolicies(ctx); err != nil {
-		t.Fatalf("ReconcileNetworkPolicies: %v", err)
-	}
-	policies, _ := cs.NetworkingV1().NetworkPolicies(testNS).List(ctx, metav1.ListOptions{})
-	if len(policies.Items) != 2 {
-		t.Fatalf("network policies = %d, want 2", len(policies.Items))
-	}
-
-	cs.PrependReactor("patch", "networkpolicies", func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, errors.New("policy failed")
-	})
-	if err := d.ReconcileNetworkPolicies(ctx); err == nil {
-		t.Fatal("expected policy errors to be returned")
-	}
-}
-
 func TestCreateProjectRollsBackNamespace(t *testing.T) {
 	ctx := context.Background()
 	d, cs, _ := newTestDeploy(t)

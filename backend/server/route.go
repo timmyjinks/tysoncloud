@@ -14,6 +14,7 @@ func (s *Application) registerRoutes(
 
 	apiLimit := newRateLimiter(rate.Limit(10), 40)
 	buildLimit := newRateLimiter(rate.Every(20*time.Second), 5)
+	proxyLimit := newRateLimiter(rate.Limit(10), maxProxyConns)
 
 	authed := func(h http.HandlerFunc) http.Handler {
 		return s.RequireAuth(apiLimit.perUser(h))
@@ -23,6 +24,9 @@ func (s *Application) registerRoutes(
 	}
 	projectOwnedBuild := func(h http.HandlerFunc) http.Handler {
 		return s.RequireAuth(apiLimit.perUser(buildLimit.perUser(s.RequireProjectOwner(h))))
+	}
+	projectSocket := func(h http.HandlerFunc) http.Handler {
+		return s.RequireSocketAuth(proxyLimit.perUser(s.RequireProjectOwner(h)))
 	}
 
 	r.Use(s.CORSMiddleware)
@@ -41,6 +45,8 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/services", projectOwned(s.CreateService)).Methods("POST")
 	r.Handle("/projects/{project_id}/services/{service_id}", projectOwned(s.UpdateService)).Methods("PUT")
 	r.Handle("/projects/{project_id}/services/{service_id}", projectOwned(s.DeleteService)).Methods("DELETE")
+	r.Handle("/projects/{project_id}/services/{service_id}/proxy", projectSocket(s.ProxyService)).Methods("GET")
+	r.Handle("/projects/{project_id}/services/{service_id}/shell", projectSocket(s.ServiceShell)).Methods("GET")
 
 	r.Handle("/github_services/{github_service_id}", authed(s.GetGithubService)).Methods("GET")
 	r.Handle("/projects/{project_id}/github_services", projectOwned(s.GetGithubServices)).Methods("GET")
@@ -50,6 +56,8 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/github_services/{github_service_id}/redeploy", projectOwnedBuild(s.RedeployGithubService)).Methods("POST")
 	r.Handle("/projects/{project_id}/github_services/{github_service_id}", projectOwned(s.DeleteGithubService)).Methods("DELETE")
 	r.HandleFunc("/projects/{project_id}/github_services/{github_service_id}/logs", s.GetGithubServiceLogs).Methods("GET")
+	r.Handle("/projects/{project_id}/github_services/{github_service_id}/proxy", projectSocket(s.ProxyGithubService)).Methods("GET")
+	r.Handle("/projects/{project_id}/github_services/{github_service_id}/shell", projectSocket(s.GithubServiceShell)).Methods("GET")
 
 	r.Handle("/projects/{project_id}/preview_environments", projectOwned(s.GetProjectPreviewEnvironments)).Methods("GET")
 	r.Handle("/projects/{project_id}/preview_environments/{preview_environment_id}", projectOwned(s.GetProjectPreviewEnvironment)).Methods("GET")
@@ -67,6 +75,7 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/databases", projectOwned(s.CreateDatabase)).Methods("POST")
 	r.Handle("/projects/{project_id}/databases/{database_id}", projectOwned(s.UpdateDatabase)).Methods("PUT")
 	r.Handle("/projects/{project_id}/databases/{database_id}", projectOwned(s.DeleteDatabase)).Methods("DELETE")
+	r.Handle("/projects/{project_id}/databases/{database_id}/proxy", projectSocket(s.ProxyDatabase)).Methods("GET")
 
 	r.Handle("/projects/{project_id}/config", projectOwned(s.ConfigProject)).Methods("POST")
 

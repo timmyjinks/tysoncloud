@@ -12,6 +12,7 @@ type KubernetesService struct {
 	clientset     kubernetes.Interface
 	gatewayClient gatewayclient.Interface
 	dynamicClient dynamic.Interface
+	restConfig    *rest.Config
 
 	registryURL        string
 	registryPullConfig []byte
@@ -27,7 +28,9 @@ func NewKubernetesService(kubeconfigPath string, clusterIp string) (*KubernetesS
 	gatewayClient := gatewayclient.NewForConfigOrDie(config)
 	dynamicClient := dynamic.NewForConfigOrDie(config)
 
-	return NewKubernetesServiceWithClients(clusterIp, clientset, gatewayClient, dynamicClient), nil
+	svc := NewKubernetesServiceWithClients(clusterIp, clientset, gatewayClient, dynamicClient)
+	svc.restConfig = config
+	return svc, nil
 }
 
 func NewKubernetesServiceWithClients(clusterIp string, clientset kubernetes.Interface, gatewayClient gatewayclient.Interface, dynamicClient dynamic.Interface) *KubernetesService {

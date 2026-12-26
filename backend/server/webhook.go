@@ -237,7 +237,7 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 					Port:      svc.Port,
 					Image:     builtImage,
 					Env:       existingEnv,
-				}); err != nil {
+				}, app.githubServiceVisibility(svc.Id)); err != nil {
 					slog.Error("webhook: deploy failed", "service_id", svc.Id, "err", err)
 					logFn(`[state] deploying failed: ` + err.Error())
 					emitState("failed")
@@ -632,6 +632,7 @@ type previewCommentLine struct {
 	Name      string
 	Hostname  string
 	Status    string
+	Private   bool
 }
 
 func renderPreviewMainComment(marker, repoFullName string, prNumber int, sha string, lines []previewCommentLine, errs map[string]string) string {
@@ -655,6 +656,10 @@ func renderPreviewMainComment(marker, repoFullName string, prNumber int, sha str
 			if msg := truncateError(errs[l.ServiceID], 500); msg != "" {
 				b.WriteString("  ```\n  " + strings.ReplaceAll(msg, "\n", "\n  ") + "\n  ```\n")
 			}
+			continue
+		}
+		if l.Private {
+			fmt.Fprintf(&b, "- %s `%s` (`%s`): private\n", previewStatusEmoji(l.Status), name, short)
 			continue
 		}
 		url := "https://" + host
@@ -725,8 +730,9 @@ func (app *Application) upsertPreviewMainComment(ctx context.Context, token, rep
 		lines = append(lines, previewCommentLine{
 			ServiceID: v.Service.SourceServiceId,
 			Name:      src.Name,
-			Hostname:  util.PreviewHostname(v.Service.SourceServiceId, prNumber),
+			Hostname:  shownPreviewHostname(src, prNumber),
 			Status:    src.Status,
+			Private:   !src.Public,
 		})
 	}
 	marker := previewMarker(repoId, prNumber)
@@ -819,7 +825,10 @@ func (app *Application) deployPRPreview(svc store.GithubServicesTable, installat
 	previewNamespace := app.previewNamespaceFor(svc.ProjectId, prNumber)
 	previewName := util.PreviewResourceName(copy.ResourceName, prNumber)
 	hostname := util.PreviewHostname(copy.Id, prNumber)
-	previewURL := "https://" + hostname
+	previewURL := ""
+	if copy.Public {
+		previewURL = "https://" + hostname
+	}
 	shortSHA := util.ShortSHA(headSHA)
 	previewLogID := fmt.Sprintf("%s-pr-%d", copy.Id, prNumber)
 
@@ -942,7 +951,7 @@ func (app *Application) deployPRPreview(svc store.GithubServicesTable, installat
 		Port:      copy.Port,
 		Image:     builtImage,
 		Env:       existingEnv,
-	}); err != nil {
+	}, app.githubServiceVisibility(copy.Id)); err != nil {
 		slog.Error("preview: deploy failed", "copy_id", copy.Id, "pr", prNumber, "err", err)
 		logFn(`[state] preview deploy failed: ` + err.Error())
 		setStatus("failed")
@@ -1002,14 +1011,14 @@ func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int
 			slog.Warn("preview copy: failed to remove untracked copy", "project_id", projectId, "pr", prNumber, "source", id, "err", derr)
 		}
 	}
-	copyEnv := func(prodNamespace, prodName, previewNamespace, previewName, hostname string) map[string][]byte {
+	copyEnv := func(prodNamespace, prodName, previewNamespace, previewName, previewURL string) map[string][]byte {
 		baseEnv, err := app.Deploy.GetServiceEnv(ctx, deploy.Service{Namespace: prodNamespace, Name: prodName})
 		if err != nil {
 			slog.Warn("preview copy: parent env lookup failed, copying without env", "namespace", prodNamespace, "name", prodName, "err", err)
 			baseEnv = map[string]string{}
 		}
 		liveEnv, _ := app.Deploy.GetServiceEnv(ctx, deploy.Service{Namespace: previewNamespace, Name: previewName})
-		return util.MergePreviewServiceEnv(baseEnv, liveEnv, "https://"+hostname)
+		return util.MergePreviewServiceEnv(baseEnv, liveEnv, previewURL)
 	}
 
 	if services, err := app.Store.GetServicesByProjectId(projectId); err != nil {
@@ -1026,6 +1035,10 @@ func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int
 			}
 			previewName := util.PreviewResourceName(copy.ResourceName, prNumber)
 			hostname := util.PreviewHostname(copy.Id, prNumber)
+			previewURL := ""
+			if copy.Public {
+				previewURL = "https://" + hostname
+			}
 			_, _ = app.Store.UpdateServiceStatusById(copy.Id, "deploying")
 			if err := app.Deploy.CreateService(ctx, deploy.Service{
 				Namespace: previewNamespace,
@@ -1033,8 +1046,8 @@ func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int
 				Hostname:  hostname,
 				Port:      copy.Port,
 				Image:     svc.Image,
-				Env:       copyEnv("proj-"+projectId, svc.ResourceName, previewNamespace, previewName, hostname),
-			}); err != nil {
+				Env:       copyEnv("proj-"+projectId, svc.ResourceName, previewNamespace, previewName, previewURL),
+			}, app.serviceVisibility(copy.Id)); err != nil {
 				slog.Warn("preview copy: service deploy failed", "copy_id", copy.Id, "pr", prNumber, "err", err)
 				_, _ = app.Store.UpdateServiceStatusById(copy.Id, "failed")
 				continue
@@ -1061,6 +1074,10 @@ func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int
 			}
 			previewName := util.PreviewResourceName(copy.ResourceName, prNumber)
 			hostname := util.PreviewHostname(copy.Id, prNumber)
+			previewURL := ""
+			if copy.Public {
+				previewURL = "https://" + hostname
+			}
 			_, _ = app.Store.UpdateGithubServiceStatusById(copy.Id, "deploying")
 			if err := app.Deploy.CreateService(ctx, deploy.Service{
 				Namespace: previewNamespace,
@@ -1068,8 +1085,8 @@ func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int
 				Hostname:  hostname,
 				Port:      copy.Port,
 				Image:     app.Github.RegistryTag(app.Github.RegistryURL(), copy.ResourceName, "latest"),
-				Env:       copyEnv("proj-"+projectId, g.ResourceName, previewNamespace, previewName, hostname),
-			}); err != nil {
+				Env:       copyEnv("proj-"+projectId, g.ResourceName, previewNamespace, previewName, previewURL),
+			}, app.githubServiceVisibility(copy.Id)); err != nil {
 				slog.Warn("preview copy: github service deploy failed", "copy_id", copy.Id, "pr", prNumber, "err", err)
 				_, _ = app.Store.UpdateGithubServiceStatusById(copy.Id, "failed")
 				continue

@@ -42,6 +42,7 @@ func toPreviewEnvironmentServiceResponse(src store.PreviewEnvironmentSource, env
 		Pr:              env.Pr,
 		PrURL:           prURL,
 		Branch:          src.Branch,
+		Public:          src.Public,
 		Hostname:        hostname,
 		URL:             previewURL,
 		Env:             liveEnv,
@@ -161,7 +162,11 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 	ctx := r.Context()
 	previewName := util.PreviewResourceName(src.ResourceName, env.Pr)
 	hostname := util.PreviewHostname(child.SourceServiceId, env.Pr)
-	previewURL := "https://" + hostname
+	shownHostname := shownPreviewHostname(src, env.Pr)
+	previewURL := ""
+	if shownHostname != "" {
+		previewURL = "https://" + shownHostname
+	}
 	secretName := util.PreviewSecretName(src.Type, previewName)
 
 	current, err := app.Deploy.GetServiceEnv(ctx, deploy.Service{
@@ -169,7 +174,7 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 		Name:      secretName,
 	})
 	if err != nil {
-		current, err = app.resolvePreviewEnvironmentServiceEnv(ctx, env, src, hostname)
+		current, err = app.resolvePreviewEnvironmentServiceEnv(ctx, env, src, shownHostname)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Couldn't load the preview's current configuration.", err)
 			return
@@ -181,7 +186,9 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 		for k, v := range util.ParseEnv(*req.Env) {
 			next[k] = string(v)
 		}
-		next[util.PreviewURLKey] = previewURL
+		if previewURL != "" {
+			next[util.PreviewURLKey] = previewURL
+		}
 		current = next
 	}
 
@@ -225,7 +232,9 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 	for k, v := range current {
 		envBytes[k] = []byte(v)
 	}
-	envBytes[util.PreviewURLKey] = []byte(previewURL)
+	if previewURL != "" {
+		envBytes[util.PreviewURLKey] = []byte(previewURL)
+	}
 	if err := app.Deploy.CreateService(ctx, deploy.Service{
 		Namespace: env.Namespace,
 		Name:      previewName,
@@ -233,7 +242,7 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 		Port:      port,
 		Image:     image,
 		Env:       envBytes,
-	}); err != nil {
+	}, app.visibility(child.SourceType, child.SourceServiceId)); err != nil {
 		writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart the preview. A refresh will show its current status.", err)
 		return
 	}
@@ -251,7 +260,7 @@ func (app *Application) UpdatePreviewEnvironmentService(w http.ResponseWriter, r
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(toPreviewEnvironmentServiceResponse(src, env, *child, hostname, current, src.Status)); err != nil {
+	if err := json.NewEncoder(w).Encode(toPreviewEnvironmentServiceResponse(src, env, *child, shownHostname, current, src.Status)); err != nil {
 		writeError(w, http.StatusInternalServerError, msgServerError, err)
 	}
 }
@@ -437,7 +446,7 @@ func (app *Application) GetPreviewEnvironmentServiceLogs(w http.ResponseWriter, 
 	defer cancel()
 
 	previewName := util.PreviewResourceName(src.ResourceName, env.Pr)
-	hostname := util.PreviewHostname(child.SourceServiceId, env.Pr)
+	hostname := shownPreviewHostname(src, env.Pr)
 	status := strings.ToLower(strings.TrimSpace(src.Status))
 
 	if child.SourceType == "github_service" && (status == "pending" || status == "building" || status == "deploying" || status == "") {

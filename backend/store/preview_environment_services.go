@@ -27,6 +27,7 @@ type PreviewEnvironmentSource struct {
 	Branch       string
 	Engine       string
 	Status       string
+	Public       bool
 }
 
 type PreviewEnvironmentView struct {
@@ -89,6 +90,7 @@ func (s *Store) GetPreviewEnvironmentSource(sourceType, sourceServiceID string) 
 			RepoName:     g.RepoName,
 			Branch:       g.Branch,
 			Status:       g.Status,
+			Public:       g.Public,
 		}, nil
 	case "service":
 		v, err := s.GetServiceById(sourceServiceID)
@@ -103,6 +105,7 @@ func (s *Store) GetPreviewEnvironmentSource(sourceType, sourceServiceID string) 
 			ResourceName: v.ResourceName,
 			Port:         v.Port,
 			Status:       v.Status,
+			Public:       v.Public,
 		}, nil
 	case "database":
 		d, err := s.GetDatabaseById(sourceServiceID)
@@ -197,7 +200,16 @@ func (s *Store) DeletePreviewCopy(ownerId, sourceType, id string) error {
 	}
 }
 
+// EnsureServiceCopy also gives the copy the source's current visibility.
 func (s *Store) EnsureServiceCopy(ownerId string, src ServicesTable, prNumber int) (ServicesTable, error) {
+	copy, err := s.ensureServiceCopy(ownerId, src, prNumber)
+	if err != nil {
+		return ServicesTable{}, err
+	}
+	return s.InheritServiceVisibility(copy.Id, src.Id)
+}
+
+func (s *Store) ensureServiceCopy(ownerId string, src ServicesTable, prNumber int) (ServicesTable, error) {
 	name := PreviewCopyName(src.Name, prNumber)
 	if all, err := s.GetServicesByProjectId(src.ProjectId); err == nil {
 		for _, v := range all {
@@ -211,7 +223,7 @@ func (s *Store) EnsureServiceCopy(ownerId string, src ServicesTable, prNumber in
 			}
 		}
 	}
-	created, err := s.CreateService(ownerId, src.ProjectId, name, src.Image, nil, src.Port)
+	created, err := s.CreateService(ownerId, src.ProjectId, name, src.Image, nil, src.Port, src.Public)
 	if err != nil {
 		if all, aerr := s.GetServicesByProjectId(src.ProjectId); aerr == nil {
 			for _, v := range all {
@@ -225,7 +237,16 @@ func (s *Store) EnsureServiceCopy(ownerId string, src ServicesTable, prNumber in
 	return created, nil
 }
 
+// EnsureGithubServiceCopy also gives the copy the source's current visibility.
 func (s *Store) EnsureGithubServiceCopy(ownerId string, src GithubServicesTable, prNumber int) (GithubServicesTable, error) {
+	copy, err := s.ensureGithubServiceCopy(ownerId, src, prNumber)
+	if err != nil {
+		return GithubServicesTable{}, err
+	}
+	return s.InheritGithubServiceVisibility(copy.Id, src.Id)
+}
+
+func (s *Store) ensureGithubServiceCopy(ownerId string, src GithubServicesTable, prNumber int) (GithubServicesTable, error) {
 	if src.GithubConnectionId == "" {
 		return GithubServicesTable{}, fmt.Errorf("github service %s is detached from its GitHub connection", src.Id)
 	}
@@ -237,7 +258,7 @@ func (s *Store) EnsureGithubServiceCopy(ownerId string, src GithubServicesTable,
 			}
 		}
 	}
-	created, err := s.CreateGithubService(ownerId, src.ProjectId, name, src.GithubConnectionId, src.RepoName, src.RepoId, src.RootDir, src.Branch, nil, src.Port)
+	created, err := s.CreateGithubService(ownerId, src.ProjectId, name, src.GithubConnectionId, src.RepoName, src.RepoId, src.RootDir, src.Branch, nil, src.Port, src.Public)
 	if err != nil {
 		if all, aerr := s.GetGithubServicesByProjectId(src.ProjectId); aerr == nil {
 			for _, g := range all {

@@ -53,6 +53,7 @@ func (app *Application) GetService(w http.ResponseWriter, r *http.Request) {
 		Status:         service.Status,
 		PublicDomain:   service.PublicDomain,
 		InternalDomain: service.PrivateDomain,
+		Public:         service.Public,
 		Env:            env,
 		CreatedAt:      service.CreatedAt,
 	}); err != nil {
@@ -216,7 +217,7 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 
 	domainRequested := service.Domain != nil
 
-	res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, service.Domain, service.Port)
+	res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, service.Domain, service.Port, isPublic(service.Public))
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -241,7 +242,7 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 		Env:       util.ParseEnv(service.Env),
 		Image:     service.Image,
 		Port:      service.Port,
-	}); err != nil {
+	}, app.serviceVisibility(res.Id)); err != nil {
 		if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
@@ -328,7 +329,13 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 
 	domainRequested := service.Domain != nil
 
-	res, err := app.Store.UpdateService(serviceId, userId, *service.Name, *service.Image, service.Domain, *service.Port)
+	before, err := app.Store.GetService(serviceId, userId)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
+		return
+	}
+
+	res, err := app.Store.UpdateService(serviceId, userId, *service.Name, *service.Image, service.Domain, *service.Port, service.Public)
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -346,6 +353,18 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if service.Public != nil {
+		if err := app.switchVisibility(r.Context(), "service", deploy.Service{
+			Namespace: "proj-" + res.ProjectId,
+			Name:      res.ResourceName,
+			Hostname:  res.PublicDomain,
+			Port:      res.Port,
+		}, res.Id, res.ProjectId, before.Name, res.Public); err != nil {
+			writeError(w, http.StatusInternalServerError, msgVisibilityNotApplied, err)
+			return
+		}
+	}
+
 	if err := app.Deploy.CreateService(r.Context(), deploy.Service{
 		Namespace: "proj-" + res.ProjectId,
 		Name:      res.ResourceName,
@@ -353,7 +372,7 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 		Env:       util.ParseEnv(env),
 		Image:     *service.Image,
 		Port:      *service.Port,
-	}); err != nil {
+	}, app.serviceVisibility(res.Id)); err != nil {
 		if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
@@ -474,6 +493,7 @@ func ToServicesResponse(servicesTable []store.ServicesTable) []ServiceResponse {
 			Status:         service.Status,
 			PublicDomain:   service.PublicDomain,
 			InternalDomain: service.PrivateDomain,
+			Public:         service.Public,
 			CreatedAt:      service.CreatedAt,
 		})
 	}

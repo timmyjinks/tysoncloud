@@ -103,7 +103,7 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 	user := "user_" + randSuffix(t)
 	p := newProject(t, s, user)
 
-	svc, err := s.CreateService(user, p.Id, "web", "nginx:1", nil, 8080)
+	svc, err := s.CreateService(user, p.Id, "web", "nginx:1", nil, 8080, true)
 	if err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 	}
 
 	domain := "custom-" + randSuffix(t)
-	custom, err := s.CreateService(user, p.Id, "api", "api:1", &domain, 3000)
+	custom, err := s.CreateService(user, p.Id, "api", "api:1", &domain, 3000, true)
 	if err != nil {
 		t.Fatalf("CreateService with domain: %v", err)
 	}
@@ -126,13 +126,13 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 		t.Errorf("custom public_domain = %q", custom.PublicDomain)
 	}
 
-	if _, err := s.CreateService(user, p.Id, "api2", "api:1", &domain, 3000); err == nil {
+	if _, err := s.CreateService(user, p.Id, "api2", "api:1", &domain, 3000, true); err == nil {
 		t.Errorf("reusing a public domain should fail")
 	} else if msg, _ := GetPostgresErrorMessage(err.Error()); !strings.Contains(msg, "domain is already taken") {
 		t.Errorf("duplicate domain error %q maps to %q", err, msg)
 	}
 
-	if _, err := s.CreateService("someone-else", p.Id, "x", "x", nil, 80); err == nil {
+	if _, err := s.CreateService("someone-else", p.Id, "x", "x", nil, 80, true); err == nil {
 		t.Errorf("CreateService on another user's project should fail")
 	}
 
@@ -145,7 +145,7 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 		t.Fatalf("GetServices = %d rows (first %v), %v; want 2 newest first", len(list), list, err)
 	}
 
-	updated, err := s.UpdateService(svc.Id, user, "web2", "nginx:2", nil, 8081)
+	updated, err := s.UpdateService(svc.Id, user, "web2", "nginx:2", nil, 8081, nil)
 	if err != nil || updated.Name != "web2" || updated.Image != "nginx:2" || updated.Port != 8081 {
 		t.Fatalf("UpdateService = %+v, %v", updated, err)
 	}
@@ -246,7 +246,7 @@ func TestIntegrationGithub(t *testing.T) {
 	}
 
 	repoId := randInt64(t)
-	g, err := s.CreateGithubService(user, p.Id, "app", conn.Id, "me/app", repoId, "/", "main", nil, 3000)
+	g, err := s.CreateGithubService(user, p.Id, "app", conn.Id, "me/app", repoId, "/", "main", nil, 3000, true)
 	if err != nil {
 		t.Fatalf("CreateGithubService: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestIntegrationGithub(t *testing.T) {
 	}
 
 	branch := "dev"
-	if up, err := s.UpdateGithubService(g.Id, user, "app2", nil, 5000, &branch); err != nil || up.Name != "app2" || up.Branch != "dev" || up.Port != 5000 {
+	if up, err := s.UpdateGithubService(g.Id, user, "app2", nil, 5000, &branch, nil); err != nil || up.Name != "app2" || up.Branch != "dev" || up.Port != 5000 {
 		t.Errorf("UpdateGithubService = %+v, %v", up, err)
 	}
 
@@ -307,7 +307,7 @@ func TestIntegrationPreviewEnvironments(t *testing.T) {
 	user := "user_" + randSuffix(t)
 	p := newProject(t, s, user)
 
-	src, err := s.CreateService(user, p.Id, "web", "nginx:1", nil, 80)
+	src, err := s.CreateService(user, p.Id, "web", "nginx:1", nil, 80, true)
 	if err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
@@ -363,5 +363,76 @@ func TestIntegrationPreviewEnvironments(t *testing.T) {
 	}
 	if err := s.DeletePreviewEnvironment(env.Id); err != nil {
 		t.Errorf("DeletePreviewEnvironment: %v", err)
+	}
+}
+
+func TestIntegrationVisibility(t *testing.T) {
+	s := testStore(t)
+	user := "user_" + randSuffix(t)
+	p := newProject(t, s, user)
+	private, public := false, true
+
+	domain := "cache-" + randSuffix(t)
+	svc, err := s.CreateService(user, p.Id, "cache", "redis", &domain, 6379, false)
+	if err != nil || svc.Public || svc.PublicDomain != "tc-"+domain+".tysonjenkins.dev" {
+		t.Fatalf("private service = %+v, %v; want private with its domain reserved", svc, err)
+	}
+	for _, step := range []struct {
+		set  *bool
+		want bool
+	}{{nil, false}, {&public, true}, {nil, true}, {&private, false}} {
+		got, err := s.UpdateService(svc.Id, user, "cache", "redis", &domain, 6379, step.set)
+		if err != nil || got.Public != step.want || got.PublicDomain != svc.PublicDomain {
+			t.Errorf("after update: %+v, %v; want public = %v and the same domain", got, err, step.want)
+		}
+	}
+	if _, err := s.UpdateService(svc.Id, "someone-else", "cache", "redis", nil, 6379, &public); err == nil {
+		t.Error("another user changed the visibility")
+	}
+	if got, err := s.IsServicePublic(svc.Id); err != nil || got {
+		t.Errorf("IsServicePublic = %v, %v", got, err)
+	}
+	if _, err := s.IsServicePublic("00000000-0000-4000-8000-000000000000"); err == nil {
+		t.Error("a missing service has a visibility")
+	}
+
+	copy, err := s.EnsureServiceCopy(user, svc, 7)
+	if err != nil || copy.Public {
+		t.Fatalf("copy of a private service = %+v, %v", copy, err)
+	}
+	if _, err := s.UpdateService(svc.Id, user, "cache", "redis", &domain, 6379, &public); err != nil {
+		t.Fatal(err)
+	}
+	if copy, err = s.EnsureServiceCopy(user, svc, 7); err != nil || !copy.Public {
+		t.Errorf("copy = %+v, %v; want the source's current visibility", copy, err)
+	}
+	if hidden, err := s.HidePreviewCopies("service", p.Id, copy.Name); err != nil || len(hidden) != 1 || hidden[0].Id != copy.Id {
+		t.Errorf("HidePreviewCopies = %+v, %v", hidden, err)
+	}
+	if src, err := s.GetPreviewEnvironmentSource("service", copy.Id); err != nil || src.Public {
+		t.Errorf("hidden copy = %+v, %v", src, err)
+	}
+
+	installation := randInt64(t)
+	if err := s.CreateGithubConnection(user, installation); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.DeleteGithubConnectionByInstallationId(big.NewInt(installation).String()) })
+	conn, err := s.GetGithubConnection(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := s.CreateGithubService(user, p.Id, "worker", conn.Id, "me/worker", randInt64(t), "/", "main", nil, 3000, false)
+	if err != nil || g.Public {
+		t.Fatalf("private github service = %+v, %v", g, err)
+	}
+	if ghCopy, err := s.EnsureGithubServiceCopy(user, g, 7); err != nil || ghCopy.Public {
+		t.Errorf("copy of a private github service = %+v, %v", ghCopy, err)
+	}
+	if g, err = s.UpdateGithubService(g.Id, user, "worker", nil, 3000, nil, nil); err != nil || g.Public {
+		t.Errorf("update without a visibility = %+v, %v", g, err)
+	}
+	if g, err = s.UpdateGithubService(g.Id, user, "worker", nil, 3000, nil, &public); err != nil || !g.Public {
+		t.Errorf("made public = %+v, %v", g, err)
 	}
 }

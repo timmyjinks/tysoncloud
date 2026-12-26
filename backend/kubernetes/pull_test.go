@@ -166,7 +166,7 @@ func TestWaitForPull(t *testing.T) {
 		go func() { _ = svc.GetDeploymentDiagnosticLogs(logCtx, res, lines) }()
 		select {
 		case line := <-lines:
-			if line != "container waiting: ImagePullBackOff — details" {
+			if line != "container waiting: ImagePullBackOff (the image couldn't be pulled) — details" {
 				t.Errorf("log line = %q", line)
 			}
 		case <-time.After(5 * time.Second):

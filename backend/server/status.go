@@ -52,16 +52,16 @@ func (app *Application) keepsRunning(ctx context.Context, status string, service
 	return err == nil && unchanged
 }
 
-// showsBuildLogs reports whether a GitHub service's log stream should show its
-// build. A pending service whose container has started shows the container's
-// logs instead, so one that never becomes ready can be debugged.
 func (app *Application) showsBuildLogs(ctx context.Context, status string, service deploy.Service) bool {
 	switch status {
 	case "building", "deploying", "":
 		return true
 	case "pending":
-		_, err := app.Deploy.RunningPod(ctx, service)
-		return err != nil
+		if _, err := app.Deploy.RunningPod(ctx, service); err == nil {
+			return false
+		}
+		down, err := app.Deploy.IsDown(ctx, service)
+		return err != nil || !down
 	}
 	return false
 }

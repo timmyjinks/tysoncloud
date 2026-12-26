@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
+import { refetchWhileUnsettled } from "./status";
 import type {
   BulkDeleteResponse,
   GithubConnection,
@@ -72,6 +73,7 @@ export function useGithubServices(projectId: string) {
     queryKey: githubKeys.byProject(projectId),
     queryFn: () => api.get<GithubService[]>(`/projects/${projectId}/github_services`),
     enabled: !!projectId,
+    refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
   });
 }
 
@@ -80,6 +82,7 @@ export function useGithubService(id: string, opts?: { enabled?: boolean }) {
     queryKey: githubKeys.detail(id),
     queryFn: () => api.get<GithubService>(`/github_services/${id}`),
     enabled: !!id && (opts?.enabled ?? true),
+    refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
   });
 }
 

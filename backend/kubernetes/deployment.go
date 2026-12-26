@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	appsv1apply "k8s.io/client-go/applyconfigurations/apps/v1"
 	appcorev1 "k8s.io/client-go/applyconfigurations/core/v1"
 	appmetav1 "k8s.io/client-go/applyconfigurations/meta/v1"
@@ -42,6 +43,18 @@ func (d *KubernetesService) CreateDeployment(ctx context.Context, resource Resou
 					Protocol:      (*corev1.Protocol)(util.StringPtr(string(corev1.ProtocolTCP))),
 					ContainerPort: &resource.Port,
 				},
+			},
+			// No startup or liveness probe: a slow or non-listening container
+			// is never restarted, it only stays out of rotation.
+			ReadinessProbe: &appcorev1.ProbeApplyConfiguration{
+				ProbeHandlerApplyConfiguration: appcorev1.ProbeHandlerApplyConfiguration{
+					TCPSocket: &appcorev1.TCPSocketActionApplyConfiguration{
+						Port: &intstr.IntOrString{IntVal: resource.Port},
+					},
+				},
+				PeriodSeconds:    util.IntPtr(5),
+				TimeoutSeconds:   util.IntPtr(2),
+				FailureThreshold: util.IntPtr(3),
 			},
 			SecurityContext: &appcorev1.SecurityContextApplyConfiguration{
 				AllowPrivilegeEscalation: util.BoolPtr(false),
@@ -153,8 +166,12 @@ func (d *KubernetesService) GetDeploymentLogs(ctx context.Context, resource Reso
 		return fmt.Errorf("no pods found for %s", resource.Name)
 	}
 
+	return d.streamPodLogs(ctx, resource, pods.Items[0].Name, lines)
+}
+
+func (d *KubernetesService) streamPodLogs(ctx context.Context, resource Resource, pod string, lines chan string) error {
 	var tail int64 = 200
-	req := d.clientset.CoreV1().Pods(resource.Namespace).GetLogs(pods.Items[0].Name, &corev1.PodLogOptions{
+	req := d.clientset.CoreV1().Pods(resource.Namespace).GetLogs(pod, &corev1.PodLogOptions{
 		Container: resource.Name,
 		Follow:    true,
 		TailLines: &tail,
@@ -200,10 +217,15 @@ func (d *KubernetesService) GetDeploymentDiagnosticLogs(ctx context.Context, res
 		return errors.New("no pods found")
 	}
 
+	var unready string
 	for _, pod := range pods.Items {
 		for _, cs := range pod.Status.ContainerStatuses {
 			if cs.Name != resource.Name {
 				continue
+			}
+
+			if cs.State.Running != nil && !cs.Ready && pod.DeletionTimestamp == nil {
+				unready = pod.Name
 			}
 
 			if cs.State.Waiting != nil && cs.State.Waiting.Reason != "" {
@@ -228,6 +250,15 @@ func (d *KubernetesService) GetDeploymentDiagnosticLogs(ctx context.Context, res
 			if cs.State.Terminated != nil && cs.State.Terminated.ExitCode != 0 {
 				_ = send(fmt.Sprintf("init container %s terminated: %s (exit %d) — %s", cs.Name, cs.State.Terminated.Reason, cs.State.Terminated.ExitCode, cs.State.Terminated.Message))
 			}
+		}
+	}
+
+	if unready != "" {
+		if !send("container is running but not ready: nothing is accepting connections on the service's port yet") {
+			return ctx.Err()
+		}
+		if err := d.streamPodLogs(ctx, resource, unready, lines); err != nil {
+			return err
 		}
 	}
 

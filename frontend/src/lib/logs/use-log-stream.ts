@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ingestLogChunk } from "./log-buffer";
 import { getEnv } from "../env";
 
@@ -111,4 +111,22 @@ export function usePreviewServiceLogStream(
 ) {
   const wsPath = `/projects/${projectId}/preview_environments/${envId}/services/${sourceId}/logs`;
   return useGenericLogStream(wsPath, enabled, [projectId, envId, sourceId]);
+}
+
+// Lines arrive as {"message": "..."}. Database errors are full of quotes, so
+// show the message itself.
+function logMessage(line: string): string {
+  try {
+    const { message } = JSON.parse(line);
+    return typeof message === "string" ? message : line;
+  } catch {
+    return line;
+  }
+}
+
+export function useDatabaseLogStream(projectId: string, databaseId: string, enabled: boolean) {
+  const wsPath = `/projects/${projectId}/databases/${databaseId}/logs`;
+  const stream = useGenericLogStream(wsPath, enabled, [projectId, databaseId]);
+  const lines = useMemo(() => stream.lines.map(logMessage), [stream.lines]);
+  return { ...stream, lines };
 }

@@ -73,7 +73,8 @@ rules:
     verbs: ["get", "create", "patch", "delete"]
   - apiGroups: ["postgresql.cnpg.io"]
     resources: ["clusters"]
-    verbs: ["get", "create", "patch", "delete"]
+    # list: database status on a project's list page.
+    verbs: ["get", "list", "create", "patch", "delete"]
 ---
 # The backend's only cluster-wide rights: manage namespaces and bind
 # tysoncloud-backend inside them. admission-policy.yaml limits both to

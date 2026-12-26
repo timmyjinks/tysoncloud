@@ -12,6 +12,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
+var clusterResource = schema.GroupVersionResource{
+	Group:    "postgresql.cnpg.io",
+	Version:  "v1",
+	Resource: "clusters",
+}
+
 func (d *KubernetesService) CreatePostgresDatabase(ctx context.Context, resource Resource) error {
 	cluster := &cnpgv1.Cluster{
 		TypeMeta: metav1.TypeMeta{
@@ -57,13 +63,7 @@ func (d *KubernetesService) CreatePostgresDatabase(ctx context.Context, resource
 		return err
 	}
 
-	gvr := schema.GroupVersionResource{
-		Group:    "postgresql.cnpg.io",
-		Version:  "v1",
-		Resource: "clusters",
-	}
-
-	_, err = d.dynamicClient.Resource(gvr).
+	_, err = d.dynamicClient.Resource(clusterResource).
 		Namespace(resource.Namespace).
 		Apply(
 			ctx,
@@ -80,10 +80,5 @@ func (d *KubernetesService) CreatePostgresDatabase(ctx context.Context, resource
 }
 
 func (d *KubernetesService) DeletePostgresDatabase(ctx context.Context, resource Resource) error {
-	gvr := schema.GroupVersionResource{
-		Group:    "postgresql.cnpg.io",
-		Version:  "v1",
-		Resource: "clusters",
-	}
-	return d.dynamicClient.Resource(gvr).Namespace(resource.Namespace).Delete(ctx, resource.Name, metav1.DeleteOptions{})
+	return d.dynamicClient.Resource(clusterResource).Namespace(resource.Namespace).Delete(ctx, resource.Name, metav1.DeleteOptions{})
 }

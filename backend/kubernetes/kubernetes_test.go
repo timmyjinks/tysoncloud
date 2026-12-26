@@ -17,6 +17,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
@@ -30,7 +31,8 @@ func newTestService(t *testing.T, objects ...runtime.Object) (*KubernetesService
 	cs := fake.NewClientset(objects...)
 	allowAccess(cs, 0)
 	gw := gatewayfake.NewClientset()
-	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{clusterResource: "ClusterList"})
 	return NewKubernetesServiceWithClients("10.0.0.1", cs, gw, dyn), cs, gw, dyn
 }
 

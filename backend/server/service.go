@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/gorilla/mux"
 	"github.com/timmyjinks/tysoncloud/deploy"
+	"github.com/timmyjinks/tysoncloud/kubernetes"
 	"github.com/timmyjinks/tysoncloud/store"
 	"github.com/timmyjinks/tysoncloud/util"
 )
@@ -360,25 +362,71 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Written before the rollout starts, so it can't overwrite what
-	// tysoncloud-status reports about the new pod.
-	if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "pending"); statusErr != nil {
-		slog.Warn("failed to mark service pending", "service_id", res.Id, "err", statusErr)
-	}
-
-	if err := app.Deploy.CreateService(r.Context(), deploy.Service{
+	deployed := deploy.Service{
 		Namespace: "proj-" + res.ProjectId,
 		Name:      res.ResourceName,
 		Hostname:  res.PublicDomain,
 		Env:       util.ParseEnv(env),
 		Image:     *service.Image,
 		Port:      *service.Port,
-	}, app.serviceVisibility(res.Id)); err != nil {
+	}
+
+	renamed := before.Name != res.Name || before.PublicDomain != res.PublicDomain || before.Public != res.Public
+	if renamed && app.keepsRunning(r.Context(), before.Status, deployed) {
+		if err := app.Deploy.SyncRoute(r.Context(), deployed, app.serviceVisibility(res.Id)); err != nil {
+			writeError(w, http.StatusInternalServerError, msgDomainNotApplied, err)
+		}
+		return
+	}
+
+	// Written before the rollout starts, so it can't overwrite what
+	// tysoncloud-status reports about the new pod.
+	if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "pending"); statusErr != nil {
+		slog.Warn("failed to mark service pending", "service_id", res.Id, "err", statusErr)
+	}
+
+	pull, err := app.Deploy.StartPull(r.Context(), deployed)
+	if err != nil {
+		slog.Warn("couldn't pull the image ahead of the deploy, deploying without", "service_id", res.Id, "err", err)
+	}
+	if pull != "" {
+		go app.deployAfterPull(res.Id, userId, deployed, pull)
+		return
+	}
+
+	if err := app.Deploy.CreateService(r.Context(), deployed, app.serviceVisibility(res.Id)); err != nil {
 		if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
 			slog.Error("failed to mark service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
 		writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
 		return
+	}
+}
+
+// deployAfterPull replaces a service with a volume once its new image is on the
+// node. Until then, and if the pull never succeeds, the old version keeps
+// running.
+func (app *Application) deployAfterPull(id, userId string, service deploy.Service, pull string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	setStatus := func(status string) {
+		if _, err := app.Store.UpdateServiceStatus(id, userId, status); err != nil {
+			slog.Error("failed to update service status", "service_id", id, "status", status, "err", err)
+		}
+	}
+
+	pulled, err := app.Deploy.WaitForPull(ctx, service, pull, func() { setStatus("failed") })
+	if errors.Is(err, kubernetes.ErrPullSuperseded) {
+		return
+	}
+	if err == nil {
+		setStatus("pending")
+		service.ImagePulled = pulled
+		err = app.Deploy.CreateService(ctx, service, app.serviceVisibility(id))
+	}
+	if err != nil {
+		slog.Error("deploy failed", "service_id", id, "err", err)
+		setStatus("failed")
 	}
 }
 

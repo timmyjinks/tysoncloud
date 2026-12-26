@@ -78,6 +78,7 @@ func (d *KubernetesService) AttachPVCToDeployment(ctx context.Context, resource 
 	deployment.Spec.Replicas = util.IntPtr(1)
 
 	deployment.Spec.Strategy = strategyFor(deployment.Spec.Template.Spec)
+	setDrain(&deployment.Spec.Template.Spec)
 
 	_, err = d.clientset.AppsV1().
 		Deployments(resource.Namespace).
@@ -97,6 +98,7 @@ func (d *KubernetesService) DetachPVCToDeployment(ctx context.Context, resource 
 	deployment.Spec.Template.Spec.Containers[0].VolumeMounts = nil
 
 	deployment.Spec.Strategy = strategyFor(deployment.Spec.Template.Spec)
+	setDrain(&deployment.Spec.Template.Spec)
 
 	_, err = d.clientset.AppsV1().
 		Deployments(resource.Namespace).
@@ -107,30 +109,62 @@ func (d *KubernetesService) DetachPVCToDeployment(ctx context.Context, resource 
 // strategyFor picks Recreate for pods with a volume, so an old and a new pod
 // never write to it at the same time.
 func strategyFor(spec corev1.PodSpec) appsv1.DeploymentStrategy {
-	for _, v := range spec.Volumes {
-		if v.PersistentVolumeClaim != nil {
-			return appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}
-		}
+	if hasVolume(spec) {
+		return appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}
 	}
 	return appsv1.DeploymentStrategy{Type: appsv1.RollingUpdateDeploymentStrategyType}
 }
 
-// ensureVolumeStrategy fixes services whose volume was attached before
-// attaching set the strategy. It is a merge patch because server-side apply
-// keeps the defaulted rollingUpdate, which the API rejects next to Recreate.
-func (d *KubernetesService) ensureVolumeStrategy(ctx context.Context, resource Resource) error {
+func hasVolume(spec corev1.PodSpec) bool {
+	for _, v := range spec.Volumes {
+		if v.PersistentVolumeClaim != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// A pod that is being replaced keeps serving for drainSeconds, because the
+// gateway and kube-proxy take a moment to stop sending it requests. It then has
+// the usual 30 seconds to shut down.
+const (
+	drainSeconds            = 5
+	drainGracePeriodSeconds = 30 + drainSeconds
+)
+
+// setDrain matches CreateDeployment. Pods with a volume don't drain: their
+// replacement only starts after they stop, so it would just add downtime.
+func setDrain(spec *corev1.PodSpec) {
+	if hasVolume(*spec) {
+		spec.Containers[0].Lifecycle = nil
+		spec.TerminationGracePeriodSeconds = nil
+		return
+	}
+	spec.Containers[0].Lifecycle = &corev1.Lifecycle{
+		PreStop: &corev1.LifecycleHandler{Sleep: &corev1.SleepAction{Seconds: drainSeconds}},
+	}
+	spec.TerminationGracePeriodSeconds = util.Int64Ptr(drainGracePeriodSeconds)
+}
+
+// ensureVolumeStrategy reports whether the service has a volume, and fixes
+// services whose volume was attached before attaching set the strategy. It is a
+// merge patch because server-side apply keeps the defaulted rollingUpdate, which
+// the API rejects next to Recreate.
+func (d *KubernetesService) ensureVolumeStrategy(ctx context.Context, resource Resource) (bool, error) {
 	deployments := d.clientset.AppsV1().Deployments(resource.Namespace)
 	live, err := deployments.Get(ctx, resource.Name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
-	want := strategyFor(live.Spec.Template.Spec).Type
-	if want != appsv1.RecreateDeploymentStrategyType || live.Spec.Strategy.Type == want {
-		return nil
+	if !hasVolume(live.Spec.Template.Spec) {
+		return false, nil
+	}
+	if live.Spec.Strategy.Type == appsv1.RecreateDeploymentStrategyType {
+		return true, nil
 	}
 	_, err = deployments.Patch(ctx, resource.Name, types.MergePatchType, []byte(`{"spec":{"strategy":{"type":"Recreate","rollingUpdate":null}}}`), metav1.PatchOptions{FieldManager: "tysoncloud"})
-	return err
+	return true, err
 }

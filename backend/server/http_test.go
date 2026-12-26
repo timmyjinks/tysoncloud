@@ -27,6 +27,7 @@ func TestProtectedRoutesRequireAuth(t *testing.T) {
 		{http.MethodPost, "/projects/p1/services"},
 		{http.MethodDelete, "/projects/p1/services/s1"},
 		{http.MethodPost, "/projects/p1/databases"},
+		{http.MethodGet, "/databases/d1/usage"},
 		{http.MethodPost, "/projects/p1/github_services"},
 		{http.MethodPost, "/projects/p1/config"},
 		{http.MethodGet, "/github/connections"},

@@ -57,6 +57,12 @@ export type Database = {
   created_at: string;
 };
 
+export type DatabaseUsage = {
+  available: boolean;
+  data_bytes?: number;
+  wal_bytes?: number;
+};
+
 export type DatabaseCreateRequest = {
   name: string;
   engine: string;

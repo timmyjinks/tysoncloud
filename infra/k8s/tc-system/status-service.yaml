@@ -21,6 +21,11 @@ spec:
           ports:
             - containerPort: 8080
           env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  key: DATABASE_URL
+                  name: tysoncloud-backend
             - name: SUPABASE_URL
               valueFrom:
                 secretKeyRef:

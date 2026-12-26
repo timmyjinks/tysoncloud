@@ -45,6 +45,49 @@ func TestValidateToml(t *testing.T) {
 	}
 }
 
+func TestConfigEnvAndDomain(t *testing.T) {
+	var cfg Config
+	if _, err := toml.Decode(`
+[[services]]
+name = "web"
+image = "nginx"
+port = 80
+domain = "tc-shop.tysonjenkins.dev"
+
+  [services.env]
+  B = "costs $5 and $${NOT_A_REF}"
+  A = "x=y  \n"
+`, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if issues := ValidateToml(cfg); len(issues) != 0 {
+		t.Fatalf("issues = %v", issues)
+	}
+	env, err := configEnv(cfg.Services[0].Env)
+	if want := "A=x=y\nB=costs $5 and ${NOT_A_REF}"; err != nil || env != want {
+		t.Fatalf("env = %q, %v; want %q", env, err, want)
+	}
+
+	private, domain, bad := false, "shop", "-x"
+	for name, tt := range map[string]struct {
+		service Services
+		want    string
+	}{
+		"reference":      {Services{Env: map[string]string{"A": "${SECRET}"}}, "reference"},
+		"after escape":   {Services{Env: map[string]string{"A": "$${${SECRET}"}}, "reference"},
+		"variable name":  {Services{Env: map[string]string{"A=B": "c"}}, "variable name"},
+		"line break":     {Services{Env: map[string]string{"A": "b\nc"}}, "line break"},
+		"domain":         {Services{Domain: &bad}, "invalid domain"},
+		"private domain": {Services{Domain: &domain, Public: &private}, "private"},
+	} {
+		tt.service.Name, tt.service.Image, tt.service.Port = "web", "nginx", 80
+		issues := ValidateToml(Config{Services: []Services{tt.service}})
+		if len(issues) != 1 || !strings.Contains(issues[0].Message, tt.want) {
+			t.Errorf("%s: issues = %v, want %q", name, issues, tt.want)
+		}
+	}
+}
+
 func TestTomlParseIssue(t *testing.T) {
 	var cfg Config
 	_, err := toml.Decode("[[services]]\nname = \"web\"\nport = \n", &cfg)

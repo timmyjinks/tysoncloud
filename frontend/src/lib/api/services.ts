@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
+import { refetchWhileUnsettled } from "./status";
 import type { BulkDeleteResponse, Service, ServiceCreateRequest, ServiceUpdateRequest } from "./types";
 
 export const serviceKeys = {
@@ -12,6 +13,7 @@ export function useServices(projectId: string) {
     queryKey: serviceKeys.byProject(projectId),
     queryFn: () => api.get<Service[]>(`/projects/${projectId}/services`),
     enabled: !!projectId,
+    refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
   });
 }
 
@@ -20,6 +22,7 @@ export function useService(id: string, opts?: { enabled?: boolean }) {
     queryKey: serviceKeys.detail(id),
     queryFn: () => api.get<Service>(`/services/${id}`),
     enabled: !!id && (opts?.enabled ?? true),
+    refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
   });
 }
 

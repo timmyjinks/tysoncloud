@@ -21,7 +21,7 @@ export function PublicDomainField({ checked, onChange }: PublicDomainFieldProps)
       <p id="public-help" className="mt-1 text-xs text-[var(--color-text-muted)]">
         {checked
           ? "Anyone on the internet can reach this service."
-          : "Not reachable from the internet. The domain below stays reserved for when you turn this back on."}
+          : "Not reachable from the internet. Its domain stays reserved for when you turn this back on."}
       </p>
     </div>
   );

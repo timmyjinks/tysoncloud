@@ -83,7 +83,7 @@ function NewGithubServicePage() {
           if (v.includes(".")) v = v.split(".")[0]!;
           return v;
         };
-        const payloadDomain = toPayload(trimmed);
+        const payloadDomain = isPublic ? toPayload(trimmed) : undefined;
         createGithubService.mutate(
           {
             name,
@@ -293,7 +293,7 @@ function NewGithubServicePage() {
 
       <PublicDomainField checked={isPublic} onChange={setIsPublic} />
 
-      <div>
+      <div hidden={!isPublic}>
         <Label htmlFor="domain">Custom domain</Label>
         {domain.trim().includes(".") ? (
           <Input

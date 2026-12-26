@@ -75,7 +75,8 @@ function EditGithubServicePage() {
       title="Update GitHub service"
       onSubmit={(e) => {
         e.preventDefault();
-        const payloadDomain = toPayloadDomain(domain);
+        // While private the field is hidden, so send the saved domain to keep it reserved.
+        const payloadDomain = toPayloadDomain(isPublic ? domain : extractDomainMiddle(service.public_domain ?? ""));
         const trimmedBranch = branch.trim();
         updateGithubService.mutate(
           {
@@ -141,7 +142,7 @@ function EditGithubServicePage() {
 
       <PublicDomainField checked={isPublic} onChange={setIsPublic} />
 
-      <div>
+      <div hidden={!isPublic}>
         <Label htmlFor="domain">Custom domain</Label>
         {domain.trim().includes(".") ? (
           <Input

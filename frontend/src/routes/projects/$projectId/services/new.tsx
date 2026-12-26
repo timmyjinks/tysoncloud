@@ -43,7 +43,7 @@ function NewServicePage() {
           if (v.includes(".")) v = v.split(".")[0]!;
           return v;
         };
-        const payloadDomain = toPayload(trimmed);
+        const payloadDomain = isPublic ? toPayload(trimmed) : undefined;
         createService.mutate(
           { name, image, port: Number(port), domain: payloadDomain, public: isPublic, env },
           { onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }) },
@@ -93,7 +93,7 @@ function NewServicePage() {
 
       <PublicDomainField checked={isPublic} onChange={setIsPublic} />
 
-      <div>
+      <div hidden={!isPublic}>
         <Label htmlFor="domain">Custom domain</Label>
         {domain.trim().includes(".") ? (
           <Input

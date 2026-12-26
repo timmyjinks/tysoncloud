@@ -221,11 +221,15 @@ type ProjectConfigRequest struct {
 	Content string `json:"content"`
 }
 
+// Services is a [[services]] table of a config file. The CLI reads the same
+// format (internal/config in tysoncloud-cli), so the two must stay in step.
 type Services struct {
-	Name   string `toml:"name"`
-	Image  string `toml:"image"`
-	Port   int    `toml:"port"`
-	Public *bool  `toml:"public"`
+	Name   string            `toml:"name"`
+	Image  string            `toml:"image"`
+	Port   int               `toml:"port"`
+	Public *bool             `toml:"public"`
+	Domain *string           `toml:"domain"`
+	Env    map[string]string `toml:"env"`
 	Volume *Volume
 }
 

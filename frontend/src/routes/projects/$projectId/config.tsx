@@ -16,6 +16,10 @@ const EXAMPLE_TOML = `[[services]]
 name = "web"
 image = "myorg/web:latest"
 port = 3000
+domain = "shop"
+
+  [services.env]
+  LOG_LEVEL = "info"
 
   [services.volume]
   mount_path = "/data"
@@ -25,6 +29,7 @@ port = 3000
 name = "worker"
 image = "myorg/worker:latest"
 port = 8080
+public = false
 
 [[databases]]
 name = "primary"
@@ -47,8 +52,8 @@ function ProjectConfigPage() {
     <FormShell
       backTo="/projects/$projectId"
       backLabel="Back to project"
-      title="Apply config"
-      description="Define services, databases, and volumes as TOML and apply them in one shot. This creates resources — it's a one-time action, not a saved file."
+      title="Create from config"
+      description="Define services, databases, and volumes as TOML and create them in one shot. This only creates: if a name is already taken, nothing is changed. To update what exists, or to use ${...} references, run tysoncloud config apply with the CLI."
       onSubmit={(e) => {
         e.preventDefault();
         applyConfig.mutate(
@@ -65,8 +70,8 @@ function ProjectConfigPage() {
       error={applyConfig.error ? getErrorMessage(applyConfig.error) : undefined}
       errorIssues={issues}
       pending={applyConfig.isPending}
-      submitLabel="Apply config"
-      pendingLabel="Applying…"
+      submitLabel="Create resources"
+      pendingLabel="Creating…"
       cancelTo="/projects/$projectId"
     >
       <Textarea

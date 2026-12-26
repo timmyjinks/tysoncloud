@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
+	"github.com/timmyjinks/tysoncloud/util"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -43,8 +44,12 @@ func (d *KubernetesService) CreatePostgresDatabase(ctx context.Context, resource
 		storageSize = 5
 	}
 
+	// The default local-path StorageClass can't expand a volume (nor does it
+	// enforce its size). CNPG would retry the refused resize forever, before it
+	// creates pods, so a database resized while still being set up never starts.
 	cluster.Spec.StorageConfiguration = cnpgv1.StorageConfiguration{
-		Size: fmt.Sprintf("%dGi", storageSize),
+		Size:               fmt.Sprintf("%dGi", storageSize),
+		ResizeInUseVolumes: util.BoolPtr(false),
 	}
 
 	obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(cluster)

@@ -507,6 +507,10 @@ func TestCreatePostgresDatabase(t *testing.T) {
 			if size != tt.wantSize {
 				t.Fatalf("storage size = %q, want %q", size, tt.wantSize)
 			}
+			resize, found, _ := unstructured.NestedBool(applied, "spec", "storage", "resizeInUseVolumes")
+			if !found || resize {
+				t.Fatalf("resizeInUseVolumes = %v (set: %v), want false: a refused resize stops CNPG creating pods", resize, found)
+			}
 			component, _, _ := unstructured.NestedString(applied, "spec", "inheritedMetadata", "labels", "app.kubernetes.io/component")
 			if component != "database" {
 				t.Fatalf("component label = %q, want database (network policy relies on it)", component)

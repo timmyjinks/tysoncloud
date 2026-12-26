@@ -67,6 +67,16 @@ func TestCreateDeployment(t *testing.T) {
 	if len(c.Ports) != 1 || c.Ports[0].ContainerPort != 8080 || c.Ports[0].Protocol != corev1.ProtocolTCP {
 		t.Fatalf("ports = %+v", c.Ports)
 	}
+	probe := c.ReadinessProbe
+	if probe == nil || probe.TCPSocket == nil || probe.TCPSocket.Port.IntVal != 8080 {
+		t.Fatalf("readiness probe = %+v, want TCP on the service's port", probe)
+	}
+	if probe.PeriodSeconds != 5 || probe.TimeoutSeconds != 2 || probe.FailureThreshold != 3 {
+		t.Fatalf("readiness probe timings = %+v", probe)
+	}
+	if c.LivenessProbe != nil || c.StartupProbe != nil {
+		t.Fatal("liveness and startup probes would restart services that are slow or don't listen")
+	}
 	if c.Resources.Limits.Cpu().String() != "500m" || c.Resources.Limits.Memory().String() != "1Gi" {
 		t.Fatalf("limits = %v", c.Resources.Limits)
 	}
@@ -587,6 +597,47 @@ func TestGetDeploymentDiagnosticLogs(t *testing.T) {
 	case extra := <-lines:
 		t.Fatalf("unexpected extra line %q (sidecar should be skipped)", extra)
 	default:
+	}
+}
+
+func TestGetDeploymentDiagnosticLogsStreamsUnreadyContainer(t *testing.T) {
+	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
+	pod := func(name string, ready bool) *corev1.Pod {
+		return &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNS, Labels: map[string]string{"app": "web"}},
+			Status:     corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{Name: "web", Ready: ready, State: running}}},
+		}
+	}
+	svc, cs, _, _ := newTestService(t, pod("web-new", false), pod("web-old", true))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	lines := make(chan string, 10)
+	done := make(chan error, 1)
+	go func() { done <- svc.GetDeploymentDiagnosticLogs(ctx, Resource{Namespace: testNS, Name: "web"}, lines) }()
+
+	for _, want := range []string{"container is running but not ready", "fake logs"} {
+		select {
+		case l := <-lines:
+			if !strings.HasPrefix(l, want) {
+				t.Fatalf("line = %q, want %q", l, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out waiting for %q", want)
+		}
+	}
+	cancel()
+	if err := <-done; err != context.Canceled {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+
+	logRequests := 0
+	for _, action := range cs.Actions() {
+		if action.GetSubresource() == "log" {
+			logRequests++
+		}
+	}
+	if logRequests != 1 {
+		t.Fatalf("log requests = %d, want only the unready pod's", logRequests)
 	}
 }
 

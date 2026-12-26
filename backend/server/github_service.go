@@ -322,8 +322,8 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 		}
 
 		emitState("deploying")
-		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "deploying"); statusErr != nil {
-			slog.Warn("failed to mark github service deploying", "service_id", res.Id, "err", statusErr)
+		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "pending"); statusErr != nil {
+			slog.Warn("failed to mark github service pending", "service_id", res.Id, "err", statusErr)
 		}
 
 		if err := app.Deploy.CreateService(buildCtx, deploy.Service{
@@ -343,11 +343,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 			return
 		}
 
-		emitState("running")
-		if _, err := app.Store.UpdateGithubServiceStatus(res.Id, userId, "running"); err != nil {
-			slog.Error("failed to mark github service running after successful deploy", "service_id", res.Id, "err", err)
-		}
-		logFn(`[state] running image=` + image)
+		logFn(`[state] rollout started image=` + image)
 	}()
 }
 
@@ -502,6 +498,9 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 
 	registryURLUpdate := app.Github.RegistryURL()
 	fallbackImage := app.Github.RegistryTag(registryURLUpdate, res.ResourceName, "latest")
+	if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "pending"); statusErr != nil {
+		slog.Warn("failed to mark github service pending", "service_id", res.Id, "err", statusErr)
+	}
 	if err := app.Deploy.CreateService(r.Context(), deploy.Service{
 		Namespace: "proj-" + res.ProjectId,
 		Name:      res.ResourceName,
@@ -514,11 +513,6 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 			slog.Error("failed to mark github service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
 		writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
-		return
-	}
-
-	if _, err := app.Store.UpdateGithubServiceStatus(res.Id, userId, "running"); err != nil {
-		writeError(w, http.StatusInternalServerError, "Your service was restarted, but we couldn't confirm its status. A refresh will show where things stand.", err)
 		return
 	}
 
@@ -606,8 +600,8 @@ func (app *Application) buildGithubServiceFromGit(userId string, svc store.Githu
 	}
 
 	emitState("deploying")
-	if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "deploying"); statusErr != nil {
-		slog.Warn("failed to mark github service deploying", "service_id", svc.Id, "err", statusErr)
+	if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "pending"); statusErr != nil {
+		slog.Warn("failed to mark github service pending", "service_id", svc.Id, "err", statusErr)
 	}
 
 	env := buildEnv
@@ -629,11 +623,7 @@ func (app *Application) buildGithubServiceFromGit(userId string, svc store.Githu
 		return
 	}
 
-	emitState("running")
-	if _, err := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "running"); err != nil {
-		slog.Error("failed to mark github service running after successful deploy", "service_id", svc.Id, "err", err)
-	}
-	logFn(`[state] running image=` + image)
+	logFn(`[state] rollout started image=` + image)
 }
 
 func (app *Application) RedeployGithubService(w http.ResponseWriter, r *http.Request) {
@@ -834,7 +824,10 @@ func (app *Application) GetGithubServiceLogs(w http.ResponseWriter, r *http.Requ
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	status := strings.ToLower(strings.TrimSpace(svc.Status))
-	isPreDeploy := status == "pending" || status == "building" || status == "deploying" || status == ""
+	isPreDeploy := app.showsBuildLogs(ctx, status, deploy.Service{
+		Namespace: "proj-" + svc.ProjectId,
+		Name:      svc.ResourceName,
+	})
 	buildLogID := svc.Id
 	if isPreDeploy {
 		lines := make(chan string, 64)

@@ -449,7 +449,7 @@ func (app *Application) GetPreviewEnvironmentServiceLogs(w http.ResponseWriter, 
 	hostname := shownPreviewHostname(src, env.Pr)
 	status := strings.ToLower(strings.TrimSpace(src.Status))
 
-	if child.SourceType == "github_service" && (status == "pending" || status == "building" || status == "deploying" || status == "") {
+	if child.SourceType == "github_service" && app.showsBuildLogs(ctx, status, deploy.Service{Namespace: env.Namespace, Name: previewName}) {
 		buildLogID := util.PreviewBuildLogID(child.SourceServiceId, env.Pr)
 		lines := make(chan string, 64)
 		subID, ch, snap := app.Github.SubscribeBuildLogs(buildLogID)

@@ -250,11 +250,6 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := app.Store.UpdateServiceStatus(res.Id, userId, "running"); err != nil {
-		writeError(w, http.StatusInternalServerError, "Your service was started, but we couldn't confirm its status. A refresh will show where things stand.", err)
-		return
-	}
-
 	w.WriteHeader(http.StatusCreated)
 }
 
@@ -365,6 +360,12 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Written before the rollout starts, so it can't overwrite what
+	// tysoncloud-status reports about the new pod.
+	if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "pending"); statusErr != nil {
+		slog.Warn("failed to mark service pending", "service_id", res.Id, "err", statusErr)
+	}
+
 	if err := app.Deploy.CreateService(r.Context(), deploy.Service{
 		Namespace: "proj-" + res.ProjectId,
 		Name:      res.ResourceName,
@@ -377,11 +378,6 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 			slog.Error("failed to mark service failed after deploy error", "service_id", res.Id, "err", statusErr)
 		}
 		writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
-		return
-	}
-
-	if _, err := app.Store.UpdateServiceStatus(res.Id, userId, "running"); err != nil {
-		writeError(w, http.StatusInternalServerError, "Your service was restarted, but we couldn't confirm its status. A refresh will show where things stand.", err)
 		return
 	}
 }

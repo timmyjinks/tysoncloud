@@ -24,21 +24,21 @@ export function DeleteConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <h3 className="font-display text-2xl font-semibold text-[var(--color-text)]">
+        <h2 className="text-lg font-semibold">
           Delete {resourceLabel}
-        </h3>
-        <p className="mt-3 text-base text-[var(--color-text-muted)]">
+        </h2>
+        <p className="mt-2 text-[var(--color-text-muted)]">
           Are you sure you want to delete{" "}
-          <span className="font-mono font-semibold text-[var(--color-text)]">
+          <span className="font-medium text-[var(--color-text)]">
             {resourceName}
           </span>
           ? This can't be undone.
         </p>
 
-{error && <ErrorBanner message={error} className="mt-4" />}
+        {error && <ErrorBanner message={error} className="mt-4" />}
 
-        <div className="mt-6 flex justify-end gap-3">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button variant="danger" size="sm" onClick={onConfirm} disabled={pending}>

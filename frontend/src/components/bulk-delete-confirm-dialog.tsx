@@ -27,18 +27,18 @@ export function BulkDeleteConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <h3 className="font-display text-2xl font-semibold text-[var(--color-text)]">
+        <h2 className="text-lg font-semibold">
           Delete {count} {resourceLabel}
           {count === 1 ? "" : "s"}
-        </h3>
-        <p className="mt-3 text-base text-[var(--color-text-muted)]">
+        </h2>
+        <p className="mt-2 text-[var(--color-text-muted)]">
           Are you sure you want to delete these {count} {resourceLabel}
           {count === 1 ? "" : "s"}? This can't be undone.
         </p>
 
-        <ul className="mt-4 max-h-40 space-y-1 overflow-y-auto rounded-md bg-[var(--color-surface-2)] p-3">
+        <ul className="mt-4 max-h-40 space-y-1 overflow-y-auto border-y border-[var(--color-border)] py-3">
           {resourceNames.map((name) => (
-            <li key={name} className="truncate font-mono text-sm text-[var(--color-text)]">
+            <li key={name} className="truncate text-sm text-[var(--color-text)]">
               {name}
             </li>
           ))}
@@ -46,8 +46,8 @@ export function BulkDeleteConfirmDialog({
 
         {error && <ErrorBanner message={error} className="mt-4" />}
 
-        <div className="mt-6 flex justify-end gap-3">
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button variant="danger" size="sm" onClick={onConfirm} disabled={pending}>

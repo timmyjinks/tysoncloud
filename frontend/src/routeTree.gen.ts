@@ -10,234 +10,274 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
-import { Route as SignInRouteRouteImport } from './routes/sign-in/route'
-import { Route as SignUpRouteRouteImport } from './routes/sign-up/route'
-import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
-import { Route as DashboardNewRouteImport } from './routes/dashboard/new'
-import { Route as GithubCallbackRouteImport } from './routes/github/callback'
-import { Route as ProjectsProjectIdRouteRouteImport } from './routes/projects/$projectId/route'
-import { Route as SignInIndexRouteImport } from './routes/sign-in/index'
-import { Route as SignInSplatRouteImport } from './routes/sign-in/$'
-import { Route as SignUpIndexRouteImport } from './routes/sign-up/index'
-import { Route as SignUpSplatRouteImport } from './routes/sign-up/$'
-import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$projectId/index'
-import { Route as ProjectsProjectIdConfigRouteImport } from './routes/projects/$projectId/config'
-import { Route as ProjectsProjectIdEditRouteImport } from './routes/projects/$projectId/edit'
-import { Route as ProjectsProjectIdDatabasesNewRouteImport } from './routes/projects/$projectId/databases/new'
-import { Route as ProjectsProjectIdGithub_servicesNewRouteImport } from './routes/projects/$projectId/github_services/new'
-import { Route as ProjectsProjectIdServicesNewRouteImport } from './routes/projects/$projectId/services/new'
-import { Route as ProjectsProjectIdDatabasesDatabaseIdIndexRouteImport } from './routes/projects/$projectId/databases/$databaseId/index'
-import { Route as ProjectsProjectIdDatabasesDatabaseIdEditRouteImport } from './routes/projects/$projectId/databases/$databaseId/edit'
-import { Route as ProjectsProjectIdGithub_servicesGithubServiceIdIndexRouteImport } from './routes/projects/$projectId/github_services/$githubServiceId/index'
-import { Route as ProjectsProjectIdGithub_servicesGithubServiceIdEditRouteImport } from './routes/projects/$projectId/github_services/$githubServiceId/edit'
-import { Route as ProjectsProjectIdServicesServiceIdIndexRouteImport } from './routes/projects/$projectId/services/$serviceId/index'
-import { Route as ProjectsProjectIdServicesServiceIdEditRouteImport } from './routes/projects/$projectId/services/$serviceId/edit'
+import { Route as AppRouteRouteImport } from './routes/_app/route'
+import { Route as AppDashboardRouteRouteImport } from './routes/_app/dashboard/route'
+import { Route as AppSignInRouteRouteImport } from './routes/_app/sign-in/route'
+import { Route as AppSignUpRouteRouteImport } from './routes/_app/sign-up/route'
+import { Route as AppDashboardIndexRouteImport } from './routes/_app/dashboard/index'
+import { Route as AppDashboardNewRouteImport } from './routes/_app/dashboard/new'
+import { Route as AppGithubCallbackRouteImport } from './routes/_app/github/callback'
+import { Route as AppProjectsProjectIdRouteRouteImport } from './routes/_app/projects/$projectId/route'
+import { Route as AppSignInIndexRouteImport } from './routes/_app/sign-in/index'
+import { Route as AppSignInSplatRouteImport } from './routes/_app/sign-in/$'
+import { Route as AppSignUpIndexRouteImport } from './routes/_app/sign-up/index'
+import { Route as AppSignUpSplatRouteImport } from './routes/_app/sign-up/$'
+import { Route as AppProjectsProjectIdIndexRouteImport } from './routes/_app/projects/$projectId/index'
+import { Route as AppProjectsProjectIdConfigRouteImport } from './routes/_app/projects/$projectId/config'
+import { Route as AppProjectsProjectIdEditRouteImport } from './routes/_app/projects/$projectId/edit'
+import { Route as AppProjectsProjectIdDatabasesNewRouteImport } from './routes/_app/projects/$projectId/databases/new'
+import { Route as AppProjectsProjectIdGithub_servicesNewRouteImport } from './routes/_app/projects/$projectId/github_services/new'
+import { Route as AppProjectsProjectIdServicesNewRouteImport } from './routes/_app/projects/$projectId/services/new'
+import { Route as AppProjectsProjectIdDatabasesDatabaseIdIndexRouteImport } from './routes/_app/projects/$projectId/databases/$databaseId/index'
+import { Route as AppProjectsProjectIdDatabasesDatabaseIdEditRouteImport } from './routes/_app/projects/$projectId/databases/$databaseId/edit'
+import { Route as AppProjectsProjectIdDatabasesDatabaseIdLogsRouteImport } from './routes/_app/projects/$projectId/databases/$databaseId/logs'
+import { Route as AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRouteImport } from './routes/_app/projects/$projectId/github_services/$githubServiceId/index'
+import { Route as AppProjectsProjectIdGithub_servicesGithubServiceIdEditRouteImport } from './routes/_app/projects/$projectId/github_services/$githubServiceId/edit'
+import { Route as AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRouteImport } from './routes/_app/projects/$projectId/github_services/$githubServiceId/logs'
+import { Route as AppProjectsProjectIdServicesServiceIdIndexRouteImport } from './routes/_app/projects/$projectId/services/$serviceId/index'
+import { Route as AppProjectsProjectIdServicesServiceIdEditRouteImport } from './routes/_app/projects/$projectId/services/$serviceId/edit'
+import { Route as AppProjectsProjectIdServicesServiceIdLogsRouteImport } from './routes/_app/projects/$projectId/services/$serviceId/logs'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardRouteRoute = DashboardRouteRouteImport.update({
+const AppRouteRoute = AppRouteRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppDashboardRouteRoute = AppDashboardRouteRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRouteRoute,
 } as any)
-const SignInRouteRoute = SignInRouteRouteImport.update({
+const AppSignInRouteRoute = AppSignInRouteRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRouteRoute,
 } as any)
-const SignUpRouteRoute = SignUpRouteRouteImport.update({
+const AppSignUpRouteRoute = AppSignUpRouteRouteImport.update({
   id: '/sign-up',
   path: '/sign-up',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRouteRoute,
 } as any)
-const DashboardIndexRoute = DashboardIndexRouteImport.update({
+const AppDashboardIndexRoute = AppDashboardIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => DashboardRouteRoute,
+  getParentRoute: () => AppDashboardRouteRoute,
 } as any)
-const DashboardNewRoute = DashboardNewRouteImport.update({
+const AppDashboardNewRoute = AppDashboardNewRouteImport.update({
   id: '/new',
   path: '/new',
-  getParentRoute: () => DashboardRouteRoute,
+  getParentRoute: () => AppDashboardRouteRoute,
 } as any)
-const GithubCallbackRoute = GithubCallbackRouteImport.update({
+const AppGithubCallbackRoute = AppGithubCallbackRouteImport.update({
   id: '/github/callback',
   path: '/github/callback',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRouteRoute,
 } as any)
-const ProjectsProjectIdRouteRoute = ProjectsProjectIdRouteRouteImport.update({
-  id: '/projects/$projectId',
-  path: '/projects/$projectId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SignInIndexRoute = SignInIndexRouteImport.update({
+const AppProjectsProjectIdRouteRoute =
+  AppProjectsProjectIdRouteRouteImport.update({
+    id: '/projects/$projectId',
+    path: '/projects/$projectId',
+    getParentRoute: () => AppRouteRoute,
+  } as any)
+const AppSignInIndexRoute = AppSignInIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => SignInRouteRoute,
+  getParentRoute: () => AppSignInRouteRoute,
 } as any)
-const SignInSplatRoute = SignInSplatRouteImport.update({
+const AppSignInSplatRoute = AppSignInSplatRouteImport.update({
   id: '/$',
   path: '/$',
-  getParentRoute: () => SignInRouteRoute,
+  getParentRoute: () => AppSignInRouteRoute,
 } as any)
-const SignUpIndexRoute = SignUpIndexRouteImport.update({
+const AppSignUpIndexRoute = AppSignUpIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => SignUpRouteRoute,
+  getParentRoute: () => AppSignUpRouteRoute,
 } as any)
-const SignUpSplatRoute = SignUpSplatRouteImport.update({
+const AppSignUpSplatRoute = AppSignUpSplatRouteImport.update({
   id: '/$',
   path: '/$',
-  getParentRoute: () => SignUpRouteRoute,
+  getParentRoute: () => AppSignUpRouteRoute,
 } as any)
-const ProjectsProjectIdIndexRoute = ProjectsProjectIdIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => ProjectsProjectIdRouteRoute,
-} as any)
-const ProjectsProjectIdConfigRoute = ProjectsProjectIdConfigRouteImport.update({
-  id: '/config',
-  path: '/config',
-  getParentRoute: () => ProjectsProjectIdRouteRoute,
-} as any)
-const ProjectsProjectIdEditRoute = ProjectsProjectIdEditRouteImport.update({
-  id: '/edit',
-  path: '/edit',
-  getParentRoute: () => ProjectsProjectIdRouteRoute,
-} as any)
-const ProjectsProjectIdDatabasesNewRoute =
-  ProjectsProjectIdDatabasesNewRouteImport.update({
+const AppProjectsProjectIdIndexRoute =
+  AppProjectsProjectIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
+const AppProjectsProjectIdConfigRoute =
+  AppProjectsProjectIdConfigRouteImport.update({
+    id: '/config',
+    path: '/config',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
+const AppProjectsProjectIdEditRoute =
+  AppProjectsProjectIdEditRouteImport.update({
+    id: '/edit',
+    path: '/edit',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
+const AppProjectsProjectIdDatabasesNewRoute =
+  AppProjectsProjectIdDatabasesNewRouteImport.update({
     id: '/databases/new',
     path: '/databases/new',
-    getParentRoute: () => ProjectsProjectIdRouteRoute,
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
-const ProjectsProjectIdGithub_servicesNewRoute =
-  ProjectsProjectIdGithub_servicesNewRouteImport.update({
+const AppProjectsProjectIdGithub_servicesNewRoute =
+  AppProjectsProjectIdGithub_servicesNewRouteImport.update({
     id: '/github_services/new',
     path: '/github_services/new',
-    getParentRoute: () => ProjectsProjectIdRouteRoute,
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
-const ProjectsProjectIdServicesNewRoute =
-  ProjectsProjectIdServicesNewRouteImport.update({
+const AppProjectsProjectIdServicesNewRoute =
+  AppProjectsProjectIdServicesNewRouteImport.update({
     id: '/services/new',
     path: '/services/new',
-    getParentRoute: () => ProjectsProjectIdRouteRoute,
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
-const ProjectsProjectIdDatabasesDatabaseIdIndexRoute =
-  ProjectsProjectIdDatabasesDatabaseIdIndexRouteImport.update({
+const AppProjectsProjectIdDatabasesDatabaseIdIndexRoute =
+  AppProjectsProjectIdDatabasesDatabaseIdIndexRouteImport.update({
     id: '/databases/$databaseId/',
     path: '/databases/$databaseId/',
-    getParentRoute: () => ProjectsProjectIdRouteRoute,
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
-const ProjectsProjectIdDatabasesDatabaseIdEditRoute =
-  ProjectsProjectIdDatabasesDatabaseIdEditRouteImport.update({
+const AppProjectsProjectIdDatabasesDatabaseIdEditRoute =
+  AppProjectsProjectIdDatabasesDatabaseIdEditRouteImport.update({
     id: '/databases/$databaseId/edit',
     path: '/databases/$databaseId/edit',
-    getParentRoute: () => ProjectsProjectIdRouteRoute,
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
-const ProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute =
-  ProjectsProjectIdGithub_servicesGithubServiceIdIndexRouteImport.update({
+const AppProjectsProjectIdDatabasesDatabaseIdLogsRoute =
+  AppProjectsProjectIdDatabasesDatabaseIdLogsRouteImport.update({
+    id: '/databases/$databaseId/logs',
+    path: '/databases/$databaseId/logs',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
+const AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute =
+  AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRouteImport.update({
     id: '/github_services/$githubServiceId/',
     path: '/github_services/$githubServiceId/',
-    getParentRoute: () => ProjectsProjectIdRouteRoute,
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
-const ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute =
-  ProjectsProjectIdGithub_servicesGithubServiceIdEditRouteImport.update({
+const AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute =
+  AppProjectsProjectIdGithub_servicesGithubServiceIdEditRouteImport.update({
     id: '/github_services/$githubServiceId/edit',
     path: '/github_services/$githubServiceId/edit',
-    getParentRoute: () => ProjectsProjectIdRouteRoute,
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
-const ProjectsProjectIdServicesServiceIdIndexRoute =
-  ProjectsProjectIdServicesServiceIdIndexRouteImport.update({
+const AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute =
+  AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRouteImport.update({
+    id: '/github_services/$githubServiceId/logs',
+    path: '/github_services/$githubServiceId/logs',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
+const AppProjectsProjectIdServicesServiceIdIndexRoute =
+  AppProjectsProjectIdServicesServiceIdIndexRouteImport.update({
     id: '/services/$serviceId/',
     path: '/services/$serviceId/',
-    getParentRoute: () => ProjectsProjectIdRouteRoute,
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
-const ProjectsProjectIdServicesServiceIdEditRoute =
-  ProjectsProjectIdServicesServiceIdEditRouteImport.update({
+const AppProjectsProjectIdServicesServiceIdEditRoute =
+  AppProjectsProjectIdServicesServiceIdEditRouteImport.update({
     id: '/services/$serviceId/edit',
     path: '/services/$serviceId/edit',
-    getParentRoute: () => ProjectsProjectIdRouteRoute,
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
+const AppProjectsProjectIdServicesServiceIdLogsRoute =
+  AppProjectsProjectIdServicesServiceIdLogsRouteImport.update({
+    id: '/services/$serviceId/logs',
+    path: '/services/$serviceId/logs',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/dashboard': typeof DashboardRouteRouteWithChildren
-  '/sign-in': typeof SignInRouteRouteWithChildren
-  '/sign-up': typeof SignUpRouteRouteWithChildren
-  '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
-  '/dashboard/new': typeof DashboardNewRoute
-  '/github/callback': typeof GithubCallbackRoute
-  '/sign-in/$': typeof SignInSplatRoute
-  '/sign-up/$': typeof SignUpSplatRoute
-  '/dashboard/': typeof DashboardIndexRoute
-  '/sign-in/': typeof SignInIndexRoute
-  '/sign-up/': typeof SignUpIndexRoute
-  '/projects/$projectId/config': typeof ProjectsProjectIdConfigRoute
-  '/projects/$projectId/edit': typeof ProjectsProjectIdEditRoute
-  '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
-  '/projects/$projectId/databases/new': typeof ProjectsProjectIdDatabasesNewRoute
-  '/projects/$projectId/github_services/new': typeof ProjectsProjectIdGithub_servicesNewRoute
-  '/projects/$projectId/services/new': typeof ProjectsProjectIdServicesNewRoute
-  '/projects/$projectId/databases/$databaseId/edit': typeof ProjectsProjectIdDatabasesDatabaseIdEditRoute
-  '/projects/$projectId/github_services/$githubServiceId/edit': typeof ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
-  '/projects/$projectId/services/$serviceId/edit': typeof ProjectsProjectIdServicesServiceIdEditRoute
-  '/projects/$projectId/databases/$databaseId/': typeof ProjectsProjectIdDatabasesDatabaseIdIndexRoute
-  '/projects/$projectId/github_services/$githubServiceId/': typeof ProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
-  '/projects/$projectId/services/$serviceId/': typeof ProjectsProjectIdServicesServiceIdIndexRoute
+  '/dashboard': typeof AppDashboardRouteRouteWithChildren
+  '/sign-in': typeof AppSignInRouteRouteWithChildren
+  '/sign-up': typeof AppSignUpRouteRouteWithChildren
+  '/projects/$projectId': typeof AppProjectsProjectIdRouteRouteWithChildren
+  '/dashboard/new': typeof AppDashboardNewRoute
+  '/github/callback': typeof AppGithubCallbackRoute
+  '/sign-in/$': typeof AppSignInSplatRoute
+  '/sign-up/$': typeof AppSignUpSplatRoute
+  '/dashboard/': typeof AppDashboardIndexRoute
+  '/sign-in/': typeof AppSignInIndexRoute
+  '/sign-up/': typeof AppSignUpIndexRoute
+  '/projects/$projectId/config': typeof AppProjectsProjectIdConfigRoute
+  '/projects/$projectId/edit': typeof AppProjectsProjectIdEditRoute
+  '/projects/$projectId/': typeof AppProjectsProjectIdIndexRoute
+  '/projects/$projectId/databases/new': typeof AppProjectsProjectIdDatabasesNewRoute
+  '/projects/$projectId/github_services/new': typeof AppProjectsProjectIdGithub_servicesNewRoute
+  '/projects/$projectId/services/new': typeof AppProjectsProjectIdServicesNewRoute
+  '/projects/$projectId/databases/$databaseId/edit': typeof AppProjectsProjectIdDatabasesDatabaseIdEditRoute
+  '/projects/$projectId/databases/$databaseId/logs': typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRoute
+  '/projects/$projectId/github_services/$githubServiceId/edit': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
+  '/projects/$projectId/github_services/$githubServiceId/logs': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute
+  '/projects/$projectId/services/$serviceId/edit': typeof AppProjectsProjectIdServicesServiceIdEditRoute
+  '/projects/$projectId/services/$serviceId/logs': typeof AppProjectsProjectIdServicesServiceIdLogsRoute
+  '/projects/$projectId/databases/$databaseId/': typeof AppProjectsProjectIdDatabasesDatabaseIdIndexRoute
+  '/projects/$projectId/github_services/$githubServiceId/': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
+  '/projects/$projectId/services/$serviceId/': typeof AppProjectsProjectIdServicesServiceIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/dashboard/new': typeof DashboardNewRoute
-  '/github/callback': typeof GithubCallbackRoute
-  '/sign-in/$': typeof SignInSplatRoute
-  '/sign-up/$': typeof SignUpSplatRoute
-  '/dashboard': typeof DashboardIndexRoute
-  '/sign-in': typeof SignInIndexRoute
-  '/sign-up': typeof SignUpIndexRoute
-  '/projects/$projectId/config': typeof ProjectsProjectIdConfigRoute
-  '/projects/$projectId/edit': typeof ProjectsProjectIdEditRoute
-  '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
-  '/projects/$projectId/databases/new': typeof ProjectsProjectIdDatabasesNewRoute
-  '/projects/$projectId/github_services/new': typeof ProjectsProjectIdGithub_servicesNewRoute
-  '/projects/$projectId/services/new': typeof ProjectsProjectIdServicesNewRoute
-  '/projects/$projectId/databases/$databaseId/edit': typeof ProjectsProjectIdDatabasesDatabaseIdEditRoute
-  '/projects/$projectId/github_services/$githubServiceId/edit': typeof ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
-  '/projects/$projectId/services/$serviceId/edit': typeof ProjectsProjectIdServicesServiceIdEditRoute
-  '/projects/$projectId/databases/$databaseId': typeof ProjectsProjectIdDatabasesDatabaseIdIndexRoute
-  '/projects/$projectId/github_services/$githubServiceId': typeof ProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
-  '/projects/$projectId/services/$serviceId': typeof ProjectsProjectIdServicesServiceIdIndexRoute
+  '/dashboard/new': typeof AppDashboardNewRoute
+  '/github/callback': typeof AppGithubCallbackRoute
+  '/sign-in/$': typeof AppSignInSplatRoute
+  '/sign-up/$': typeof AppSignUpSplatRoute
+  '/dashboard': typeof AppDashboardIndexRoute
+  '/sign-in': typeof AppSignInIndexRoute
+  '/sign-up': typeof AppSignUpIndexRoute
+  '/projects/$projectId/config': typeof AppProjectsProjectIdConfigRoute
+  '/projects/$projectId/edit': typeof AppProjectsProjectIdEditRoute
+  '/projects/$projectId': typeof AppProjectsProjectIdIndexRoute
+  '/projects/$projectId/databases/new': typeof AppProjectsProjectIdDatabasesNewRoute
+  '/projects/$projectId/github_services/new': typeof AppProjectsProjectIdGithub_servicesNewRoute
+  '/projects/$projectId/services/new': typeof AppProjectsProjectIdServicesNewRoute
+  '/projects/$projectId/databases/$databaseId/edit': typeof AppProjectsProjectIdDatabasesDatabaseIdEditRoute
+  '/projects/$projectId/databases/$databaseId/logs': typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRoute
+  '/projects/$projectId/github_services/$githubServiceId/edit': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
+  '/projects/$projectId/github_services/$githubServiceId/logs': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute
+  '/projects/$projectId/services/$serviceId/edit': typeof AppProjectsProjectIdServicesServiceIdEditRoute
+  '/projects/$projectId/services/$serviceId/logs': typeof AppProjectsProjectIdServicesServiceIdLogsRoute
+  '/projects/$projectId/databases/$databaseId': typeof AppProjectsProjectIdDatabasesDatabaseIdIndexRoute
+  '/projects/$projectId/github_services/$githubServiceId': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
+  '/projects/$projectId/services/$serviceId': typeof AppProjectsProjectIdServicesServiceIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/dashboard': typeof DashboardRouteRouteWithChildren
-  '/sign-in': typeof SignInRouteRouteWithChildren
-  '/sign-up': typeof SignUpRouteRouteWithChildren
-  '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
-  '/dashboard/new': typeof DashboardNewRoute
-  '/github/callback': typeof GithubCallbackRoute
-  '/sign-in/$': typeof SignInSplatRoute
-  '/sign-up/$': typeof SignUpSplatRoute
-  '/dashboard/': typeof DashboardIndexRoute
-  '/sign-in/': typeof SignInIndexRoute
-  '/sign-up/': typeof SignUpIndexRoute
-  '/projects/$projectId/config': typeof ProjectsProjectIdConfigRoute
-  '/projects/$projectId/edit': typeof ProjectsProjectIdEditRoute
-  '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
-  '/projects/$projectId/databases/new': typeof ProjectsProjectIdDatabasesNewRoute
-  '/projects/$projectId/github_services/new': typeof ProjectsProjectIdGithub_servicesNewRoute
-  '/projects/$projectId/services/new': typeof ProjectsProjectIdServicesNewRoute
-  '/projects/$projectId/databases/$databaseId/edit': typeof ProjectsProjectIdDatabasesDatabaseIdEditRoute
-  '/projects/$projectId/github_services/$githubServiceId/edit': typeof ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
-  '/projects/$projectId/services/$serviceId/edit': typeof ProjectsProjectIdServicesServiceIdEditRoute
-  '/projects/$projectId/databases/$databaseId/': typeof ProjectsProjectIdDatabasesDatabaseIdIndexRoute
-  '/projects/$projectId/github_services/$githubServiceId/': typeof ProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
-  '/projects/$projectId/services/$serviceId/': typeof ProjectsProjectIdServicesServiceIdIndexRoute
+  '/_app': typeof AppRouteRouteWithChildren
+  '/_app/dashboard': typeof AppDashboardRouteRouteWithChildren
+  '/_app/sign-in': typeof AppSignInRouteRouteWithChildren
+  '/_app/sign-up': typeof AppSignUpRouteRouteWithChildren
+  '/_app/projects/$projectId': typeof AppProjectsProjectIdRouteRouteWithChildren
+  '/_app/dashboard/new': typeof AppDashboardNewRoute
+  '/_app/github/callback': typeof AppGithubCallbackRoute
+  '/_app/sign-in/$': typeof AppSignInSplatRoute
+  '/_app/sign-up/$': typeof AppSignUpSplatRoute
+  '/_app/dashboard/': typeof AppDashboardIndexRoute
+  '/_app/sign-in/': typeof AppSignInIndexRoute
+  '/_app/sign-up/': typeof AppSignUpIndexRoute
+  '/_app/projects/$projectId/config': typeof AppProjectsProjectIdConfigRoute
+  '/_app/projects/$projectId/edit': typeof AppProjectsProjectIdEditRoute
+  '/_app/projects/$projectId/': typeof AppProjectsProjectIdIndexRoute
+  '/_app/projects/$projectId/databases/new': typeof AppProjectsProjectIdDatabasesNewRoute
+  '/_app/projects/$projectId/github_services/new': typeof AppProjectsProjectIdGithub_servicesNewRoute
+  '/_app/projects/$projectId/services/new': typeof AppProjectsProjectIdServicesNewRoute
+  '/_app/projects/$projectId/databases/$databaseId/edit': typeof AppProjectsProjectIdDatabasesDatabaseIdEditRoute
+  '/_app/projects/$projectId/databases/$databaseId/logs': typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRoute
+  '/_app/projects/$projectId/github_services/$githubServiceId/edit': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
+  '/_app/projects/$projectId/github_services/$githubServiceId/logs': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute
+  '/_app/projects/$projectId/services/$serviceId/edit': typeof AppProjectsProjectIdServicesServiceIdEditRoute
+  '/_app/projects/$projectId/services/$serviceId/logs': typeof AppProjectsProjectIdServicesServiceIdLogsRoute
+  '/_app/projects/$projectId/databases/$databaseId/': typeof AppProjectsProjectIdDatabasesDatabaseIdIndexRoute
+  '/_app/projects/$projectId/github_services/$githubServiceId/': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
+  '/_app/projects/$projectId/services/$serviceId/': typeof AppProjectsProjectIdServicesServiceIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -261,8 +301,11 @@ export interface FileRouteTypes {
     | '/projects/$projectId/github_services/new'
     | '/projects/$projectId/services/new'
     | '/projects/$projectId/databases/$databaseId/edit'
+    | '/projects/$projectId/databases/$databaseId/logs'
     | '/projects/$projectId/github_services/$githubServiceId/edit'
+    | '/projects/$projectId/github_services/$githubServiceId/logs'
     | '/projects/$projectId/services/$serviceId/edit'
+    | '/projects/$projectId/services/$serviceId/logs'
     | '/projects/$projectId/databases/$databaseId/'
     | '/projects/$projectId/github_services/$githubServiceId/'
     | '/projects/$projectId/services/$serviceId/'
@@ -283,46 +326,49 @@ export interface FileRouteTypes {
     | '/projects/$projectId/github_services/new'
     | '/projects/$projectId/services/new'
     | '/projects/$projectId/databases/$databaseId/edit'
+    | '/projects/$projectId/databases/$databaseId/logs'
     | '/projects/$projectId/github_services/$githubServiceId/edit'
+    | '/projects/$projectId/github_services/$githubServiceId/logs'
     | '/projects/$projectId/services/$serviceId/edit'
+    | '/projects/$projectId/services/$serviceId/logs'
     | '/projects/$projectId/databases/$databaseId'
     | '/projects/$projectId/github_services/$githubServiceId'
     | '/projects/$projectId/services/$serviceId'
   id:
     | '__root__'
     | '/'
-    | '/dashboard'
-    | '/sign-in'
-    | '/sign-up'
-    | '/projects/$projectId'
-    | '/dashboard/new'
-    | '/github/callback'
-    | '/sign-in/$'
-    | '/sign-up/$'
-    | '/dashboard/'
-    | '/sign-in/'
-    | '/sign-up/'
-    | '/projects/$projectId/config'
-    | '/projects/$projectId/edit'
-    | '/projects/$projectId/'
-    | '/projects/$projectId/databases/new'
-    | '/projects/$projectId/github_services/new'
-    | '/projects/$projectId/services/new'
-    | '/projects/$projectId/databases/$databaseId/edit'
-    | '/projects/$projectId/github_services/$githubServiceId/edit'
-    | '/projects/$projectId/services/$serviceId/edit'
-    | '/projects/$projectId/databases/$databaseId/'
-    | '/projects/$projectId/github_services/$githubServiceId/'
-    | '/projects/$projectId/services/$serviceId/'
+    | '/_app'
+    | '/_app/dashboard'
+    | '/_app/sign-in'
+    | '/_app/sign-up'
+    | '/_app/projects/$projectId'
+    | '/_app/dashboard/new'
+    | '/_app/github/callback'
+    | '/_app/sign-in/$'
+    | '/_app/sign-up/$'
+    | '/_app/dashboard/'
+    | '/_app/sign-in/'
+    | '/_app/sign-up/'
+    | '/_app/projects/$projectId/config'
+    | '/_app/projects/$projectId/edit'
+    | '/_app/projects/$projectId/'
+    | '/_app/projects/$projectId/databases/new'
+    | '/_app/projects/$projectId/github_services/new'
+    | '/_app/projects/$projectId/services/new'
+    | '/_app/projects/$projectId/databases/$databaseId/edit'
+    | '/_app/projects/$projectId/databases/$databaseId/logs'
+    | '/_app/projects/$projectId/github_services/$githubServiceId/edit'
+    | '/_app/projects/$projectId/github_services/$githubServiceId/logs'
+    | '/_app/projects/$projectId/services/$serviceId/edit'
+    | '/_app/projects/$projectId/services/$serviceId/logs'
+    | '/_app/projects/$projectId/databases/$databaseId/'
+    | '/_app/projects/$projectId/github_services/$githubServiceId/'
+    | '/_app/projects/$projectId/services/$serviceId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
-  SignInRouteRoute: typeof SignInRouteRouteWithChildren
-  SignUpRouteRoute: typeof SignUpRouteRouteWithChildren
-  ProjectsProjectIdRouteRoute: typeof ProjectsProjectIdRouteRouteWithChildren
-  GithubCallbackRoute: typeof GithubCallbackRoute
+  AppRouteRoute: typeof AppRouteRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -334,262 +380,315 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dashboard': {
-      id: '/dashboard'
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/dashboard': {
+      id: '/_app/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
-      preLoaderRoute: typeof DashboardRouteRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppDashboardRouteRouteImport
+      parentRoute: typeof AppRouteRoute
     }
-    '/sign-in': {
-      id: '/sign-in'
+    '/_app/sign-in': {
+      id: '/_app/sign-in'
       path: '/sign-in'
       fullPath: '/sign-in'
-      preLoaderRoute: typeof SignInRouteRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppSignInRouteRouteImport
+      parentRoute: typeof AppRouteRoute
     }
-    '/sign-up': {
-      id: '/sign-up'
+    '/_app/sign-up': {
+      id: '/_app/sign-up'
       path: '/sign-up'
       fullPath: '/sign-up'
-      preLoaderRoute: typeof SignUpRouteRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppSignUpRouteRouteImport
+      parentRoute: typeof AppRouteRoute
     }
-    '/dashboard/': {
-      id: '/dashboard/'
+    '/_app/dashboard/': {
+      id: '/_app/dashboard/'
       path: '/'
       fullPath: '/dashboard/'
-      preLoaderRoute: typeof DashboardIndexRouteImport
-      parentRoute: typeof DashboardRouteRoute
+      preLoaderRoute: typeof AppDashboardIndexRouteImport
+      parentRoute: typeof AppDashboardRouteRoute
     }
-    '/dashboard/new': {
-      id: '/dashboard/new'
+    '/_app/dashboard/new': {
+      id: '/_app/dashboard/new'
       path: '/new'
       fullPath: '/dashboard/new'
-      preLoaderRoute: typeof DashboardNewRouteImport
-      parentRoute: typeof DashboardRouteRoute
+      preLoaderRoute: typeof AppDashboardNewRouteImport
+      parentRoute: typeof AppDashboardRouteRoute
     }
-    '/github/callback': {
-      id: '/github/callback'
+    '/_app/github/callback': {
+      id: '/_app/github/callback'
       path: '/github/callback'
       fullPath: '/github/callback'
-      preLoaderRoute: typeof GithubCallbackRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppGithubCallbackRouteImport
+      parentRoute: typeof AppRouteRoute
     }
-    '/projects/$projectId': {
-      id: '/projects/$projectId'
+    '/_app/projects/$projectId': {
+      id: '/_app/projects/$projectId'
       path: '/projects/$projectId'
       fullPath: '/projects/$projectId'
-      preLoaderRoute: typeof ProjectsProjectIdRouteRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppProjectsProjectIdRouteRouteImport
+      parentRoute: typeof AppRouteRoute
     }
-    '/sign-in/': {
-      id: '/sign-in/'
+    '/_app/sign-in/': {
+      id: '/_app/sign-in/'
       path: '/'
       fullPath: '/sign-in/'
-      preLoaderRoute: typeof SignInIndexRouteImport
-      parentRoute: typeof SignInRouteRoute
+      preLoaderRoute: typeof AppSignInIndexRouteImport
+      parentRoute: typeof AppSignInRouteRoute
     }
-    '/sign-in/$': {
-      id: '/sign-in/$'
+    '/_app/sign-in/$': {
+      id: '/_app/sign-in/$'
       path: '/$'
       fullPath: '/sign-in/$'
-      preLoaderRoute: typeof SignInSplatRouteImport
-      parentRoute: typeof SignInRouteRoute
+      preLoaderRoute: typeof AppSignInSplatRouteImport
+      parentRoute: typeof AppSignInRouteRoute
     }
-    '/sign-up/': {
-      id: '/sign-up/'
+    '/_app/sign-up/': {
+      id: '/_app/sign-up/'
       path: '/'
       fullPath: '/sign-up/'
-      preLoaderRoute: typeof SignUpIndexRouteImport
-      parentRoute: typeof SignUpRouteRoute
+      preLoaderRoute: typeof AppSignUpIndexRouteImport
+      parentRoute: typeof AppSignUpRouteRoute
     }
-    '/sign-up/$': {
-      id: '/sign-up/$'
+    '/_app/sign-up/$': {
+      id: '/_app/sign-up/$'
       path: '/$'
       fullPath: '/sign-up/$'
-      preLoaderRoute: typeof SignUpSplatRouteImport
-      parentRoute: typeof SignUpRouteRoute
+      preLoaderRoute: typeof AppSignUpSplatRouteImport
+      parentRoute: typeof AppSignUpRouteRoute
     }
-    '/projects/$projectId/': {
-      id: '/projects/$projectId/'
+    '/_app/projects/$projectId/': {
+      id: '/_app/projects/$projectId/'
       path: '/'
       fullPath: '/projects/$projectId/'
-      preLoaderRoute: typeof ProjectsProjectIdIndexRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdIndexRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/config': {
-      id: '/projects/$projectId/config'
+    '/_app/projects/$projectId/config': {
+      id: '/_app/projects/$projectId/config'
       path: '/config'
       fullPath: '/projects/$projectId/config'
-      preLoaderRoute: typeof ProjectsProjectIdConfigRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdConfigRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/edit': {
-      id: '/projects/$projectId/edit'
+    '/_app/projects/$projectId/edit': {
+      id: '/_app/projects/$projectId/edit'
       path: '/edit'
       fullPath: '/projects/$projectId/edit'
-      preLoaderRoute: typeof ProjectsProjectIdEditRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdEditRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/databases/new': {
-      id: '/projects/$projectId/databases/new'
+    '/_app/projects/$projectId/databases/new': {
+      id: '/_app/projects/$projectId/databases/new'
       path: '/databases/new'
       fullPath: '/projects/$projectId/databases/new'
-      preLoaderRoute: typeof ProjectsProjectIdDatabasesNewRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdDatabasesNewRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/github_services/new': {
-      id: '/projects/$projectId/github_services/new'
+    '/_app/projects/$projectId/github_services/new': {
+      id: '/_app/projects/$projectId/github_services/new'
       path: '/github_services/new'
       fullPath: '/projects/$projectId/github_services/new'
-      preLoaderRoute: typeof ProjectsProjectIdGithub_servicesNewRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdGithub_servicesNewRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/services/new': {
-      id: '/projects/$projectId/services/new'
+    '/_app/projects/$projectId/services/new': {
+      id: '/_app/projects/$projectId/services/new'
       path: '/services/new'
       fullPath: '/projects/$projectId/services/new'
-      preLoaderRoute: typeof ProjectsProjectIdServicesNewRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdServicesNewRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/databases/$databaseId/': {
-      id: '/projects/$projectId/databases/$databaseId/'
+    '/_app/projects/$projectId/databases/$databaseId/': {
+      id: '/_app/projects/$projectId/databases/$databaseId/'
       path: '/databases/$databaseId'
       fullPath: '/projects/$projectId/databases/$databaseId/'
-      preLoaderRoute: typeof ProjectsProjectIdDatabasesDatabaseIdIndexRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdIndexRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/databases/$databaseId/edit': {
-      id: '/projects/$projectId/databases/$databaseId/edit'
+    '/_app/projects/$projectId/databases/$databaseId/edit': {
+      id: '/_app/projects/$projectId/databases/$databaseId/edit'
       path: '/databases/$databaseId/edit'
       fullPath: '/projects/$projectId/databases/$databaseId/edit'
-      preLoaderRoute: typeof ProjectsProjectIdDatabasesDatabaseIdEditRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdEditRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/github_services/$githubServiceId/': {
-      id: '/projects/$projectId/github_services/$githubServiceId/'
+    '/_app/projects/$projectId/databases/$databaseId/logs': {
+      id: '/_app/projects/$projectId/databases/$databaseId/logs'
+      path: '/databases/$databaseId/logs'
+      fullPath: '/projects/$projectId/databases/$databaseId/logs'
+      preLoaderRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
+    }
+    '/_app/projects/$projectId/github_services/$githubServiceId/': {
+      id: '/_app/projects/$projectId/github_services/$githubServiceId/'
       path: '/github_services/$githubServiceId'
       fullPath: '/projects/$projectId/github_services/$githubServiceId/'
-      preLoaderRoute: typeof ProjectsProjectIdGithub_servicesGithubServiceIdIndexRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/github_services/$githubServiceId/edit': {
-      id: '/projects/$projectId/github_services/$githubServiceId/edit'
+    '/_app/projects/$projectId/github_services/$githubServiceId/edit': {
+      id: '/_app/projects/$projectId/github_services/$githubServiceId/edit'
       path: '/github_services/$githubServiceId/edit'
       fullPath: '/projects/$projectId/github_services/$githubServiceId/edit'
-      preLoaderRoute: typeof ProjectsProjectIdGithub_servicesGithubServiceIdEditRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/services/$serviceId/': {
-      id: '/projects/$projectId/services/$serviceId/'
+    '/_app/projects/$projectId/github_services/$githubServiceId/logs': {
+      id: '/_app/projects/$projectId/github_services/$githubServiceId/logs'
+      path: '/github_services/$githubServiceId/logs'
+      fullPath: '/projects/$projectId/github_services/$githubServiceId/logs'
+      preLoaderRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
+    }
+    '/_app/projects/$projectId/services/$serviceId/': {
+      id: '/_app/projects/$projectId/services/$serviceId/'
       path: '/services/$serviceId'
       fullPath: '/projects/$projectId/services/$serviceId/'
-      preLoaderRoute: typeof ProjectsProjectIdServicesServiceIdIndexRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdServicesServiceIdIndexRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
-    '/projects/$projectId/services/$serviceId/edit': {
-      id: '/projects/$projectId/services/$serviceId/edit'
+    '/_app/projects/$projectId/services/$serviceId/edit': {
+      id: '/_app/projects/$projectId/services/$serviceId/edit'
       path: '/services/$serviceId/edit'
       fullPath: '/projects/$projectId/services/$serviceId/edit'
-      preLoaderRoute: typeof ProjectsProjectIdServicesServiceIdEditRouteImport
-      parentRoute: typeof ProjectsProjectIdRouteRoute
+      preLoaderRoute: typeof AppProjectsProjectIdServicesServiceIdEditRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
+    }
+    '/_app/projects/$projectId/services/$serviceId/logs': {
+      id: '/_app/projects/$projectId/services/$serviceId/logs'
+      path: '/services/$serviceId/logs'
+      fullPath: '/projects/$projectId/services/$serviceId/logs'
+      preLoaderRoute: typeof AppProjectsProjectIdServicesServiceIdLogsRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
   }
 }
 
-interface DashboardRouteRouteChildren {
-  DashboardNewRoute: typeof DashboardNewRoute
-  DashboardIndexRoute: typeof DashboardIndexRoute
+interface AppDashboardRouteRouteChildren {
+  AppDashboardNewRoute: typeof AppDashboardNewRoute
+  AppDashboardIndexRoute: typeof AppDashboardIndexRoute
 }
 
-const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
-  DashboardNewRoute: DashboardNewRoute,
-  DashboardIndexRoute: DashboardIndexRoute,
+const AppDashboardRouteRouteChildren: AppDashboardRouteRouteChildren = {
+  AppDashboardNewRoute: AppDashboardNewRoute,
+  AppDashboardIndexRoute: AppDashboardIndexRoute,
 }
 
-const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
-  DashboardRouteRouteChildren,
+const AppDashboardRouteRouteWithChildren =
+  AppDashboardRouteRoute._addFileChildren(AppDashboardRouteRouteChildren)
+
+interface AppSignInRouteRouteChildren {
+  AppSignInSplatRoute: typeof AppSignInSplatRoute
+  AppSignInIndexRoute: typeof AppSignInIndexRoute
+}
+
+const AppSignInRouteRouteChildren: AppSignInRouteRouteChildren = {
+  AppSignInSplatRoute: AppSignInSplatRoute,
+  AppSignInIndexRoute: AppSignInIndexRoute,
+}
+
+const AppSignInRouteRouteWithChildren = AppSignInRouteRoute._addFileChildren(
+  AppSignInRouteRouteChildren,
 )
 
-interface SignInRouteRouteChildren {
-  SignInSplatRoute: typeof SignInSplatRoute
-  SignInIndexRoute: typeof SignInIndexRoute
+interface AppSignUpRouteRouteChildren {
+  AppSignUpSplatRoute: typeof AppSignUpSplatRoute
+  AppSignUpIndexRoute: typeof AppSignUpIndexRoute
 }
 
-const SignInRouteRouteChildren: SignInRouteRouteChildren = {
-  SignInSplatRoute: SignInSplatRoute,
-  SignInIndexRoute: SignInIndexRoute,
+const AppSignUpRouteRouteChildren: AppSignUpRouteRouteChildren = {
+  AppSignUpSplatRoute: AppSignUpSplatRoute,
+  AppSignUpIndexRoute: AppSignUpIndexRoute,
 }
 
-const SignInRouteRouteWithChildren = SignInRouteRoute._addFileChildren(
-  SignInRouteRouteChildren,
+const AppSignUpRouteRouteWithChildren = AppSignUpRouteRoute._addFileChildren(
+  AppSignUpRouteRouteChildren,
 )
 
-interface SignUpRouteRouteChildren {
-  SignUpSplatRoute: typeof SignUpSplatRoute
-  SignUpIndexRoute: typeof SignUpIndexRoute
+interface AppProjectsProjectIdRouteRouteChildren {
+  AppProjectsProjectIdConfigRoute: typeof AppProjectsProjectIdConfigRoute
+  AppProjectsProjectIdEditRoute: typeof AppProjectsProjectIdEditRoute
+  AppProjectsProjectIdIndexRoute: typeof AppProjectsProjectIdIndexRoute
+  AppProjectsProjectIdDatabasesNewRoute: typeof AppProjectsProjectIdDatabasesNewRoute
+  AppProjectsProjectIdGithub_servicesNewRoute: typeof AppProjectsProjectIdGithub_servicesNewRoute
+  AppProjectsProjectIdServicesNewRoute: typeof AppProjectsProjectIdServicesNewRoute
+  AppProjectsProjectIdDatabasesDatabaseIdEditRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdEditRoute
+  AppProjectsProjectIdDatabasesDatabaseIdLogsRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRoute
+  AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
+  AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute
+  AppProjectsProjectIdServicesServiceIdEditRoute: typeof AppProjectsProjectIdServicesServiceIdEditRoute
+  AppProjectsProjectIdServicesServiceIdLogsRoute: typeof AppProjectsProjectIdServicesServiceIdLogsRoute
+  AppProjectsProjectIdDatabasesDatabaseIdIndexRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdIndexRoute
+  AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
+  AppProjectsProjectIdServicesServiceIdIndexRoute: typeof AppProjectsProjectIdServicesServiceIdIndexRoute
 }
 
-const SignUpRouteRouteChildren: SignUpRouteRouteChildren = {
-  SignUpSplatRoute: SignUpSplatRoute,
-  SignUpIndexRoute: SignUpIndexRoute,
-}
-
-const SignUpRouteRouteWithChildren = SignUpRouteRoute._addFileChildren(
-  SignUpRouteRouteChildren,
-)
-
-interface ProjectsProjectIdRouteRouteChildren {
-  ProjectsProjectIdConfigRoute: typeof ProjectsProjectIdConfigRoute
-  ProjectsProjectIdEditRoute: typeof ProjectsProjectIdEditRoute
-  ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
-  ProjectsProjectIdDatabasesNewRoute: typeof ProjectsProjectIdDatabasesNewRoute
-  ProjectsProjectIdGithub_servicesNewRoute: typeof ProjectsProjectIdGithub_servicesNewRoute
-  ProjectsProjectIdServicesNewRoute: typeof ProjectsProjectIdServicesNewRoute
-  ProjectsProjectIdDatabasesDatabaseIdEditRoute: typeof ProjectsProjectIdDatabasesDatabaseIdEditRoute
-  ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute: typeof ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
-  ProjectsProjectIdServicesServiceIdEditRoute: typeof ProjectsProjectIdServicesServiceIdEditRoute
-  ProjectsProjectIdDatabasesDatabaseIdIndexRoute: typeof ProjectsProjectIdDatabasesDatabaseIdIndexRoute
-  ProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute: typeof ProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
-  ProjectsProjectIdServicesServiceIdIndexRoute: typeof ProjectsProjectIdServicesServiceIdIndexRoute
-}
-
-const ProjectsProjectIdRouteRouteChildren: ProjectsProjectIdRouteRouteChildren =
+const AppProjectsProjectIdRouteRouteChildren: AppProjectsProjectIdRouteRouteChildren =
   {
-    ProjectsProjectIdConfigRoute: ProjectsProjectIdConfigRoute,
-    ProjectsProjectIdEditRoute: ProjectsProjectIdEditRoute,
-    ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
-    ProjectsProjectIdDatabasesNewRoute: ProjectsProjectIdDatabasesNewRoute,
-    ProjectsProjectIdGithub_servicesNewRoute:
-      ProjectsProjectIdGithub_servicesNewRoute,
-    ProjectsProjectIdServicesNewRoute: ProjectsProjectIdServicesNewRoute,
-    ProjectsProjectIdDatabasesDatabaseIdEditRoute:
-      ProjectsProjectIdDatabasesDatabaseIdEditRoute,
-    ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute:
-      ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute,
-    ProjectsProjectIdServicesServiceIdEditRoute:
-      ProjectsProjectIdServicesServiceIdEditRoute,
-    ProjectsProjectIdDatabasesDatabaseIdIndexRoute:
-      ProjectsProjectIdDatabasesDatabaseIdIndexRoute,
-    ProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute:
-      ProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute,
-    ProjectsProjectIdServicesServiceIdIndexRoute:
-      ProjectsProjectIdServicesServiceIdIndexRoute,
+    AppProjectsProjectIdConfigRoute: AppProjectsProjectIdConfigRoute,
+    AppProjectsProjectIdEditRoute: AppProjectsProjectIdEditRoute,
+    AppProjectsProjectIdIndexRoute: AppProjectsProjectIdIndexRoute,
+    AppProjectsProjectIdDatabasesNewRoute:
+      AppProjectsProjectIdDatabasesNewRoute,
+    AppProjectsProjectIdGithub_servicesNewRoute:
+      AppProjectsProjectIdGithub_servicesNewRoute,
+    AppProjectsProjectIdServicesNewRoute: AppProjectsProjectIdServicesNewRoute,
+    AppProjectsProjectIdDatabasesDatabaseIdEditRoute:
+      AppProjectsProjectIdDatabasesDatabaseIdEditRoute,
+    AppProjectsProjectIdDatabasesDatabaseIdLogsRoute:
+      AppProjectsProjectIdDatabasesDatabaseIdLogsRoute,
+    AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute:
+      AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute,
+    AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute:
+      AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute,
+    AppProjectsProjectIdServicesServiceIdEditRoute:
+      AppProjectsProjectIdServicesServiceIdEditRoute,
+    AppProjectsProjectIdServicesServiceIdLogsRoute:
+      AppProjectsProjectIdServicesServiceIdLogsRoute,
+    AppProjectsProjectIdDatabasesDatabaseIdIndexRoute:
+      AppProjectsProjectIdDatabasesDatabaseIdIndexRoute,
+    AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute:
+      AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute,
+    AppProjectsProjectIdServicesServiceIdIndexRoute:
+      AppProjectsProjectIdServicesServiceIdIndexRoute,
   }
 
-const ProjectsProjectIdRouteRouteWithChildren =
-  ProjectsProjectIdRouteRoute._addFileChildren(
-    ProjectsProjectIdRouteRouteChildren,
+const AppProjectsProjectIdRouteRouteWithChildren =
+  AppProjectsProjectIdRouteRoute._addFileChildren(
+    AppProjectsProjectIdRouteRouteChildren,
   )
+
+interface AppRouteRouteChildren {
+  AppDashboardRouteRoute: typeof AppDashboardRouteRouteWithChildren
+  AppSignInRouteRoute: typeof AppSignInRouteRouteWithChildren
+  AppSignUpRouteRoute: typeof AppSignUpRouteRouteWithChildren
+  AppProjectsProjectIdRouteRoute: typeof AppProjectsProjectIdRouteRouteWithChildren
+  AppGithubCallbackRoute: typeof AppGithubCallbackRoute
+}
+
+const AppRouteRouteChildren: AppRouteRouteChildren = {
+  AppDashboardRouteRoute: AppDashboardRouteRouteWithChildren,
+  AppSignInRouteRoute: AppSignInRouteRouteWithChildren,
+  AppSignUpRouteRoute: AppSignUpRouteRouteWithChildren,
+  AppProjectsProjectIdRouteRoute: AppProjectsProjectIdRouteRouteWithChildren,
+  AppGithubCallbackRoute: AppGithubCallbackRoute,
+}
+
+const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
+  AppRouteRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  DashboardRouteRoute: DashboardRouteRouteWithChildren,
-  SignInRouteRoute: SignInRouteRouteWithChildren,
-  SignUpRouteRoute: SignUpRouteRouteWithChildren,
-  ProjectsProjectIdRouteRoute: ProjectsProjectIdRouteRouteWithChildren,
-  GithubCallbackRoute: GithubCallbackRoute,
+  AppRouteRoute: AppRouteRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -16,7 +16,7 @@ function wsUrl(path: string) {
   return url.toString();
 }
 
-function useGenericLogStream(wsPath: string, enabled: boolean, deps: unknown[]) {
+function useGenericLogStream(wsPath: string) {
   const [lines, setLines] = useState<string[]>([]);
   const [dropped, setDropped] = useState(0);
   const [status, setStatus] = useState<LogStreamStatus>("connecting");
@@ -32,14 +32,13 @@ function useGenericLogStream(wsPath: string, enabled: boolean, deps: unknown[]) 
   }, []);
 
   useEffect(() => {
-    if (!enabled || !wsPath) return;
-
     stoppedRef.current = false;
     let reconnectTimer: ReturnType<typeof setTimeout>;
 
     async function connect() {
       setStatus("connecting");
       const token = await (window as any).Clerk?.session?.getToken();
+      if (stoppedRef.current) return;
       // Token travels in Sec-WebSocket-Protocol, not the URL, so it never
       // lands in proxy access logs or browser history.
       const ws = new WebSocket(wsUrl(wsPath), token ? ["bearer", token] : undefined);
@@ -87,34 +86,11 @@ function useGenericLogStream(wsPath: string, enabled: boolean, deps: unknown[]) 
       wsRef.current?.close();
       wsRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wsPath, enabled, ...deps]);
+  }, [wsPath]);
 
   return { lines, status, clear, firstLineNumber: dropped + 1 };
 }
 
-export function useLogStream(projectId: string, serviceId: string, enabled: boolean) {
-  const wsPath = `/projects/${projectId}/services/${serviceId}/logs`;
-  return useGenericLogStream(wsPath, enabled, [projectId, serviceId]);
-}
-
-export function useGithubLogStream(projectId: string, githubServiceId: string, enabled: boolean) {
-  const wsPath = `/projects/${projectId}/github_services/${githubServiceId}/logs`;
-  return useGenericLogStream(wsPath, enabled, [projectId, githubServiceId]);
-}
-
-export function usePreviewServiceLogStream(
-  projectId: string,
-  envId: string,
-  sourceId: string,
-  enabled: boolean,
-) {
-  const wsPath = `/projects/${projectId}/preview_environments/${envId}/services/${sourceId}/logs`;
-  return useGenericLogStream(wsPath, enabled, [projectId, envId, sourceId]);
-}
-
-// Lines arrive as {"message": "..."}. Database errors are full of quotes, so
-// show the message itself.
 function logMessage(line: string): string {
   try {
     const { message } = JSON.parse(line);
@@ -124,9 +100,11 @@ function logMessage(line: string): string {
   }
 }
 
-export function useDatabaseLogStream(projectId: string, databaseId: string, enabled: boolean) {
-  const wsPath = `/projects/${projectId}/databases/${databaseId}/logs`;
-  const stream = useGenericLogStream(wsPath, enabled, [projectId, databaseId]);
-  const lines = useMemo(() => stream.lines.map(logMessage), [stream.lines]);
+export function useLogStream(path: string, isDatabase: boolean) {
+  const stream = useGenericLogStream(path);
+  const lines = useMemo(
+    () => (isDatabase ? stream.lines.map(logMessage) : stream.lines),
+    [stream.lines, isDatabase],
+  );
   return { ...stream, lines };
 }

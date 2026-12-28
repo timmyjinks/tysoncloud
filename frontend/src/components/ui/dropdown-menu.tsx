@@ -68,7 +68,7 @@ export function DropdownMenuItem({
       role="menuitem"
       onClick={onClick}
       className={cn(
-        "flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left font-mono text-sm transition-colors",
+        "flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm transition-colors",
         destructive
           ? "text-[var(--color-bad)] hover:bg-[var(--color-bad-soft)]"
           : "text-[var(--color-text)] hover:bg-[var(--color-surface-2)]",

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "@/components/status-dot";
 import { CopyButton } from "@/components/copy-button";
@@ -5,11 +6,11 @@ import { CopyButton } from "@/components/copy-button";
 type MetaRow = {
   label: string;
   value: string;
+  content?: ReactNode;
   mono?: boolean;
   href?: string;
   status?: boolean;
   copyable?: boolean;
-  danger?: boolean;
 };
 
 type ResourceMetaCardProps = {
@@ -18,47 +19,35 @@ type ResourceMetaCardProps = {
 
 export function ResourceMetaCard({ meta }: ResourceMetaCardProps) {
   return (
-    <dl className="divide-y divide-[var(--color-border)] rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
+    <dl className="divide-y divide-[var(--color-border)] border-y border-[var(--color-border)] text-sm">
       {meta.map((row) => (
         <div
           key={row.label}
-          className="flex items-center justify-between gap-4 px-5 py-3.5"
+          className="grid min-h-10 grid-cols-[8rem_minmax(0,1fr)] items-center gap-4 py-1.5 sm:grid-cols-[10rem_minmax(0,1fr)]"
         >
-          <dt className="shrink-0 text-base text-[var(--color-text-faint)]">{row.label}</dt>
-          <dd
-            title={row.value}
-            className={cn(
-              "min-w-0 flex-1 truncate text-right text-base text-[var(--color-text)]",
-              row.mono && "font-mono",
-              row.danger && "text-[var(--color-accent)]",
-            )}
-          >
-            {row.status ? (
-              <span className="flex items-center justify-end gap-1.5 capitalize">
+          <dt className="text-[var(--color-text-faint)]">{row.label}</dt>
+          <dd className={cn("flex items-center gap-2", row.mono && "font-mono")}>
+            {row.content ? (
+              row.content
+            ) : row.status ? (
+              <>
                 <StatusDot status={row.value} />
-                {row.value}
-              </span>
+                <span className="capitalize">{row.value}</span>
+              </>
             ) : row.href ? (
               <a
                 href={row.href}
                 target="_blank"
                 rel="noreferrer"
-                title={row.value}
-                className="truncate text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]"
+                className="min-w-0 wrap-anywhere underline decoration-[var(--color-text-faint)] underline-offset-4 hover:text-[var(--color-accent)]"
               >
                 {row.value}
               </a>
-            ) : row.copyable ? (
-              <span className="flex min-w-0 items-center justify-end gap-2">
-                <span title={row.value} className="min-w-0 truncate text-right">
-                  {row.value}
-                </span>
-                <CopyButton value={row.value} label={`Copy ${row.label}`} className="shrink-0" />
-              </span>
             ) : (
-              <span title={row.value} className="block truncate text-right">
-                {row.value}
-              </span>
+              <span className="min-w-0 wrap-anywhere">{row.value}</span>
+            )}
+            {row.copyable && row.value && (
+              <CopyButton value={row.value} label={`Copy ${row.label}`} className="ml-auto" />
             )}
           </dd>
         </div>

@@ -55,12 +55,17 @@ export function CopyButton({ value, label, className, children }: CopyButtonProp
         onClick={copy}
         aria-label={label ?? `Copy ${value}`}
         className={cn(
-          "group/click flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-2.5 text-left font-mono text-base transition-colors hover:bg-[var(--color-surface-hover)]",
+          "group/click flex w-full cursor-pointer items-center justify-between gap-4 py-2 text-left font-mono text-sm hover:bg-[var(--color-surface)]",
           className,
         )}
       >
         <span className="min-w-0 break-all">{children}</span>
-        <span className="shrink-0 text-[var(--color-text-faint)] opacity-0 transition-opacity group-hover/click:opacity-100">
+        <span
+          className={cn(
+            "shrink-0 text-[var(--color-text-faint)] group-hover/click:opacity-100 group-focus-visible/click:opacity-100",
+            !copied && "opacity-0",
+          )}
+        >
           {copied ? (
             <Check className="h-4 w-4 text-[var(--color-good)]" />
           ) : (
@@ -77,12 +82,12 @@ export function CopyButton({ value, label, className, children }: CopyButtonProp
       onClick={copy}
       aria-label={label ?? `Copy ${value}`}
       className={cn(
-        "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-mono text-xs text-[var(--color-text-faint)] transition-colors hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]",
+        "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 font-sans text-xs text-[var(--color-text-faint)] transition-colors hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]",
         className,
       )}
     >
       {copied ? <Check className="h-3.5 w-3.5 text-[var(--color-good)]" /> : <Copy className="h-3.5 w-3.5" />}
-      {copied ? "Copied" : "Copy"}
+      <span className="max-sm:sr-only">{copied ? "Copied" : "Copy"}</span>
     </button>
   );
 }

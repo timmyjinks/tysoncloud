@@ -5,8 +5,6 @@ const csrfMiddleware = createCsrfMiddleware({
 });
 
 export const startInstance = createStart(() => ({
-  // SPA mode: no SSR, everything renders on the client like the old Vite
-  // SPA. The Node server exists for server functions (runtime envs).
   defaultSsr: false,
   requestMiddleware: [csrfMiddleware],
 }));

@@ -1,37 +1,24 @@
 # TYSONCLOUD frontend
 
-TanStack Router SPA (client-only, Vite) + Clerk auth, replacing the old
-SvelteKit/htmx frontend. Talks to the existing Go backend once it's updated
-for Clerk (see `notes/backend-todo.md`).
+TanStack Start + Clerk auth, talking to the Go backend.
+
+The landing page (`src/routes/index.tsx`) is server-rendered and loads no Clerk
+code, so crawlers get its full HTML. Everything under the pathless
+`src/routes/_app/` layout is client-rendered and `noindex`; that layout owns the
+runtime env, Clerk and TanStack Query providers.
 
 ## Design direction
 
-A blend of three references, applied as one consistent system rather than
-switched per page:
+As little as possible: one column, system fonts, text and hairlines instead of
+cards and icons.
 
-- **Zed** — restraint, precision, an editor's calm.
-- **TigerBeetle** — technical confidence, monospace-as-default, real data
-  over decoration.
-- **Railway** — the deploy-platform information architecture (project →
-  service/database cards, status at a glance).
+- Tokens live in `src/app.css`.
+- Red `#ff4433` is for actions and errors only. Links are underlined.
+- Green and amber are for infra state only.
+- Monospace is for values people copy: IDs, ports, domains, env vars.
 
-Tokens live in `src/app.css`:
-- Background `#08090b`, surfaces `#111214`/`#17181b`, hairline borders,
-  surface-shift elevation (no heavy shadows), generous calm spacing —
-  Railway-inspired structure.
-- One brand accent, red `#ff4433` — used for interactive state only.
-- Status colors (green/amber/red) reserved strictly for real infra state
-  (running/building/failed), never decorative.
-- Type: **JetBrains Mono** for headings, IDs, ports, domains, env vars —
-  **IBM Plex Sans** for paragraph copy.
-- Signature motif: the "terminal strip" — a monospace prompt-style header on
-  resource/data panels (`$ svc-web-01`), tying the UI back to the containers
-  it manages.
-
-The landing page now includes SEO sections rendered client-side (features,
-how-it-works, FAQ) plus matching JSON-LD structured data in `index.html`
-(Organization / WebSite / SoftwareApplication graph + FAQPage), so the
-structured data stays in sync with what's visible on the page.
+`src/lib/site.ts` holds the public URL. Change it together with
+`public/robots.txt` and `public/sitemap.xml`.
 
 ## Getting started
 
@@ -42,8 +29,8 @@ pnpm dev
 ```
 
 `pnpm dev` / `pnpm build` run the TanStack Router Vite plugin, which
-generates `src/routeTree.gen.ts` from the files in `src/routes/` — it's
-gitignored and shouldn't be hand-edited.
+generates `src/routeTree.gen.ts` from the files in `src/routes/`. Commit it, but
+don't edit it by hand: `tsc` runs before Vite in `pnpm build` and needs it current.
 
 ## Structure
 
@@ -51,7 +38,7 @@ gitignored and shouldn't be hand-edited.
 src/
   routes/            file-based routes (see implementation plan §5)
   lib/api/           fetch client + typed query/mutation hooks per resource
-  components/        navbar, resource-card (terminal-strip), delete dialog
+  components/        app header, resource rows, dialogs, log drawer
   components/ui/     shadcn-style primitives, restyled to the token system
   app.css            design tokens + global styles
 ```
@@ -64,10 +51,9 @@ src/
   catches Clerk's own sub-steps — `factor-one`, `reset-password`,
   `sso-callback`, etc. Clerk reads the URL itself to know which step to
   render, so the splat just needs to mount the same `<SignIn/>`.
-- The router only mounts inside `<ClerkLoaded>` (see `main.tsx`). Mounting
-  it earlier means `useAuth().isSignedIn` is briefly `false` while Clerk
-  is still checking the session, which sends a signed-in user to
-  `/sign-in`, which then bounces them right back — a redirect loop.
+- App routes render inside `<ClerkLoaded>` in `_app/route.tsx`. `beforeLoad`
+  guards read `context.auth`, which is `null` until Clerk has loaded; the layout
+  then re-runs them.
 - `ClerkProvider` gets `routerPush`/`routerReplace` wired to
   `router.navigate` so Clerk's internal navigations use the SPA router
   instead of falling back to full `window.location` reloads.

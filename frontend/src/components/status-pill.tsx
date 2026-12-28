@@ -1,9 +1,5 @@
 import { cn } from "@/lib/utils";
 
-/**
- * Shared by services and databases. Anything not recognized falls back to the neutral
- * "in progress" treatment rather than guessing at good/bad.
- */
 function classify(status: string): { label: string; tone: "good" | "bad" | "warn" } {
   const normalized = status.toLowerCase();
   if (normalized === "running") return { label: "Live", tone: "good" };
@@ -18,10 +14,10 @@ export function StatusPill({ status, className }: { status: string; className?: 
   return (
     <span
       className={cn(
-        "inline-block rounded-full px-3 py-1 text-center text-xs font-medium capitalize",
-        tone === "good" && "bg-[var(--color-good-soft)] text-[var(--color-good)]",
-        tone === "bad" && "bg-[var(--color-bad-soft)] text-[var(--color-bad)]",
-        tone === "warn" && "bg-[var(--color-warn-soft)] text-[var(--color-warn)]",
+        "capitalize",
+        tone === "good" && "text-[var(--color-good)]",
+        tone === "bad" && "text-[var(--color-bad)]",
+        tone === "warn" && "text-[var(--color-warn)]",
         className,
       )}
     >

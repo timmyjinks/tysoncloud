@@ -6,6 +6,7 @@ import (
 
 type FeaturesResponse struct {
 	PrivateServices bool `json:"private_services"`
+	PreviousLogs    bool `json:"previous_logs"`
 }
 
 type VolumeResponse struct {

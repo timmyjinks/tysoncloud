@@ -70,7 +70,13 @@ func TestShowsBuildLogs(t *testing.T) {
 			Name: "svc-started", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
 		}}},
 	}
-	app := &Application{Deploy: deploy.NewDeployService(kubernetes.NewKubernetesServiceWithClients("", fake.NewClientset(started), nil, nil))}
+	crashing := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "svc-crashing-1", Namespace: "proj-1", Labels: map[string]string{"app": "svc-crashing"}},
+		Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
+			Name: "svc-crashing", State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}},
+		}}},
+	}
+	app := &Application{Deploy: deploy.NewDeployService(kubernetes.NewKubernetesServiceWithClients("", fake.NewClientset(started, crashing), nil, nil))}
 
 	for _, tt := range []struct {
 		status, name string
@@ -81,6 +87,8 @@ func TestShowsBuildLogs(t *testing.T) {
 		{"", "svc-started", true},
 		{"pending", "svc-new", true},
 		{"pending", "svc-started", false},
+		{"pending", "svc-crashing", false},
+		{"building", "svc-crashing", true},
 		{"running", "svc-started", false},
 		{"failed", "svc-new", false},
 	} {

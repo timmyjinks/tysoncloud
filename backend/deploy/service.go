@@ -15,6 +15,14 @@ func (d *DeployService) GetServiceDiagnosticLogs(ctx context.Context, service Se
 	return d.svc.GetDeploymentDiagnosticLogs(ctx, ServiceToResource(service), lines)
 }
 
+func (d *DeployService) GetServicePreviousLogs(ctx context.Context, service Service, lines chan string) error {
+	return d.svc.GetDeploymentPreviousLogs(ctx, ServiceToResource(service), lines)
+}
+
+func (d *DeployService) IsDown(ctx context.Context, service Service) (bool, error) {
+	return d.svc.IsDown(ctx, ServiceToResource(service))
+}
+
 func (d *DeployService) RunningPod(ctx context.Context, service Service) (string, error) {
 	return d.svc.RunningPod(ctx, ServiceToResource(service))
 }

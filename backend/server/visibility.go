@@ -19,7 +19,7 @@ const msgDomainNotApplied = "We saved your changes, but couldn't update the publ
 // ignores request fields it doesn't know.
 func (app *Application) GetFeatures(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(FeaturesResponse{PrivateServices: true})
+	_ = json.NewEncoder(w).Encode(FeaturesResponse{PrivateServices: true, PreviousLogs: true})
 }
 
 func isPublic(requested *bool) bool {

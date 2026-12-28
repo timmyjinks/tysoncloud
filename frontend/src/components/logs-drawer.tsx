@@ -59,7 +59,7 @@ export function LogsDrawer({ open, onOpenChange, serviceName, lines, status, cle
         role="dialog"
         aria-label={`${serviceName} logs`}
       >
-        <div className="terminal-strip flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface-2)] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface-2)] px-5 py-4">
           <div className="flex items-center gap-2 font-mono text-base">
             <span className="text-[var(--color-text)]">{serviceName}</span>
             <span className="text-[var(--color-text-faint)]">· logs</span>

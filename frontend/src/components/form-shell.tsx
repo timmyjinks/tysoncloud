@@ -36,7 +36,7 @@ export function FormShell({
     <main className="mx-auto max-w-xl px-4 py-10 sm:px-6 lg:px-8">
       <Link
         to={backTo as never}
-        className="font-sans text-base text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
+        className="text-base text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
       >
         ← {backLabel}
       </Link>

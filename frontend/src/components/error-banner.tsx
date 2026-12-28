@@ -33,7 +33,7 @@ export function ErrorBanner({
           <button
             type="button"
             onClick={onRetry}
-            className="mt-2 rounded-md border border-[var(--color-bad)] px-2.5 py-1 font-mono text-xs text-[var(--color-bad)] transition-colors hover:bg-[var(--color-bad)] hover:text-white cursor-pointer"
+            className="mt-2 rounded-md border border-[var(--color-bad)] px-2.5 py-1 text-xs text-[var(--color-bad)] transition-colors hover:bg-[var(--color-bad)] hover:text-[var(--color-bg)] cursor-pointer"
           >
             {retryLabel}
           </button>

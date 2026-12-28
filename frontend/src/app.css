@@ -1,30 +1,9 @@
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap");
 @import "tailwindcss";
 
-/*
-  TYSONCLOUD design tokens
-  ------------------------
-  A deploy platform built on real infrastructure, not a marketing site.
-  The palette and type are drawn from the tools our users already live in —
-  a systems database (TigerBeetle), a deploy platform (Railway) — blended
-  into one consistent warm-dark system rather than switched per page.
-
-  - Fraunces handles headings and the wordmark so the product reads with
-    the same editorial warmth TigerBeetle's docs carry.
-  - JetBrains Mono handles IDs, ports, domains, and env vars so they read
-    like they came from a terminal — because on this product they basically did.
-  - Body copy is IBM Plex Sans — quieter, built for paragraphs.
-  - One accent, red `#ff4433`, handles brand and interactive state. Green
-    is a warm moss reserved strictly for live infra state — never decorative.
-  - Railway-inspired structure: hairline borders, surface-shift elevation
-    (bg -> surface -> surface-2 -> hover), and generous calm spacing. No
-    heavy shadows.
-*/
-
 @theme {
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fraunces", "IBM Plex Sans", ui-sans-serif, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sans);
 
   --color-bg: #100e0b;
   --color-surface: #17140f;
@@ -35,13 +14,13 @@
 
   --color-text: #f4ede1;
   --color-text-muted: #b5ac9d;
-  --color-text-faint: #7c7466;
+  --color-text-faint: #928a7b;
 
-  --color-accent: #ff4433; /* keep the red — warmer than red-600, presence on near-black */
+  --color-accent: #ff4433;
   --color-accent-hover: #e23a2c;
   --color-accent-soft: #ff44331a;
 
-  --color-good: #a3b98a; /* warm moss, TigerBeetle-green for live infra only */
+  --color-good: #a3b98a;
   --color-good-soft: #a3b98a1a;
   --color-bad: #ff4433;
   --color-bad-soft: #ff44331a;
@@ -86,7 +65,7 @@ body {
 
 ::selection {
   background: var(--color-accent);
-  color: white;
+  color: var(--color-bg);
 }
 
 :focus-visible {
@@ -102,8 +81,4 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
-}
-
-.terminal-strip {
-  font-family: var(--font-mono);
 }

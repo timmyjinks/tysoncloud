@@ -9,7 +9,6 @@ type MetaRow = {
   href?: string;
   status?: boolean;
   copyable?: boolean;
-  danger?: boolean;
 };
 
 type ResourceMetaCardProps = {
@@ -30,7 +29,6 @@ export function ResourceMetaCard({ meta }: ResourceMetaCardProps) {
             className={cn(
               "min-w-0 flex-1 truncate text-right text-base text-[var(--color-text)]",
               row.mono && "font-mono",
-              row.danger && "text-[var(--color-accent)]",
             )}
           >
             {row.status ? (
@@ -44,7 +42,7 @@ export function ResourceMetaCard({ meta }: ResourceMetaCardProps) {
                 target="_blank"
                 rel="noreferrer"
                 title={row.value}
-                className="truncate text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]"
+                className="truncate text-[var(--color-text)] underline decoration-[var(--color-text-faint)] underline-offset-4 hover:decoration-[var(--color-text)]"
               >
                 {row.value}
               </a>

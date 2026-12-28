@@ -4,8 +4,6 @@ import { routeTree } from "./routeTree.gen";
 export function getRouter() {
   const router = createRouter({
     routeTree,
-    // `auth` is populated for beforeLoad guards (see lib/auth-ref.ts).
-    context: { auth: undefined! },
     defaultPreload: "intent",
     scrollRestoration: true,
   });

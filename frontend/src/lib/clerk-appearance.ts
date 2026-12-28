@@ -33,10 +33,13 @@ export const clerkAppearance = {
     formFieldInput: {
       backgroundColor: "#100e0b",
       border: "1px solid #3a352b",
-      boxShadow: "none",
+      "&[data-variant][data-variant]": {
+        borderWidth: "1px",
+        boxShadow: "none",
+        outline: "none",
+      },
       "&:focus": {
         borderColor: "#f4ede1",
-        boxShadow: "none",
       },
     },
     formButtonPrimary: {

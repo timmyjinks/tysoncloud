@@ -164,6 +164,7 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 | GET | `/projects/{project_id}/databases/{database_id}/logs` | WebSocket database logs, or why it isn't running yet |
 | GET | `/projects/{project_id}/databases/{database_id}/proxy` | WebSocket tunnel to the database (used by `tysoncloud databases proxy`) |
 | GET | `/databases/{database_id}` | Get database |
+| GET | `/databases/{database_id}/usage` | Data and WAL size in bytes, from CloudNativePG's metrics port (9187). `{"available":false}` if it can't be read. Service volumes have no usage yet |
 | DELETE | `/projects/{project_id}/databases` | Bulk delete databases |
 
 Databases are returned with a `status` read from the cluster (`running`, `pending`, `failed`, or `unknown` when the cluster can't be reached) and, unless healthy, a `status_reason`. Database logs leave out the SQL of logged statements and redact passwords.

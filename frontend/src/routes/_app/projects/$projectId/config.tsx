@@ -52,10 +52,8 @@ function ProjectConfigPage() {
 
   return (
     <FormShell
-      backTo="/projects/$projectId"
-      backLabel="Back to project"
       title="Create from config"
-      description="Define services, databases, and volumes as TOML and create them in one shot. This only creates: if a name is already taken, nothing is changed. To update what exists, or to use ${...} references, run tysoncloud config apply with the CLI."
+      description="Describe services, databases and volumes in TOML. This only creates: if a name is taken, nothing changes. To update what exists or use ${...} references, run tysoncloud config apply."
       onSubmit={(e) => {
         e.preventDefault();
         applyConfig.mutate(
@@ -78,12 +76,12 @@ function ProjectConfigPage() {
     >
       <Textarea
         id="config"
+        aria-label="TOML config"
         value={content}
         onChange={(e) => setContent(e.target.value)}
         spellCheck={false}
         rows={24}
         placeholder={EXAMPLE_TOML}
-        className="text-sm leading-relaxed font-mono"
       />
     </FormShell>
   );

@@ -24,12 +24,6 @@ type PreviewServiceEditDialogProps = {
   onSaved?: () => void;
 };
 
-/**
- * Port + env only editor for preview copies. Previews are ephemeral and
- * managed by the pull request — name/image/domain/branch are intentionally
- * not editable here. Saving goes through the preview endpoint which applies
- * to this preview only and resets on the next sync.
- */
 export function PreviewServiceEditDialog({
   projectId,
   envId,
@@ -66,12 +60,11 @@ export function PreviewServiceEditDialog({
       }}
     >
       <DialogContent>
-        <h3 className="text-lg font-medium text-[var(--color-text)]">
+        <h2 className="text-lg font-semibold">
           Update {service?.serviceName ?? "preview service"}
-        </h3>
+        </h2>
         <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-          Applies to this preview only — the domain can&apos;t be changed here, and edits
-          reset on the next PR sync.
+          Changes apply to this preview only and reset on the next sync.
         </p>
         <form
           className="mt-5 space-y-4"
@@ -113,16 +106,15 @@ export function PreviewServiceEditDialog({
               rows={6}
               className="mt-2 font-mono"
             />
-            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              One <code>KEY=value</code> pair per line. Saving replaces the full set of
-              environment variables with what&apos;s shown here.
+            <p className="mt-1 text-sm text-[var(--color-text-faint)]">
+              One <code>KEY=value</code> per line. Saving replaces the full set.
             </p>
           </div>
           {update.error && (
             <ErrorBanner message={getErrorMessage(update.error)} />
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" type="button" onClick={onClose}>
+            <Button variant="ghost" size="sm" type="button" onClick={onClose}>
               Cancel
             </Button>
             <Button size="sm" type="submit" disabled={!changed || !validPort || update.isPending}>

@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { MoreVertical, Pencil, RefreshCw, Terminal, Trash2 } from "lucide-react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDeleteGithubService, useGithubService, useRedeployGithubService } from "@/lib/api/github";
 import {
   useDeletePreviewService,
@@ -8,15 +7,14 @@ import {
 } from "@/lib/api/previews";
 import { getErrorMessage } from "@/lib/api/client";
 import { ResourceMetaCard } from "@/components/resource-meta-card";
-import { CopyButton } from "@/components/copy-button";
-import { cleanEnvValue, formatEnvLines } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { ErrorBanner } from "@/components/error-banner";
 import { GithubServiceLogsDrawer } from "@/components/github-service-logs-drawer";
 import { PreviewServiceEditDialog } from "@/components/preview-service-edit-dialog";
-import { SERVICE_RESOURCE_LIMITS } from "@/lib/resource-limits";
+import { SERVICE_RESOURCE_SUMMARY } from "@/lib/resource-limits";
+import { DetailActions, DetailPage, PreviewNotice } from "@/components/detail-page";
+import { EnvVars } from "@/components/env-vars";
+import { LoadState } from "@/components/page-body";
 import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/_app/projects/$projectId/github_services/$githubServiceId/")({
@@ -31,8 +29,6 @@ function GithubServiceDetail() {
   const { projectId, githubServiceId } = Route.useParams();
   const { env: previewEnvId } = Route.useSearch();
   const navigate = useNavigate();
-  // Preview copies render from the preview detail API, never the prod
-  // endpoints — the prod handlers are prod-only.
   const previewDetail = useProjectPreviewEnvironment(projectId, previewEnvId ?? null);
   const previewEntry = previewDetail.data?.services.find(
     (s) => s.source_service_id === githubServiceId,
@@ -51,139 +47,62 @@ function GithubServiceDetail() {
     service?.status === "building" || service?.status === "deploying" || redeployGithubService.isPending;
 
   if (previewEnvId) {
-    if (previewDetail.isLoading) {
+    if (previewDetail.isLoading || previewDetail.error || !previewEntry) {
       return (
-        <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-          <p className="text-base text-[var(--color-text-faint)]">Loading preview…</p>
-        </main>
-      );
-    }
-    if (previewDetail.error || !previewEntry) {
-      return (
-        <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-          <ErrorBanner
-            message={
-              previewDetail.error
+        <LoadState
+          label="Loading preview…"
+          error={
+            previewDetail.isLoading
+              ? undefined
+              : previewDetail.error
                 ? getErrorMessage(previewDetail.error)
                 : "We couldn't find that service in this preview environment."
-            }
-            onRetry={() => previewDetail.refetch()}
-            retryLabel="Retry"
-          />
-        </main>
+          }
+          onRetry={() => previewDetail.refetch()}
+        />
       );
     }
 
     return (
-      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-        <Link
-          to="/projects/$projectId"
-          params={{ projectId }}
-          className="text-base text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-        >
-          ← Back to project
-        </Link>
-
-        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-[var(--color-surface-2)] px-5 py-3 text-sm text-[var(--color-text-muted)]">
-          <span>
-            Ephemeral preview {previewEntry.env_name} — managed by the pull request. Edits
-            apply here only and reset on the next sync.
-          </span>
-          {previewEntry.pr_url && (
-            <a
-              href={previewEntry.pr_url}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-[var(--color-text)] underline decoration-[var(--color-text-faint)] underline-offset-4 hover:decoration-[var(--color-text)]"
-            >
-              #{previewEntry.pr} ↗
-            </a>
-          )}
-          <span className="font-mono text-[var(--color-text-faint)]">
-            {previewDetail.data?.namespace}
-          </span>
-        </div>
-
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] pb-4">
-          <h1 className="font-display text-2xl font-semibold tracking-tight">{previewEntry.service_name}</h1>
-          <DropdownMenu
-            trigger={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Service actions"
-                className="h-9 w-9 text-[var(--color-text-muted)]"
-              >
-                <MoreVertical className="h-5 w-5" />
-              </Button>
-            }
-          >
-            <DropdownMenuItem onClick={() => setLogsOpen(true)}>
-              <Terminal className="h-4 w-4" />
-              View logs
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setEditingPreview(true)}>
-              <Pencil className="h-4 w-4" />
-              Update
-            </DropdownMenuItem>
-            <div className="my-1 h-px bg-[var(--color-border)]" aria-hidden="true" />
-            <DropdownMenuItem destructive onClick={() => setConfirmingDelete(true)}>
-              <Trash2 className="h-4 w-4" />
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenu>
-        </div>
-
-        <div className="mt-4">
-          <ResourceMetaCard
-            meta={[
-              { label: "Status", value: previewEntry.status, status: true },
-              { label: "Service ID", value: previewEntry.source_service_id, mono: true },
-              {
-                label: "Repository",
-                value: previewEntry.repo_name,
-                mono: true,
-                href: `https://github.com/${previewEntry.repo_name}`,
-              },
-              { label: "Branch", value: previewEntry.branch || "main", mono: true },
-              {
-                label: "Public domain",
-                value: previewEntry.public === false ? "Off (private)" : previewEntry.hostname,
-                mono: true,
-                href: previewEntry.url || undefined,
-              },
-              { label: "Port", value: String(previewEntry.port), mono: true },
-              { label: "CPU per instance", value: SERVICE_RESOURCE_LIMITS.cpu, mono: true },
-              { label: "Memory per instance", value: SERVICE_RESOURCE_LIMITS.memory, mono: true },
-            ]}
+      <DetailPage
+        title={previewEntry.service_name}
+        notice={
+          <PreviewNotice entry={previewEntry} namespace={previewDetail.data?.namespace}>
+            Changes apply here only and reset on the next sync.
+          </PreviewNotice>
+        }
+        actions={
+          <DetailActions
+            label="Service actions"
+            onLogs={() => setLogsOpen(true)}
+            onUpdate={() => setEditingPreview(true)}
+            onDelete={() => setConfirmingDelete(true)}
           />
-        </div>
+        }
+      >
+        <ResourceMetaCard
+          meta={[
+            { label: "Status", value: previewEntry.status, status: true },
+            {
+              label: "Public domain",
+              value: previewEntry.public === false ? "Off (private)" : previewEntry.hostname,
+              mono: previewEntry.public !== false,
+              href: previewEntry.url || undefined,
+            },
+            {
+              label: "Repository",
+              value: previewEntry.repo_name,
+              mono: true,
+              href: `https://github.com/${previewEntry.repo_name}`,
+            },
+            { label: "Branch", value: previewEntry.branch || "main", mono: true },
+            { label: "Port", value: String(previewEntry.port) },
+            { label: "Limits", value: SERVICE_RESOURCE_SUMMARY },
+            { label: "Service ID", value: previewEntry.source_service_id, mono: true },
+          ]}
+        />
 
-        <section className="mt-8">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-display text-lg font-semibold text-[var(--color-text)]">Environment variables</h2>
-            {Object.keys(previewEntry.env ?? {}).length > 0 && (
-              <CopyButton label="Copy all environment variables" value={formatEnvLines(previewEntry.env)} />
-            )}
-          </div>
-          {Object.keys(previewEntry.env ?? {}).length > 0 ? (
-            <div className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-              {Object.entries(previewEntry.env).map(([key, value]) => (
-                <CopyButton
-                  key={key}
-                  label={`Copy ${key}=${value}`}
-                  value={`${key}=${cleanEnvValue(value)}`}
-                  className="border-t border-[var(--color-border)] first:border-t-0"
-                >
-                  <span className="text-[var(--color-text)]">{key}</span>
-                  <span className="text-[var(--color-text-faint)]">={cleanEnvValue(value)}</span>
-                </CopyButton>
-              ))}
-            </div>
-          ) : (
-            <p className="text-base text-[var(--color-text-faint)]">No environment variables set.</p>
-          )}
-        </section>
+        <EnvVars env={previewEntry.env} />
 
         <DeleteConfirmDialog
           open={confirmingDelete}
@@ -224,146 +143,70 @@ function GithubServiceDetail() {
           onClose={() => setEditingPreview(false)}
           onSaved={() => previewDetail.refetch()}
         />
-      </main>
+      </DetailPage>
     );
   }
 
-  if (error) {
+  if (error || isLoading || !service) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-        <ErrorBanner message={getErrorMessage(error)} onRetry={() => refetch()} retryLabel="Retry" />
-      </main>
-    );
-  }
-
-  if (isLoading || !service) {
-    return (
-      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-        <p className="text-base text-[var(--color-text-faint)]">Loading service…</p>
-      </main>
+      <LoadState
+        label="Loading service…"
+        error={error ? getErrorMessage(error) : undefined}
+        onRetry={() => refetch()}
+      />
     );
   }
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-      <Link
-        to="/projects/$projectId"
-        params={{ projectId }}
-        className="text-base text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-      >
-        ← Back to project
-      </Link>
-
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] pb-4">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">{service.name}</h1>
-        <DropdownMenu
-          trigger={
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Service actions"
-              className="h-9 w-9 text-[var(--color-text-muted)]"
-            >
-              <MoreVertical className="h-5 w-5" />
-            </Button>
+    <DetailPage
+      title={service.name}
+      actions={
+        <DetailActions
+          label="Service actions"
+          onLogs={() => setLogsOpen(true)}
+          onRedeploy={() => {
+            if (isDeploying) return;
+            redeployGithubService.mutate(undefined, { onSuccess: () => setLogsOpen(true) });
+          }}
+          redeploying={isDeploying}
+          onUpdate={() =>
+            navigate({
+              to: "/projects/$projectId/github_services/$githubServiceId/edit",
+              params: { projectId, githubServiceId },
+            })
           }
-        >
-          <DropdownMenuItem onClick={() => setLogsOpen(true)}>
-            <Terminal className="h-4 w-4" />
-            View logs
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => {
-              if (isDeploying) return;
-              redeployGithubService.mutate(undefined, {
-                onSuccess: () => setLogsOpen(true),
-              });
-            }}
-          >
-            <RefreshCw className="h-4 w-4" />
-            {isDeploying ? "Redeploying…" : "Redeploy"}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() =>
-              navigate({
-                to: "/projects/$projectId/github_services/$githubServiceId/edit",
-                params: { projectId, githubServiceId },
-              })
-            }
-          >
-            <Pencil className="h-4 w-4" />
-            Update
-          </DropdownMenuItem>
-          <div className="my-1 h-px bg-[var(--color-border)]" aria-hidden="true" />
-          <DropdownMenuItem destructive onClick={() => setConfirmingDelete(true)}>
-            <Trash2 className="h-4 w-4" />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenu>
-      </div>
-
-      <div className="mt-4">
-        {redeployGithubService.error && (
-          <div className="mb-4">
-            <ErrorBanner message={getErrorMessage(redeployGithubService.error)} />
-          </div>
-        )}
-        <ResourceMetaCard
-          meta={[
-            { label: "Status", value: service.status, status: true },
-            { label: "Service ID", value: service.id, mono: true },
-            {
-              label: "Repository",
-              value: service.repo_name,
-              mono: true,
-              href: `https://github.com/${service.repo_name}`,
-            },
-            { label: "Branch", value: service.branch || "main", mono: true },
-            { label: "Root directory", value: service.root_dir || ".", mono: true },
-            {
-              label: "Public domain",
-              value: service.public === false ? "Off (private)" : service.public_domain,
-              mono: true,
-              href: service.public === false ? undefined : `https://${service.public_domain}`,
-            },
-            {
-              label: "Private domain",
-              value: service.private_domain,
-              mono: true,
-              copyable: true,
-            },
-            { label: "Port", value: String(service.port), mono: true },
-            { label: "CPU per instance", value: SERVICE_RESOURCE_LIMITS.cpu, mono: true },
-            { label: "Memory per instance", value: SERVICE_RESOURCE_LIMITS.memory, mono: true },
-          ]}
+          onDelete={() => setConfirmingDelete(true)}
         />
-      </div>
+      }
+    >
+      {redeployGithubService.error && (
+        <ErrorBanner className="mb-4" message={getErrorMessage(redeployGithubService.error)} />
+      )}
+      <ResourceMetaCard
+        meta={[
+          { label: "Status", value: service.status, status: true },
+          {
+            label: "Public domain",
+            value: service.public === false ? "Off (private)" : service.public_domain,
+            mono: service.public !== false,
+            href: service.public === false ? undefined : `https://${service.public_domain}`,
+          },
+          { label: "Private domain", value: service.private_domain, mono: true, copyable: true },
+          {
+            label: "Repository",
+            value: service.repo_name,
+            mono: true,
+            href: `https://github.com/${service.repo_name}`,
+          },
+          { label: "Branch", value: service.branch || "main", mono: true },
+          { label: "Root directory", value: service.root_dir || ".", mono: true },
+          { label: "Port", value: String(service.port) },
+          { label: "Limits", value: SERVICE_RESOURCE_SUMMARY },
+          { label: "Service ID", value: service.id, mono: true },
+        ]}
+      />
 
-      <section className="mt-8">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-display text-lg font-semibold text-[var(--color-text)]">Environment variables</h2>
-          {Object.keys(service.env ?? {}).length > 0 && (
-            <CopyButton label="Copy all environment variables" value={formatEnvLines(service.env)} />
-          )}
-        </div>
-        {Object.keys(service.env ?? {}).length > 0 ? (
-          <div className="overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-            {Object.entries(service.env).map(([key, value]) => (
-              <CopyButton
-                key={key}
-                label={`Copy ${key}=${value}`}
-                value={`${key}=${cleanEnvValue(value)}`}
-                className="border-t border-[var(--color-border)] first:border-t-0"
-              >
-                <span className="text-[var(--color-text)]">{key}</span>
-                <span className="text-[var(--color-text-faint)]">={cleanEnvValue(value)}</span>
-              </CopyButton>
-            ))}
-          </div>
-        ) : (
-          <p className="text-base text-[var(--color-text-faint)]">No environment variables set.</p>
-        )}
-      </section>
+      <EnvVars env={service.env} />
 
       <DeleteConfirmDialog
         open={confirmingDelete}
@@ -386,6 +229,6 @@ function GithubServiceDetail() {
         githubServiceId={service.id}
         serviceName={service.name}
       />
-    </main>
+    </DetailPage>
   );
 }

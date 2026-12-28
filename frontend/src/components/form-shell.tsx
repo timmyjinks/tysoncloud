@@ -1,15 +1,15 @@
-import * as React from "react";
+import type { FormEventHandler, ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Button } from "@/components/ui/button";
+import { ErrorBanner } from "@/components/error-banner";
+import { PageBody } from "@/components/page-body";
 import { PageHeader } from "@/components/page-header";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 interface FormShellProps {
-  backTo: string;
-  backLabel?: string;
   title: string;
   description?: string;
-  onSubmit: React.FormEventHandler;
-  children: React.ReactNode;
+  onSubmit: FormEventHandler;
+  children: ReactNode;
   error?: string | null;
   errorIssues?: { line?: number | null; message: string }[];
   pending?: boolean;
@@ -19,8 +19,6 @@ interface FormShellProps {
 }
 
 export function FormShell({
-  backTo,
-  backLabel = "Back",
   title,
   description,
   onSubmit,
@@ -33,47 +31,38 @@ export function FormShell({
   cancelTo,
 }: FormShellProps) {
   return (
-    <main className="mx-auto max-w-xl px-4 py-10 sm:px-6 lg:px-8">
-      <Link
-        to={backTo as never}
-        className="text-base text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-      >
-        ← {backLabel}
-      </Link>
-      <div className="mt-5">
+    <PageBody>
+      <div className="max-w-xl">
         <PageHeader title={title} description={description} />
-      </div>
 
-      <form className="space-y-6 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-7" onSubmit={onSubmit}>
-        {children}
+        <form className="space-y-6" onSubmit={onSubmit}>
+          {children}
 
-        {error && (
-          <div className="rounded-md border border-[var(--color-bad)] bg-[var(--color-bad-soft)] p-3">
-            <p className="text-base text-[var(--color-bad)]">{error}</p>
-            {errorIssues?.length ? (
-              <ul className="mt-2 space-y-1 text-sm text-[var(--color-bad)]">
-                {errorIssues.map((issue, i) => (
-                  <li key={i}>
-                    {issue.line != null && <span className="font-mono">line {issue.line}: </span>}
-                    {issue.message}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        )}
+          {error && (
+            <ErrorBanner message={error}>
+              {errorIssues?.length ? (
+                <ul className="space-y-1">
+                  {errorIssues.map((issue, i) => (
+                    <li key={i}>
+                      {issue.line != null && <span className="font-mono">line {issue.line}: </span>}
+                      {issue.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </ErrorBanner>
+          )}
 
-        <div className="flex gap-3 border-t border-[var(--color-border)] pt-5">
-          <Button type="submit" disabled={pending}>
-            {pending ? pendingLabel : submitLabel}
-          </Button>
-          <Link to={cancelTo as never}>
-            <Button type="button" variant="outline">
-              Cancel
+          <div className="flex gap-2 pt-2">
+            <Button type="submit" disabled={pending}>
+              {pending ? pendingLabel : submitLabel}
             </Button>
-          </Link>
-        </div>
-      </form>
-    </main>
+            <Link to={cancelTo as never} className={buttonVariants({ variant: "ghost" })}>
+              Cancel
+            </Link>
+          </div>
+        </form>
+      </div>
+    </PageBody>
   );
 }

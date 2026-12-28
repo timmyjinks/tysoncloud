@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDatabase, useUpdateDatabase } from "@/lib/api/databases";
 import { getErrorMessage } from "@/lib/api/client";
-import { ErrorBanner } from "@/components/error-banner";
 import { FormShell } from "@/components/form-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LoadState } from "@/components/page-body";
 import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/_app/projects/$projectId/databases/$databaseId/edit")({
@@ -28,30 +28,18 @@ function EditDatabasePage() {
     setStorageGB(String(database.storage));
   }, [database]);
 
-  if (error) {
+  if (error || isLoading || !database) {
     return (
-      <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 lg:px-8">
-        <ErrorBanner
-          message={getErrorMessage(error)}
-          onRetry={() => refetch()}
-          retryLabel="Retry"
-        />
-      </main>
-    );
-  }
-
-  if (isLoading || !database) {
-    return (
-      <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 lg:px-8">
-        <p className="text-sm text-[var(--color-text-faint)]">Loading database…</p>
-      </main>
+      <LoadState
+        label="Loading database…"
+        error={error ? getErrorMessage(error) : undefined}
+        onRetry={() => refetch()}
+      />
     );
   }
 
   return (
     <FormShell
-      backTo="/projects/$projectId/databases/$databaseId"
-      backLabel="Back to database"
       title="Update database"
       onSubmit={(e) => {
         e.preventDefault();
@@ -92,7 +80,7 @@ function EditDatabasePage() {
           required
           value={storageGB}
           onChange={(e) => setStorageGB(e.target.value)}
-          className="mt-2 font-mono"
+          className="mt-2"
         />
       </div>
     </FormShell>

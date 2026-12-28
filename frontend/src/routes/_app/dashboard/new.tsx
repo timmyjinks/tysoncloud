@@ -19,10 +19,7 @@ function NewProjectPage() {
 
   return (
     <FormShell
-      backTo="/dashboard"
-      backLabel="Back to dashboard"
       title="New project"
-      description="Create a project to deploy services and databases into."
       onSubmit={(e) => {
         e.preventDefault();
         createProject.mutate({ name }, { onSuccess: () => navigate({ to: "/dashboard" }) });

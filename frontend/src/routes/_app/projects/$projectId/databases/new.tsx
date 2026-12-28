@@ -24,10 +24,7 @@ function NewDatabasePage() {
 
   return (
     <FormShell
-      backTo="/projects/$projectId"
-      backLabel="Back to project"
       title="New database"
-      description="Provision a managed database for this project."
       onSubmit={(e) => {
         e.preventDefault();
         createDatabase.mutate(
@@ -68,7 +65,7 @@ function NewDatabasePage() {
           required
           value={storageGB}
           onChange={(e) => setStorageGB(e.target.value)}
-          className="mt-2 font-mono"
+          className="mt-2"
         />
       </div>
     </FormShell>

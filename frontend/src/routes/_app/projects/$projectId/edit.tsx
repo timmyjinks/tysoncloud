@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useProject, useUpdateProject } from "@/lib/api/projects";
 import { getErrorMessage } from "@/lib/api/client";
-import { ErrorBanner } from "@/components/error-banner";
 import { FormShell } from "@/components/form-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LoadState } from "@/components/page-body";
 import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/_app/projects/$projectId/edit")({
@@ -26,30 +26,18 @@ function EditProjectPage() {
     setName(project.name);
   }, [project]);
 
-  if (error) {
+  if (error || isLoading || !project) {
     return (
-      <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 lg:px-8">
-        <ErrorBanner
-          message={getErrorMessage(error)}
-          onRetry={() => refetch()}
-          retryLabel="Retry"
-        />
-      </main>
-    );
-  }
-
-  if (isLoading || !project) {
-    return (
-      <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 lg:px-8">
-        <p className="text-sm text-[var(--color-text-faint)]">Loading project…</p>
-      </main>
+      <LoadState
+        label="Loading project…"
+        error={error ? getErrorMessage(error) : undefined}
+        onRetry={() => refetch()}
+      />
     );
   }
 
   return (
     <FormShell
-      backTo="/projects/$projectId"
-      backLabel="Back to project"
       title="Rename project"
       onSubmit={(e) => {
         e.preventDefault();

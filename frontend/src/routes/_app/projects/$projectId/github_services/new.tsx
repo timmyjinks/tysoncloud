@@ -1,15 +1,17 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ExternalLink, Github, Lock, RefreshCw, Search, X } from "lucide-react";
+import { Check } from "lucide-react";
 import { useCreateGithubService, useGithubApp, useGithubConnections, useGithubRepos } from "@/lib/api/github";
 import { getErrorMessage } from "@/lib/api/client";
 import { FormShell } from "@/components/form-shell";
-import { PublicDomainField } from "@/components/public-domain-field";
+import { DomainField } from "@/components/domain-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorBanner } from "@/components/error-banner";
 import { SERVICE_RESOURCE_LIMITS } from "@/lib/resource-limits";
+import { toSubdomain } from "@/lib/domain";
+import { cn } from "@/lib/utils";
 import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/_app/projects/$projectId/github_services/new")({
@@ -66,10 +68,7 @@ function NewGithubServicePage() {
 
   return (
     <FormShell
-      backTo="/projects/$projectId"
-      backLabel="Back to project"
       title="New GitHub service"
-      description="Build and deploy a container from a GitHub repository."
       onSubmit={(e) => {
         e.preventDefault();
         if (!repo || !repoId) {
@@ -77,15 +76,7 @@ function NewGithubServicePage() {
           return;
         }
         setRepoError(null);
-        const trimmed = domain.trim();
-        const toPayload = (raw: string): string | undefined => {
-          let v = raw.trim();
-          if (!v) return undefined;
-          if (v.startsWith("tc-")) v = v.slice(3);
-          if (v.includes(".")) v = v.split(".")[0]!;
-          return v;
-        };
-        const payloadDomain = isPublic ? toPayload(trimmed) : undefined;
+        const payloadDomain = isPublic ? toSubdomain(domain) : undefined;
         createGithubService.mutate(
           {
             name,
@@ -107,8 +98,6 @@ function NewGithubServicePage() {
       pendingLabel="Deploying…"
       cancelTo="/projects/$projectId"
     >
-      {!hasConnection && <ErrorBanner message="No GitHub connection found. Connect GitHub from the sidebar Integrations section." />}
-
       <div>
         <Label htmlFor="name">Service name</Label>
         <Input
@@ -122,133 +111,92 @@ function NewGithubServicePage() {
       </div>
 
       <div>
-        <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="repo-filter">Repository</Label>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => refetchRepos()}
-              disabled={reposLoading || reposFetching || !hasConnection}
-              className="inline-flex cursor-pointer items-center gap-1 rounded p-1 text-xs text-[var(--color-text-faint)] hover:text-[var(--color-text)] disabled:cursor-default disabled:opacity-50"
-              title="Refresh repository list"
-              aria-label="Refresh repository list"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${reposFetching ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
-            <a
-              href={configureUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex cursor-pointer items-center gap-1 rounded p-1 text-xs text-[var(--color-text-faint)] hover:text-[var(--color-accent)]"
-              title="Add or remove repository access in GitHub (opens in a new tab)"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Configure GitHub App
-            </a>
-          </div>
-        </div>
-        <p className="mt-1 text-xs text-[var(--color-text-faint)]">
-          Opens GitHub in a new tab — Save there, come back here, and hit Refresh.
-        </p>
-        {reposLoading ? (
+        <Label htmlFor="repo-filter">Repository</Label>
+        {!hasConnection ? (
+          <p className="mt-2 text-sm text-[var(--color-text-muted)]">
+            Connect GitHub from the top bar to choose a repository.
+          </p>
+        ) : reposLoading ? (
           <p className="mt-2 text-sm text-[var(--color-text-faint)]">Loading repositories…</p>
         ) : reposError ? (
-          <>
-            <ErrorBanner className="mt-2" message={getErrorMessage(reposError)} />
-            <p className="mt-2 text-xs text-[var(--color-text-muted)]">
-              Missing a repo?{" "}
-              <a href={configureUrl} target="_blank" rel="noreferrer" className="cursor-pointer underline hover:text-[var(--color-accent)]">
-                Configure the GitHub App
-              </a>{" "}
-              to grant access, then hit Refresh.
-            </p>
-          </>
-        ) : repos.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--color-text-faint)]">
-            No repositories found.{" "}
-            <a href={configureUrl} target="_blank" rel="noreferrer" className="cursor-pointer underline hover:text-[var(--color-accent)]">
-              Configure the GitHub App
-            </a>{" "}
-            to grant access, then hit Refresh.
-          </p>
+          <ErrorBanner className="mt-2" message={getErrorMessage(reposError)} />
         ) : (
-          <>
-            <div className="relative mt-2">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-faint)]" />
+          repos.length > 0 && (
+            <>
               <Input
                 id="repo-filter"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder="Search repositories…"
-                className="pl-9"
+                placeholder="Search repositories"
+                className="mt-2"
               />
-            </div>
-
-            {repo && (
-              <div className="mt-3 flex items-center justify-between rounded-md border border-[var(--color-accent)] bg-[var(--color-accent-soft)] px-3 py-2">
-                <span className="flex items-center gap-2 text-sm">
-                  <Github className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
-                  <span className="font-mono font-medium text-[var(--color-accent)]">{repo}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRepo("");
-                    setRepoId("");
-                  }}
-                  className="cursor-pointer rounded p-1 text-[var(--color-accent)] hover:bg-black/5"
-                  aria-label="Clear selected repository"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-
-            <div className="mt-2 overflow-hidden rounded-md border border-[var(--color-border)] bg-[var(--color-surface)]">
-              <div className="max-h-64 overflow-y-auto divide-y divide-[var(--color-border)]">
-                {filteredRepos.length === 0 ? (
-                  <p className="px-3 py-8 text-center text-sm text-[var(--color-text-faint)]">
-                    No matches.{" "}
-                    <a href={configureUrl} target="_blank" rel="noreferrer" className="cursor-pointer underline hover:text-[var(--color-accent)]">
-                      Configure the GitHub App
-                    </a>{" "}
-                    if the repo was just added.
-                  </p>
-                ) : (
-                  filteredRepos.map((r) => {
-                    const selected = repo === r.full_name;
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => {
-                          setRepo(r.full_name);
-                          setRepoId(String(r.id));
-                          setRepoError(null);
-                        }}
-                        className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm transition-colors hover:bg-[var(--color-surface-2)] ${selected ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]" : "text-[var(--color-text)]"}`}
-                      >
+              <div className="mt-2 max-h-64 divide-y divide-[var(--color-border)] overflow-y-auto border-y border-[var(--color-border)]">
+                {filteredRepos.map((r) => {
+                  const selected = repo === r.full_name;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setRepo(r.full_name);
+                        setRepoId(String(r.id));
+                        setRepoError(null);
+                      }}
+                      className={cn(
+                        "flex w-full cursor-pointer items-center justify-between gap-3 py-2 text-left text-sm hover:text-[var(--color-text)]",
+                        selected
+                          ? "font-medium text-[var(--color-text)]"
+                          : "text-[var(--color-text-muted)]",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Check className={cn("h-4 w-4 shrink-0", !selected && "invisible")} />
                         <span className="truncate font-mono">{r.full_name}</span>
-                        <span className="ml-2 inline-flex shrink-0 items-center gap-1 text-xs text-[var(--color-text-faint)]">
-                          {r.private && <Lock className="h-3 w-3" />}
-                          {r.private ? "private" : "public"}
-                        </span>
-                      </button>
-                    );
-                  })
+                      </span>
+                      <span className="shrink-0 pr-3 text-[var(--color-text-faint)]">
+                        {r.private ? "private" : "public"}
+                      </span>
+                    </button>
+                  );
+                })}
+                {filteredRepos.length === 0 && (
+                  <p className="py-2 text-sm text-[var(--color-text-faint)]">No matches.</p>
                 )}
               </div>
-              <div className="border-t border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-2 text-xs text-[var(--color-text-faint)]">
-                {filteredRepos.length} of {repos.length} repositories
-                {repo ? " · selected" : ""}
-              </div>
-            </div>
-          </>
+            </>
+          )
         )}
-        {repoError && <p className="mt-2 text-xs text-red-500">{repoError}</p>}
-        {!repo && !reposLoading && !reposError && repos.length > 0 && (
-          <p className="mt-2 text-xs text-[var(--color-text-muted)]">Select a repository from the list above.</p>
+        {repoError && <p className="mt-2 text-sm text-[var(--color-bad)]">{repoError}</p>}
+        {hasConnection && !reposLoading && (
+          <p className="mt-2 text-sm text-[var(--color-text-faint)]">
+            {repo ? (
+              <>
+                Selected <span className="font-mono text-[var(--color-text)]">{repo}</span>.{" "}
+              </>
+            ) : (
+              repos.length === 0 && !reposError && "No repositories found. "
+            )}
+            Missing one?{" "}
+            <a
+              href={configureUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-4 hover:text-[var(--color-text)]"
+            >
+              Give access on GitHub
+            </a>
+            , then{" "}
+            <button
+              type="button"
+              onClick={() => refetchRepos()}
+              disabled={reposFetching}
+              className="cursor-pointer underline underline-offset-4 hover:text-[var(--color-text)] disabled:cursor-default"
+            >
+              {reposFetching ? "refreshing…" : "refresh"}
+            </button>
+            .
+          </p>
         )}
       </div>
 
@@ -258,12 +206,11 @@ function NewGithubServicePage() {
           id="root_dir"
           value={rootDir}
           onChange={(e) => setRootDir(e.target.value)}
-          placeholder="/ (repository root)"
+          placeholder="."
           className="mt-2 font-mono"
         />
-        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-          Leave empty for the repository root, or enter a subdirectory (e.g.{" "}
-          <code className="font-mono">apps/web</code>).
+        <p className="mt-1 text-sm text-[var(--color-text-faint)]">
+          Optional. A subdirectory such as <code className="font-mono">apps/web</code>.
         </p>
       </div>
 
@@ -276,8 +223,8 @@ function NewGithubServicePage() {
           placeholder="main"
           className="mt-2 font-mono"
         />
-        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-          Branch to build and deploy from. Pushes to this branch will auto-redeploy.
+        <p className="mt-1 text-sm text-[var(--color-text-faint)]">
+          Pushes to this branch redeploy the service.
         </p>
       </div>
 
@@ -289,58 +236,17 @@ function NewGithubServicePage() {
           required
           value={port}
           onChange={(e) => setPort(e.target.value)}
-          className="mt-2 font-mono"
+          className="mt-2"
         />
       </div>
 
-      <PublicDomainField checked={isPublic} onChange={setIsPublic} />
-
-      <div hidden={!isPublic}>
-        <Label htmlFor="domain">Custom domain</Label>
-        {domain.trim().includes(".") ? (
-          <Input
-            id="domain"
-            value={domain}
-            onChange={(e) => setDomain(e.target.value)}
-            placeholder="my-app.example.com"
-            className="mt-2 font-mono"
-            aria-describedby="domain-help domain-preview"
-          />
-        ) : (
-          <div className="mt-2 flex items-center">
-            <span className="rounded-l-md border border-r-0 border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-mono text-[var(--color-text-muted)]">
-              tc-
-            </span>
-            <Input
-              id="domain"
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-              placeholder="my-app"
-              className="rounded-none font-mono"
-              aria-describedby="domain-help domain-preview"
-            />
-            <span className="rounded-r-md border border-l-0 border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-mono text-[var(--color-text-muted)]">
-              .tysonjenkins.dev
-            </span>
-          </div>
-        )}
-        <p id="domain-help" className="mt-1 text-xs text-[var(--color-text-muted)]">
-          Optional. Leave blank for an auto-generated domain.
-        </p>
-        <p id="domain-preview" className="mt-1 text-xs text-[var(--color-text-faint)]">
-          Preview:{" "}
-          <code className="font-mono">
-            https://
-            {(() => {
-              let v = domain.trim();
-              if (!v) return "tc-my-app.tysonjenkins.dev";
-              if (v.startsWith("tc-")) v = v.slice(3);
-              if (v.includes(".")) v = v.split(".")[0]!;
-              return `tc-${v}.tysonjenkins.dev`;
-            })()}
-          </code>
-        </p>
-      </div>
+      <DomainField
+        isPublic={isPublic}
+        onPublicChange={setIsPublic}
+        domain={domain}
+        onDomainChange={setDomain}
+        hint="Optional. Leave it empty for an automatic domain."
+      />
 
       <div>
         <Label htmlFor="env">Environment variables</Label>
@@ -352,17 +258,15 @@ function NewGithubServicePage() {
           rows={5}
           className="mt-2"
         />
-        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-          One <code>KEY=value</code> pair per line. Optional.
+        <p className="mt-1 text-sm text-[var(--color-text-faint)]">
+          Optional. One <code>KEY=value</code> per line.
         </p>
       </div>
 
-      <p className="text-xs text-[var(--color-text-muted)]">
-        Each instance gets up to <code className="font-mono">{SERVICE_RESOURCE_LIMITS.cpu}</code> and{" "}
-        <code className="font-mono">{SERVICE_RESOURCE_LIMITS.memory}</code> of memory. Pushes to the branch will auto-redeploy.
+      <p className="text-sm text-[var(--color-text-faint)]">
+        Each instance gets up to {SERVICE_RESOURCE_LIMITS.cpu} and {SERVICE_RESOURCE_LIMITS.memory} of
+        memory.
       </p>
-
-
     </FormShell>
   );
 }

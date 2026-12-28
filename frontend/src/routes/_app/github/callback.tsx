@@ -1,9 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@clerk/clerk-react";
 import { useCreateGithubConnection, useGithubApp } from "@/lib/api/github";
 import { getErrorMessage } from "@/lib/api/client";
-import { ErrorBanner } from "@/components/error-banner";
+import { FullPageMessage } from "@/components/full-page-message";
 import { Button } from "@/components/ui/button";
 import { pageHead } from "@/lib/site";
 
@@ -120,126 +120,107 @@ function GithubCallbackPage() {
     );
   }, [isLoaded, isSignedIn, installation_id, state, code, createConnection, navigate]);
 
+  const popup = isPopup();
+  const closeButton = popup && (
+    <Button variant="outline" onClick={() => forceClose()}>
+      Close window
+    </Button>
+  );
+
   if (!installation_id) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-semibold text-[var(--color-text)]">GitHub callback</h1>
-        <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-          No installation ID was provided. Try installing the app again from the project page.
-        </p>
-        <Button className="mt-6" onClick={() => navigate({ to: "/dashboard" })}>
-          Back to dashboard
-        </Button>
-      </main>
+      <CallbackMessage
+        title="GitHub wasn't connected"
+        actions={<Button onClick={() => navigate({ to: "/dashboard" })}>Back to dashboard</Button>}
+      >
+        GitHub didn't send an installation ID. Try connecting again from the top bar.
+      </CallbackMessage>
     );
   }
 
   if (hasOpener()) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-semibold text-[var(--color-text)]">Connecting GitHub…</h1>
-        <p className="mt-2 text-sm text-[var(--color-text-muted)]">Installation ID: {installation_id}</p>
-        <p className="mt-4 text-sm text-[var(--color-text-faint)]">Finishing in parent window…</p>
-        <p className="mt-2 text-sm text-[var(--color-text-faint)]">If this window does not close, click below.</p>
-        <Button
-          className="mt-6"
-          onClick={() => {
-            notifyOpener(installation_id!);
-            forceClose();
-          }}
-        >
-          Close window
-        </Button>
-      </main>
-    );
-  }
-
-  if (isPopup()) {
-    if (!isLoaded) {
-      return (
-        <main className="mx-auto max-w-xl px-4 py-16 text-center">
-          <h1 className="font-display text-2xl font-semibold text-[var(--color-text)]">Connecting GitHub…</h1>
-          <p className="mt-2 text-sm text-[var(--color-text-muted)]">Installation ID: {installation_id}</p>
-          <p className="mt-4 text-sm text-[var(--color-text-faint)]">Loading…</p>
-          <Button className="mt-6" onClick={() => forceClose()}>
+      <CallbackMessage
+        title="Connecting GitHub…"
+        actions={
+          <Button
+            variant="outline"
+            onClick={() => {
+              notifyOpener(installation_id);
+              forceClose();
+            }}
+          >
             Close window
           </Button>
-        </main>
-      );
-    }
-    if (!isSignedIn) {
-      return (
-        <main className="mx-auto max-w-xl px-4 py-16 text-center">
-          <h1 className="font-display text-2xl font-semibold text-[var(--color-text)]">Sign in required</h1>
-          <p className="mt-2 text-sm text-[var(--color-text-muted)]">Please sign in to complete the GitHub connection.</p>
-          <Button className="mt-6" onClick={() => navigate({ to: "/sign-in" })}>
-            Sign in
-          </Button>
-        </main>
-      );
-    }
-    return (
-      <main className="mx-auto max-w-xl px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-semibold text-[var(--color-text)]">Connecting GitHub…</h1>
-        <p className="mt-2 text-sm text-[var(--color-text-muted)]">Installation ID: {installation_id}</p>
-        {createConnection.isPending && <p className="mt-4 text-sm text-[var(--color-text-faint)]">Saving connection…</p>}
-        {createConnection.isSuccess && <p className="mt-4 text-sm text-[var(--color-text-faint)]">Connected. Closing…</p>}
-        {createConnection.isSuccess && (
-          <Button className="mt-6" onClick={() => forceClose()}>
-            Close window
-          </Button>
-        )}
-        {createConnection.isError && (
-          <ErrorBanner className="mt-6" message={getErrorMessage(createConnection.error)} />
-        )}
-        {createConnection.isError && (
-          <div className="mt-4 flex justify-center gap-2">
-            <Button onClick={restartInstall} disabled={!githubApp?.install_url}>Try again</Button>
-            <Button variant="outline" onClick={() => forceClose()}>
-              Close window
-            </Button>
-          </div>
-        )}
-      </main>
+        }
+      >
+        This window should close by itself.
+      </CallbackMessage>
     );
   }
 
   if (!isLoaded) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-semibold text-[var(--color-text)]">Connecting GitHub…</h1>
-        <p className="mt-2 text-sm text-[var(--color-text-muted)]">Installation ID: {installation_id}</p>
-        <p className="mt-4 text-sm text-[var(--color-text-faint)]">Loading…</p>
-      </main>
+      <CallbackMessage title="Connecting GitHub…" actions={closeButton}>
+        Loading…
+      </CallbackMessage>
     );
   }
 
   if (!isSignedIn) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-16 text-center">
-        <h1 className="font-display text-2xl font-semibold text-[var(--color-text)]">Sign in required</h1>
-        <p className="mt-2 text-sm text-[var(--color-text-muted)]">Please sign in to complete the GitHub connection.</p>
-        <Button className="mt-6" onClick={() => navigate({ to: "/sign-in" })}>
-          Sign in
-        </Button>
-      </main>
+      <CallbackMessage
+        title="Sign in required"
+        actions={<Button onClick={() => navigate({ to: "/sign-in" })}>Sign in</Button>}
+      >
+        Sign in to finish connecting GitHub.
+      </CallbackMessage>
     );
   }
 
+  if (createConnection.isError) {
+    return (
+      <CallbackMessage
+        title="GitHub wasn't connected"
+        actions={
+          <>
+            <Button onClick={restartInstall} disabled={!githubApp?.install_url}>
+              Try again
+            </Button>
+            {closeButton}
+          </>
+        }
+      >
+        <span role="alert" className="text-[var(--color-bad)]">
+          {getErrorMessage(createConnection.error)}
+        </span>
+      </CallbackMessage>
+    );
+  }
+
+  if (createConnection.isSuccess) {
+    return (
+      <CallbackMessage title="GitHub connected" actions={closeButton}>
+        {popup ? "You can close this window." : "Taking you back…"}
+      </CallbackMessage>
+    );
+  }
+
+  return <CallbackMessage title="Connecting GitHub…">Saving the connection…</CallbackMessage>;
+}
+
+type CallbackMessageProps = {
+  title: string;
+  actions?: ReactNode;
+  children: ReactNode;
+};
+
+function CallbackMessage({ title, actions, children }: CallbackMessageProps) {
   return (
-    <main className="mx-auto max-w-xl px-4 py-16 text-center">
-      <h1 className="font-display text-2xl font-semibold text-[var(--color-text)]">Connecting GitHub…</h1>
-      <p className="mt-2 text-sm text-[var(--color-text-muted)]">Installation ID: {installation_id}</p>
-      {createConnection.isPending && <p className="mt-4 text-sm text-[var(--color-text-faint)]">Saving connection…</p>}
-      {createConnection.isSuccess && <p className="mt-4 text-sm text-[var(--color-text-faint)]">Connected.</p>}
-      {createConnection.isError && (
-        <ErrorBanner className="mt-6" message={getErrorMessage(createConnection.error)} />
-      )}
-      {createConnection.isError && (
-        <Button className="mt-4" onClick={restartInstall} disabled={!githubApp?.install_url}>
-          Try again
-        </Button>
-      )}
-    </main>
+    <FullPageMessage>
+      <h1 className="text-xl font-semibold text-[var(--color-text)]">{title}</h1>
+      <p className="mt-2">{children}</p>
+      {actions && <div className="mt-6 flex justify-center gap-2">{actions}</div>}
+    </FullPageMessage>
   );
 }

@@ -3,12 +3,13 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useGithubService, useUpdateGithubService } from "@/lib/api/github";
 import { getErrorMessage } from "@/lib/api/client";
 import { formatEnvLines } from "@/lib/utils";
-import { ErrorBanner } from "@/components/error-banner";
 import { FormShell } from "@/components/form-shell";
-import { PublicDomainField } from "@/components/public-domain-field";
+import { DomainField } from "@/components/domain-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { LoadState } from "@/components/page-body";
+import { savedSubdomain, toSubdomain } from "@/lib/domain";
 import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/_app/projects/$projectId/github_services/$githubServiceId/edit")({
@@ -29,56 +30,32 @@ function EditGithubServicePage() {
   const [domain, setDomain] = useState("");
   const [env, setEnv] = useState("");
 
-  function extractDomainMiddle(publicDomain: string): string {
-    let v = publicDomain.trim();
-    if (!v.startsWith("tc-")) return "";
-    v = v.slice(3);
-    if (v.includes(".")) v = v.split(".")[0]!;
-    return v;
-  }
-
-  function toPayloadDomain(raw: string): string | null {
-    let v = raw.trim();
-    if (!v) return null;
-    if (v.startsWith("tc-")) v = v.slice(3);
-    if (v.includes(".")) v = v.split(".")[0]!;
-    return v;
-  }
-
   useEffect(() => {
     if (!service) return;
     setName(service.name);
     setPort(String(service.port));
     setIsPublic(service.public !== false);
-    setDomain(extractDomainMiddle(service.public_domain ?? ""));
+    setDomain(savedSubdomain(service.public_domain));
     setEnv(formatEnvLines(service.env ?? {}));
   }, [service]);
 
-  if (error) {
+  if (error || isLoading || !service) {
     return (
-      <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 lg:px-8">
-        <ErrorBanner message={getErrorMessage(error)} onRetry={() => refetch()} retryLabel="Retry" />
-      </main>
-    );
-  }
-
-  if (isLoading || !service) {
-    return (
-      <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 lg:px-8">
-        <p className="text-sm text-[var(--color-text-faint)]">Loading service…</p>
-      </main>
+      <LoadState
+        label="Loading service…"
+        error={error ? getErrorMessage(error) : undefined}
+        onRetry={() => refetch()}
+      />
     );
   }
 
   return (
     <FormShell
-      backTo="/projects/$projectId/github_services/$githubServiceId"
-      backLabel="Back to service"
       title="Update GitHub service"
       onSubmit={(e) => {
         e.preventDefault();
-        // While private the field is hidden, so send the saved domain to keep it reserved.
-        const payloadDomain = toPayloadDomain(isPublic ? domain : extractDomainMiddle(service.public_domain ?? ""));
+        const payloadDomain =
+          toSubdomain(isPublic ? domain : savedSubdomain(service.public_domain)) ?? null;
         const trimmedBranch = branch.trim();
         updateGithubService.mutate(
           {
@@ -105,11 +82,16 @@ function EditGithubServicePage() {
       pendingLabel="Saving…"
       cancelTo="/projects/$projectId/github_services/$githubServiceId"
     >
-      <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-2 text-sm text-[var(--color-text-muted)]">
-        Repository <span className="font-mono text-[var(--color-text)]">{service.repo_name}</span> · root{" "}
-        <span className="font-mono text-[var(--color-text)]">{service.root_dir}</span> cannot be changed after creation.
-        Changing the branch will rebuild and redeploy.
-      </div>
+      <p className="text-sm text-[var(--color-text-muted)]">
+        Builds <span className="font-mono text-[var(--color-text)]">{service.repo_name}</span>
+        {service.root_dir && service.root_dir !== "." && (
+          <>
+            {" "}
+            in <span className="font-mono text-[var(--color-text)]">{service.root_dir}</span>
+          </>
+        )}
+        , which can't be changed. A new branch rebuilds and redeploys.
+      </p>
 
       <div>
         <Label htmlFor="name">Service name</Label>
@@ -125,8 +107,8 @@ function EditGithubServicePage() {
           placeholder={service.branch || "main"}
           className="mt-2 font-mono"
         />
-        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-          Branch to build and deploy from. Pushes to this branch will auto-redeploy.
+        <p className="mt-1 text-sm text-[var(--color-text-faint)]">
+          Pushes to this branch redeploy the service.
         </p>
       </div>
 
@@ -138,58 +120,17 @@ function EditGithubServicePage() {
           required
           value={port}
           onChange={(e) => setPort(e.target.value)}
-          className="mt-2 font-mono"
+          className="mt-2"
         />
       </div>
 
-      <PublicDomainField checked={isPublic} onChange={setIsPublic} />
-
-      <div hidden={!isPublic}>
-        <Label htmlFor="domain">Custom domain</Label>
-        {domain.trim().includes(".") ? (
-          <Input
-            id="domain"
-            value={domain}
-            onChange={(e) => setDomain(e.target.value)}
-            placeholder="my-app.example.com"
-            className="mt-2 font-mono"
-            aria-describedby="domain-help domain-preview"
-          />
-        ) : (
-          <div className="mt-2 flex items-center">
-            <span className="rounded-l-md border border-r-0 border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-mono text-[var(--color-text-muted)]">
-              tc-
-            </span>
-            <Input
-              id="domain"
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-              placeholder="my-app"
-              className="rounded-none font-mono"
-              aria-describedby="domain-help domain-preview"
-            />
-            <span className="rounded-r-md border border-l-0 border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-mono text-[var(--color-text-muted)]">
-              .tysonjenkins.dev
-            </span>
-          </div>
-        )}
-        <p id="domain-help" className="mt-1 text-xs text-[var(--color-text-muted)]">
-          Optional. Clear to revert to auto-generated domain.
-        </p>
-        <p id="domain-preview" className="mt-1 text-xs text-[var(--color-text-faint)]">
-          Preview:{" "}
-          <code className="font-mono">
-            https://
-            {(() => {
-              let v = domain.trim();
-              if (!v) return "(auto domain)";
-              if (v.startsWith("tc-")) v = v.slice(3);
-              if (v.includes(".")) v = v.split(".")[0]!;
-              return `tc-${v}.tysonjenkins.dev`;
-            })()}
-          </code>
-        </p>
-      </div>
+      <DomainField
+        isPublic={isPublic}
+        onPublicChange={setIsPublic}
+        domain={domain}
+        onDomainChange={setDomain}
+        hint="Clear it to go back to an automatic domain."
+      />
 
       <div>
         <Label htmlFor="env">Environment variables</Label>
@@ -201,8 +142,8 @@ function EditGithubServicePage() {
           rows={5}
           className="mt-2"
         />
-        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-          One <code>KEY=value</code> pair per line. Saving replaces the full set.
+        <p className="mt-1 text-sm text-[var(--color-text-faint)]">
+          One <code>KEY=value</code> per line. Saving replaces the full set.
         </p>
       </div>
     </FormShell>

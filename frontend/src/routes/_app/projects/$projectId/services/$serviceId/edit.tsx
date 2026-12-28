@@ -3,12 +3,13 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useService, useUpdateService } from "@/lib/api/services";
 import { getErrorMessage } from "@/lib/api/client";
 import { formatEnvLines } from "@/lib/utils";
-import { ErrorBanner } from "@/components/error-banner";
 import { FormShell } from "@/components/form-shell";
-import { PublicDomainField } from "@/components/public-domain-field";
+import { DomainField } from "@/components/domain-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { LoadState } from "@/components/page-body";
+import { savedSubdomain, toSubdomain } from "@/lib/domain";
 import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/_app/projects/$projectId/services/$serviceId/edit")({
@@ -29,64 +30,33 @@ function EditServicePage() {
   const [domain, setDomain] = useState("");
   const [env, setEnv] = useState("");
 
-  function extractDomainMiddle(publicDomain: string): string {
-    let v = publicDomain.trim();
-    // Only prefill if it looks like a custom domain (tc-<name>.tysonjenkins.dev)
-    // Auto domains (e.g. svc-xxx...) should leave the field blank to avoid
-    // treating auto as custom and causing duplicate checks on save.
-    if (!v.startsWith("tc-")) return "";
-    v = v.slice(3);
-    if (v.includes(".")) v = v.split(".")[0]!;
-    return v;
-  }
-
-  function toPayloadDomain(raw: string): string | null {
-    let v = raw.trim();
-    if (!v) return null;
-    if (v.startsWith("tc-")) v = v.slice(3);
-    if (v.includes(".")) v = v.split(".")[0]!;
-    return v;
-  }
-
   useEffect(() => {
     if (!service) return;
     setName(service.name);
     setImage(service.image);
     setPort(String(service.port));
     setIsPublic(service.public !== false);
-    setDomain(extractDomainMiddle(service.public_domain ?? ""));
+    setDomain(savedSubdomain(service.public_domain));
     setEnv(formatEnvLines(service.env ?? {}));
   }, [service]);
 
-  if (error) {
+  if (error || isLoading || !service) {
     return (
-      <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 lg:px-8">
-        <ErrorBanner
-          message={getErrorMessage(error)}
-          onRetry={() => refetch()}
-          retryLabel="Retry"
-        />
-      </main>
-    );
-  }
-
-  if (isLoading || !service) {
-    return (
-      <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 lg:px-8">
-        <p className="text-sm text-[var(--color-text-faint)]">Loading service…</p>
-      </main>
+      <LoadState
+        label="Loading service…"
+        error={error ? getErrorMessage(error) : undefined}
+        onRetry={() => refetch()}
+      />
     );
   }
 
   return (
     <FormShell
-      backTo="/projects/$projectId/services/$serviceId"
-      backLabel="Back to service"
       title="Update service"
       onSubmit={(e) => {
         e.preventDefault();
-        // While private the field is hidden, so send the saved domain to keep it reserved.
-        const payloadDomain = toPayloadDomain(isPublic ? domain : extractDomainMiddle(service.public_domain ?? ""));
+        const payloadDomain =
+          toSubdomain(isPublic ? domain : savedSubdomain(service.public_domain)) ?? null;
         updateService.mutate(
           {
             name,
@@ -142,60 +112,17 @@ function EditServicePage() {
           required
           value={port}
           onChange={(e) => setPort(e.target.value)}
-          className="mt-2 font-mono"
+          className="mt-2"
         />
       </div>
 
-      <PublicDomainField checked={isPublic} onChange={setIsPublic} />
-
-      <div hidden={!isPublic}>
-        <Label htmlFor="domain">Custom domain</Label>
-        {domain.trim().includes(".") ? (
-          <Input
-            id="domain"
-            value={domain}
-            onChange={(e) => setDomain(e.target.value)}
-            placeholder="my-app.example.com"
-            className="mt-2 font-mono"
-            aria-describedby="domain-help domain-preview"
-          />
-        ) : (
-          <div className="mt-2 flex items-center">
-            <span className="rounded-l-md border border-r-0 border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-mono text-[var(--color-text-muted)]">
-              tc-
-            </span>
-            <Input
-              id="domain"
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-              placeholder="my-app"
-              className="rounded-none font-mono"
-              aria-describedby="domain-help domain-preview"
-            />
-            <span className="rounded-r-md border border-l-0 border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-mono text-[var(--color-text-muted)]">
-              .tysonjenkins.dev
-            </span>
-          </div>
-        )}
-        <p id="domain-help" className="mt-1 text-xs text-[var(--color-text-muted)]">
-          Optional. Clear to revert to auto-generated domain. Type a short name (e.g.{" "}
-          <code className="font-mono">my-app</code>) for <code className="font-mono">tc-my-app.tysonjenkins.dev</code>{" "}
-          or a full domain like <code className="font-mono">my-app.example.com</code>.
-        </p>
-        <p id="domain-preview" className="mt-1 text-xs text-[var(--color-text-faint)]">
-          Preview:{" "}
-          <code className="font-mono">
-            https://
-            {(() => {
-              let v = domain.trim();
-              if (!v) return "(auto domain)";
-              if (v.startsWith("tc-")) v = v.slice(3);
-              if (v.includes(".")) v = v.split(".")[0]!;
-              return `tc-${v}.tysonjenkins.dev`;
-            })()}
-          </code>
-        </p>
-      </div>
+      <DomainField
+        isPublic={isPublic}
+        onPublicChange={setIsPublic}
+        domain={domain}
+        onDomainChange={setDomain}
+        hint="Clear it to go back to an automatic domain."
+      />
 
       <div>
         <Label htmlFor="env">Environment variables</Label>
@@ -207,9 +134,8 @@ function EditServicePage() {
           rows={5}
           className="mt-2"
         />
-        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-          One <code>KEY=value</code> pair per line. Saving replaces the full set of environment
-          variables with what's shown here.
+        <p className="mt-1 text-sm text-[var(--color-text-faint)]">
+          One <code>KEY=value</code> per line. Saving replaces the full set.
         </p>
       </div>
     </FormShell>

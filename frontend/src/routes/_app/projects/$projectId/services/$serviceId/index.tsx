@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
-import { ServiceLogsDrawer } from "@/components/service-logs-drawer";
 import { ErrorBanner } from "@/components/error-banner";
 import { PreviewServiceEditDialog } from "@/components/preview-service-edit-dialog";
 import { SERVICE_RESOURCE_SUMMARY } from "@/lib/resource-limits";
@@ -57,7 +56,6 @@ function ServiceDetail() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [mountPath, setMountPath] = useState("");
   const [storageGB, setStorageGB] = useState("5");
-  const [logsOpen, setLogsOpen] = useState(false);
   const [editingPreview, setEditingPreview] = useState(false);
 
   if (previewEnvId) {
@@ -88,7 +86,8 @@ function ServiceDetail() {
         actions={
           <DetailActions
             label="Service actions"
-            onLogs={() => setLogsOpen(true)}
+            logsTo={`/projects/${projectId}/services/${serviceId}/logs`}
+            env={previewEnvId}
             onUpdate={() => setEditingPreview(true)}
             onDelete={() => setConfirmingDelete(true)}
           />
@@ -123,15 +122,6 @@ function ServiceDetail() {
               onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }),
             })
           }
-        />
-
-        <ServiceLogsDrawer
-          open={logsOpen}
-          onOpenChange={setLogsOpen}
-          projectId={projectId}
-          serviceId={previewEntry.source_service_id}
-          serviceName={previewEntry.service_name}
-          preview={{ envId: previewEnvId, sourceId: previewEntry.source_service_id }}
         />
 
         <PreviewServiceEditDialog
@@ -170,7 +160,7 @@ function ServiceDetail() {
       actions={
         <DetailActions
           label="Service actions"
-          onLogs={() => setLogsOpen(true)}
+          logsTo={`/projects/${projectId}/services/${serviceId}/logs`}
           onUpdate={() =>
             navigate({
               to: "/projects/$projectId/services/$serviceId/edit",
@@ -279,14 +269,6 @@ function ServiceDetail() {
             onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }),
           })
         }
-      />
-
-      <ServiceLogsDrawer
-        open={logsOpen}
-        onOpenChange={setLogsOpen}
-        projectId={projectId}
-        serviceId={service.id}
-        serviceName={service.name}
       />
     </DetailPage>
   );

@@ -9,7 +9,6 @@ import { getErrorMessage } from "@/lib/api/client";
 import { ResourceMetaCard } from "@/components/resource-meta-card";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { ErrorBanner } from "@/components/error-banner";
-import { GithubServiceLogsDrawer } from "@/components/github-service-logs-drawer";
 import { PreviewServiceEditDialog } from "@/components/preview-service-edit-dialog";
 import { SERVICE_RESOURCE_SUMMARY } from "@/lib/resource-limits";
 import { DetailActions, DetailPage, PreviewNotice } from "@/components/detail-page";
@@ -41,7 +40,6 @@ function GithubServiceDetail() {
   const deletePreview = useDeletePreviewService(projectId, previewEnvId ?? "");
   const redeployGithubService = useRedeployGithubService(projectId, githubServiceId);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [logsOpen, setLogsOpen] = useState(false);
   const [editingPreview, setEditingPreview] = useState(false);
   const isDeploying =
     service?.status === "building" || service?.status === "deploying" || redeployGithubService.isPending;
@@ -74,7 +72,8 @@ function GithubServiceDetail() {
         actions={
           <DetailActions
             label="Service actions"
-            onLogs={() => setLogsOpen(true)}
+            logsTo={`/projects/${projectId}/github_services/${githubServiceId}/logs`}
+            env={previewEnvId}
             onUpdate={() => setEditingPreview(true)}
             onDelete={() => setConfirmingDelete(true)}
           />
@@ -118,15 +117,6 @@ function GithubServiceDetail() {
           }
         />
 
-        <GithubServiceLogsDrawer
-          open={logsOpen}
-          onOpenChange={setLogsOpen}
-          projectId={projectId}
-          githubServiceId={previewEntry.source_service_id}
-          serviceName={previewEntry.service_name}
-          preview={{ envId: previewEnvId, sourceId: previewEntry.source_service_id }}
-        />
-
         <PreviewServiceEditDialog
           projectId={projectId}
           envId={previewEnvId}
@@ -163,10 +153,16 @@ function GithubServiceDetail() {
       actions={
         <DetailActions
           label="Service actions"
-          onLogs={() => setLogsOpen(true)}
+          logsTo={`/projects/${projectId}/github_services/${githubServiceId}/logs`}
           onRedeploy={() => {
             if (isDeploying) return;
-            redeployGithubService.mutate(undefined, { onSuccess: () => setLogsOpen(true) });
+            redeployGithubService.mutate(undefined, {
+              onSuccess: () =>
+                navigate({
+                  to: "/projects/$projectId/github_services/$githubServiceId/logs",
+                  params: { projectId, githubServiceId },
+                }),
+            });
           }}
           redeploying={isDeploying}
           onUpdate={() =>
@@ -220,14 +216,6 @@ function GithubServiceDetail() {
             onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }),
           })
         }
-      />
-
-      <GithubServiceLogsDrawer
-        open={logsOpen}
-        onOpenChange={setLogsOpen}
-        projectId={projectId}
-        githubServiceId={service.id}
-        serviceName={service.name}
       />
     </DetailPage>
   );

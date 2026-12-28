@@ -1,24 +1,18 @@
 import { useEffect, useRef } from "react";
 import { ArrowDown } from "lucide-react";
-import { cn } from "@/lib/utils";
-import type { LogStreamStatus } from "@/lib/logs/use-log-stream";
 
 type LogViewerProps = {
-  lines: string[];
-  status: LogStreamStatus;
-  firstLineNumber: number;
+  lines: { number: number; text: string }[];
+  emptyText: string;
   autoscroll: boolean;
   onAutoscrollChange: (value: boolean) => void;
-  className?: string;
 };
 
 export function LogViewer({
   lines,
-  status,
-  firstLineNumber,
+  emptyText,
   autoscroll,
   onAutoscrollChange,
-  className,
 }: LogViewerProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -38,27 +32,25 @@ export function LogViewer({
   }
 
   return (
-    <div className={cn("relative flex min-h-0 flex-1 flex-col", className)}>
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={scrollRef}
+        role="log"
+        aria-label="Log output"
+        aria-live="off"
+        tabIndex={0}
         onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto bg-[var(--color-bg)] px-5 py-4 font-mono text-sm leading-relaxed text-[var(--color-text-muted)]"
+        className="min-h-0 flex-1 overflow-y-auto py-4 font-mono text-sm leading-relaxed text-[var(--color-text-muted)]"
       >
         {lines.length === 0 ? (
-          <p className="text-[var(--color-text-faint)]">
-            {status === "connecting"
-              ? "connecting to log stream…"
-              : status === "closed" || status === "error"
-                ? "couldn't reach the log stream — retrying…"
-                : "no output yet"}
-          </p>
+          <p className="text-[var(--color-text-faint)]">{emptyText}</p>
         ) : (
-          lines.map((line, i) => (
-            <div key={firstLineNumber + i} className="whitespace-pre-wrap break-all">
+          lines.map((line) => (
+            <div key={line.number} className="whitespace-pre-wrap break-all">
               <span className="mr-3 select-none text-[var(--color-text-faint)]">
-                {String(firstLineNumber + i).padStart(4, "0")}
+                {String(line.number).padStart(4, "0")}
               </span>
-              {line || "\u00A0"}
+              {line.text || "\u00A0"}
             </div>
           ))
         )}

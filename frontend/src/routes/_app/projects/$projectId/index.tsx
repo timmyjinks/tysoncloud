@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   Database as DatabaseIcon,
@@ -40,6 +40,9 @@ import type { Service, Database, GithubService } from "@/lib/api/types";
 import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/_app/projects/$projectId/")({
+  validateSearch: (search: Record<string, unknown>): { env?: string } => ({
+    env: typeof search.env === "string" ? search.env : undefined,
+  }),
   head: pageHead("Project"),
   component: ProjectDetail,
 });
@@ -88,9 +91,17 @@ function ProjectDetail() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingBulk, setPendingBulk] = useState<Resource[] | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
-  // Environment scope: production is the live resource list below; any other
-  // value is a preview env id whose service copies replace it.
-  const [selectedEnv, setSelectedEnv] = useState("production");
+  const { env: selectedEnv = "production" } = Route.useSearch();
+  const setSelectedEnv = useCallback(
+    (env: string) =>
+      navigate({
+        to: "/projects/$projectId",
+        params: { projectId },
+        search: { env: env === "production" ? undefined : env },
+        replace: true,
+      }),
+    [navigate, projectId],
+  );
   const [editingPreview, setEditingPreview] = useState<PreviewEditTarget>(null);
   const [pendingPreview, setPendingPreview] = useState<{
     id: string;
@@ -114,7 +125,7 @@ function ProjectDetail() {
     ) {
       setSelectedEnv("production");
     }
-  }, [previewDetail.error, selectedEnv]);
+  }, [previewDetail.error, selectedEnv, setSelectedEnv]);
   const selectedPreviewEnv = previewDetail.data ?? null;
   const isPreviewMode = selectedEnv !== "production";
   const deletePreview = useDeletePreviewService(

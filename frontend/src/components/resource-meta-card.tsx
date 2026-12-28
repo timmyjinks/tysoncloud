@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "@/components/status-dot";
 import { CopyButton } from "@/components/copy-button";
@@ -5,6 +6,7 @@ import { CopyButton } from "@/components/copy-button";
 type MetaRow = {
   label: string;
   value: string;
+  content?: ReactNode;
   mono?: boolean;
   href?: string;
   status?: boolean;
@@ -25,7 +27,9 @@ export function ResourceMetaCard({ meta }: ResourceMetaCardProps) {
         >
           <dt className="text-[var(--color-text-faint)]">{row.label}</dt>
           <dd className={cn("flex items-center gap-2", row.mono && "font-mono")}>
-            {row.status ? (
+            {row.content ? (
+              row.content
+            ) : row.status ? (
               <>
                 <StatusDot status={row.value} />
                 <span className="capitalize">{row.value}</span>

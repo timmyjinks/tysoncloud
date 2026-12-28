@@ -8,11 +8,10 @@ import {
 import { getErrorMessage } from "@/lib/api/client";
 import { ResourceMetaCard } from "@/components/resource-meta-card";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
-import { DatabaseLogsDrawer } from "@/components/database-logs-drawer";
 import { DetailActions, DetailPage, PreviewNotice } from "@/components/detail-page";
 import { EnvVars } from "@/components/env-vars";
+import { StorageMeter } from "@/components/storage-meter";
 import { LoadState } from "@/components/page-body";
-import { formatBytes } from "@/lib/utils";
 import { pageHead } from "@/lib/site";
 
 export const Route = createFileRoute("/_app/projects/$projectId/databases/$databaseId/")({
@@ -39,7 +38,6 @@ function DatabaseDetail() {
   const deleteDatabase = useDeleteDatabase(projectId);
   const deletePreview = useDeletePreviewService(projectId, previewEnvId ?? "");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [logsOpen, setLogsOpen] = useState(false);
 
   if (previewEnvId) {
     if (previewDetail.isLoading || previewDetail.error || !previewEntry) {
@@ -110,18 +108,13 @@ function DatabaseDetail() {
     );
   }
 
-  const usedSize = (bytes: number | undefined) => {
-    if (usage.isLoading) return "…";
-    return usage.data?.available && bytes !== undefined ? formatBytes(bytes) : "unavailable";
-  };
-
   return (
     <DetailPage
       title={database.name}
       actions={
         <DetailActions
           label="Database actions"
-          onLogs={() => setLogsOpen(true)}
+          logsTo={`/projects/${projectId}/databases/${databaseId}/logs`}
           onUpdate={() =>
             navigate({
               to: "/projects/$projectId/databases/$databaseId/edit",
@@ -139,9 +132,17 @@ function DatabaseDetail() {
           { label: "Host", value: database.internal_domain, mono: true, copyable: true },
           { label: "Port", value: String(database.port) },
           { label: "Engine", value: database.engine },
-          { label: "Storage", value: `${database.storage} GB` },
-          { label: "Data size", value: usedSize(usage.data?.data_bytes) },
-          { label: "WAL size", value: usedSize(usage.data?.wal_bytes) },
+          {
+            label: "Storage",
+            value: `${database.storage} GB`,
+            content: (
+              <StorageMeter
+                storageGB={database.storage}
+                usage={usage.data}
+                loading={usage.isLoading}
+              />
+            ),
+          },
           { label: "Database ID", value: database.id, mono: true },
         ]}
       />
@@ -167,14 +168,6 @@ function DatabaseDetail() {
             onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }),
           })
         }
-      />
-
-      <DatabaseLogsDrawer
-        open={logsOpen}
-        onOpenChange={setLogsOpen}
-        projectId={projectId}
-        databaseId={database.id}
-        databaseName={database.name}
       />
     </DetailPage>
   );

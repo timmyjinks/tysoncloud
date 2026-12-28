@@ -30,10 +30,13 @@ import { Route as AppProjectsProjectIdGithub_servicesNewRouteImport } from './ro
 import { Route as AppProjectsProjectIdServicesNewRouteImport } from './routes/_app/projects/$projectId/services/new'
 import { Route as AppProjectsProjectIdDatabasesDatabaseIdIndexRouteImport } from './routes/_app/projects/$projectId/databases/$databaseId/index'
 import { Route as AppProjectsProjectIdDatabasesDatabaseIdEditRouteImport } from './routes/_app/projects/$projectId/databases/$databaseId/edit'
+import { Route as AppProjectsProjectIdDatabasesDatabaseIdLogsRouteImport } from './routes/_app/projects/$projectId/databases/$databaseId/logs'
 import { Route as AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRouteImport } from './routes/_app/projects/$projectId/github_services/$githubServiceId/index'
 import { Route as AppProjectsProjectIdGithub_servicesGithubServiceIdEditRouteImport } from './routes/_app/projects/$projectId/github_services/$githubServiceId/edit'
+import { Route as AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRouteImport } from './routes/_app/projects/$projectId/github_services/$githubServiceId/logs'
 import { Route as AppProjectsProjectIdServicesServiceIdIndexRouteImport } from './routes/_app/projects/$projectId/services/$serviceId/index'
 import { Route as AppProjectsProjectIdServicesServiceIdEditRouteImport } from './routes/_app/projects/$projectId/services/$serviceId/edit'
+import { Route as AppProjectsProjectIdServicesServiceIdLogsRouteImport } from './routes/_app/projects/$projectId/services/$serviceId/logs'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -148,6 +151,12 @@ const AppProjectsProjectIdDatabasesDatabaseIdEditRoute =
     path: '/databases/$databaseId/edit',
     getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
+const AppProjectsProjectIdDatabasesDatabaseIdLogsRoute =
+  AppProjectsProjectIdDatabasesDatabaseIdLogsRouteImport.update({
+    id: '/databases/$databaseId/logs',
+    path: '/databases/$databaseId/logs',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
 const AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute =
   AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRouteImport.update({
     id: '/github_services/$githubServiceId/',
@@ -160,6 +169,12 @@ const AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute =
     path: '/github_services/$githubServiceId/edit',
     getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
+const AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute =
+  AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRouteImport.update({
+    id: '/github_services/$githubServiceId/logs',
+    path: '/github_services/$githubServiceId/logs',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
 const AppProjectsProjectIdServicesServiceIdIndexRoute =
   AppProjectsProjectIdServicesServiceIdIndexRouteImport.update({
     id: '/services/$serviceId/',
@@ -170,6 +185,12 @@ const AppProjectsProjectIdServicesServiceIdEditRoute =
   AppProjectsProjectIdServicesServiceIdEditRouteImport.update({
     id: '/services/$serviceId/edit',
     path: '/services/$serviceId/edit',
+    getParentRoute: () => AppProjectsProjectIdRouteRoute,
+  } as any)
+const AppProjectsProjectIdServicesServiceIdLogsRoute =
+  AppProjectsProjectIdServicesServiceIdLogsRouteImport.update({
+    id: '/services/$serviceId/logs',
+    path: '/services/$serviceId/logs',
     getParentRoute: () => AppProjectsProjectIdRouteRoute,
   } as any)
 
@@ -193,8 +214,11 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/github_services/new': typeof AppProjectsProjectIdGithub_servicesNewRoute
   '/projects/$projectId/services/new': typeof AppProjectsProjectIdServicesNewRoute
   '/projects/$projectId/databases/$databaseId/edit': typeof AppProjectsProjectIdDatabasesDatabaseIdEditRoute
+  '/projects/$projectId/databases/$databaseId/logs': typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRoute
   '/projects/$projectId/github_services/$githubServiceId/edit': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
+  '/projects/$projectId/github_services/$githubServiceId/logs': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute
   '/projects/$projectId/services/$serviceId/edit': typeof AppProjectsProjectIdServicesServiceIdEditRoute
+  '/projects/$projectId/services/$serviceId/logs': typeof AppProjectsProjectIdServicesServiceIdLogsRoute
   '/projects/$projectId/databases/$databaseId/': typeof AppProjectsProjectIdDatabasesDatabaseIdIndexRoute
   '/projects/$projectId/github_services/$githubServiceId/': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
   '/projects/$projectId/services/$serviceId/': typeof AppProjectsProjectIdServicesServiceIdIndexRoute
@@ -215,8 +239,11 @@ export interface FileRoutesByTo {
   '/projects/$projectId/github_services/new': typeof AppProjectsProjectIdGithub_servicesNewRoute
   '/projects/$projectId/services/new': typeof AppProjectsProjectIdServicesNewRoute
   '/projects/$projectId/databases/$databaseId/edit': typeof AppProjectsProjectIdDatabasesDatabaseIdEditRoute
+  '/projects/$projectId/databases/$databaseId/logs': typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRoute
   '/projects/$projectId/github_services/$githubServiceId/edit': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
+  '/projects/$projectId/github_services/$githubServiceId/logs': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute
   '/projects/$projectId/services/$serviceId/edit': typeof AppProjectsProjectIdServicesServiceIdEditRoute
+  '/projects/$projectId/services/$serviceId/logs': typeof AppProjectsProjectIdServicesServiceIdLogsRoute
   '/projects/$projectId/databases/$databaseId': typeof AppProjectsProjectIdDatabasesDatabaseIdIndexRoute
   '/projects/$projectId/github_services/$githubServiceId': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
   '/projects/$projectId/services/$serviceId': typeof AppProjectsProjectIdServicesServiceIdIndexRoute
@@ -243,8 +270,11 @@ export interface FileRoutesById {
   '/_app/projects/$projectId/github_services/new': typeof AppProjectsProjectIdGithub_servicesNewRoute
   '/_app/projects/$projectId/services/new': typeof AppProjectsProjectIdServicesNewRoute
   '/_app/projects/$projectId/databases/$databaseId/edit': typeof AppProjectsProjectIdDatabasesDatabaseIdEditRoute
+  '/_app/projects/$projectId/databases/$databaseId/logs': typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRoute
   '/_app/projects/$projectId/github_services/$githubServiceId/edit': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
+  '/_app/projects/$projectId/github_services/$githubServiceId/logs': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute
   '/_app/projects/$projectId/services/$serviceId/edit': typeof AppProjectsProjectIdServicesServiceIdEditRoute
+  '/_app/projects/$projectId/services/$serviceId/logs': typeof AppProjectsProjectIdServicesServiceIdLogsRoute
   '/_app/projects/$projectId/databases/$databaseId/': typeof AppProjectsProjectIdDatabasesDatabaseIdIndexRoute
   '/_app/projects/$projectId/github_services/$githubServiceId/': typeof AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
   '/_app/projects/$projectId/services/$serviceId/': typeof AppProjectsProjectIdServicesServiceIdIndexRoute
@@ -271,8 +301,11 @@ export interface FileRouteTypes {
     | '/projects/$projectId/github_services/new'
     | '/projects/$projectId/services/new'
     | '/projects/$projectId/databases/$databaseId/edit'
+    | '/projects/$projectId/databases/$databaseId/logs'
     | '/projects/$projectId/github_services/$githubServiceId/edit'
+    | '/projects/$projectId/github_services/$githubServiceId/logs'
     | '/projects/$projectId/services/$serviceId/edit'
+    | '/projects/$projectId/services/$serviceId/logs'
     | '/projects/$projectId/databases/$databaseId/'
     | '/projects/$projectId/github_services/$githubServiceId/'
     | '/projects/$projectId/services/$serviceId/'
@@ -293,8 +326,11 @@ export interface FileRouteTypes {
     | '/projects/$projectId/github_services/new'
     | '/projects/$projectId/services/new'
     | '/projects/$projectId/databases/$databaseId/edit'
+    | '/projects/$projectId/databases/$databaseId/logs'
     | '/projects/$projectId/github_services/$githubServiceId/edit'
+    | '/projects/$projectId/github_services/$githubServiceId/logs'
     | '/projects/$projectId/services/$serviceId/edit'
+    | '/projects/$projectId/services/$serviceId/logs'
     | '/projects/$projectId/databases/$databaseId'
     | '/projects/$projectId/github_services/$githubServiceId'
     | '/projects/$projectId/services/$serviceId'
@@ -320,8 +356,11 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectId/github_services/new'
     | '/_app/projects/$projectId/services/new'
     | '/_app/projects/$projectId/databases/$databaseId/edit'
+    | '/_app/projects/$projectId/databases/$databaseId/logs'
     | '/_app/projects/$projectId/github_services/$githubServiceId/edit'
+    | '/_app/projects/$projectId/github_services/$githubServiceId/logs'
     | '/_app/projects/$projectId/services/$serviceId/edit'
+    | '/_app/projects/$projectId/services/$serviceId/logs'
     | '/_app/projects/$projectId/databases/$databaseId/'
     | '/_app/projects/$projectId/github_services/$githubServiceId/'
     | '/_app/projects/$projectId/services/$serviceId/'
@@ -481,6 +520,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdEditRouteImport
       parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
+    '/_app/projects/$projectId/databases/$databaseId/logs': {
+      id: '/_app/projects/$projectId/databases/$databaseId/logs'
+      path: '/databases/$databaseId/logs'
+      fullPath: '/projects/$projectId/databases/$databaseId/logs'
+      preLoaderRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
+    }
     '/_app/projects/$projectId/github_services/$githubServiceId/': {
       id: '/_app/projects/$projectId/github_services/$githubServiceId/'
       path: '/github_services/$githubServiceId'
@@ -495,6 +541,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRouteImport
       parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
+    '/_app/projects/$projectId/github_services/$githubServiceId/logs': {
+      id: '/_app/projects/$projectId/github_services/$githubServiceId/logs'
+      path: '/github_services/$githubServiceId/logs'
+      fullPath: '/projects/$projectId/github_services/$githubServiceId/logs'
+      preLoaderRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
+    }
     '/_app/projects/$projectId/services/$serviceId/': {
       id: '/_app/projects/$projectId/services/$serviceId/'
       path: '/services/$serviceId'
@@ -507,6 +560,13 @@ declare module '@tanstack/react-router' {
       path: '/services/$serviceId/edit'
       fullPath: '/projects/$projectId/services/$serviceId/edit'
       preLoaderRoute: typeof AppProjectsProjectIdServicesServiceIdEditRouteImport
+      parentRoute: typeof AppProjectsProjectIdRouteRoute
+    }
+    '/_app/projects/$projectId/services/$serviceId/logs': {
+      id: '/_app/projects/$projectId/services/$serviceId/logs'
+      path: '/services/$serviceId/logs'
+      fullPath: '/projects/$projectId/services/$serviceId/logs'
+      preLoaderRoute: typeof AppProjectsProjectIdServicesServiceIdLogsRouteImport
       parentRoute: typeof AppProjectsProjectIdRouteRoute
     }
   }
@@ -561,8 +621,11 @@ interface AppProjectsProjectIdRouteRouteChildren {
   AppProjectsProjectIdGithub_servicesNewRoute: typeof AppProjectsProjectIdGithub_servicesNewRoute
   AppProjectsProjectIdServicesNewRoute: typeof AppProjectsProjectIdServicesNewRoute
   AppProjectsProjectIdDatabasesDatabaseIdEditRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdEditRoute
+  AppProjectsProjectIdDatabasesDatabaseIdLogsRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdLogsRoute
   AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
+  AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute
   AppProjectsProjectIdServicesServiceIdEditRoute: typeof AppProjectsProjectIdServicesServiceIdEditRoute
+  AppProjectsProjectIdServicesServiceIdLogsRoute: typeof AppProjectsProjectIdServicesServiceIdLogsRoute
   AppProjectsProjectIdDatabasesDatabaseIdIndexRoute: typeof AppProjectsProjectIdDatabasesDatabaseIdIndexRoute
   AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute: typeof AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute
   AppProjectsProjectIdServicesServiceIdIndexRoute: typeof AppProjectsProjectIdServicesServiceIdIndexRoute
@@ -580,10 +643,16 @@ const AppProjectsProjectIdRouteRouteChildren: AppProjectsProjectIdRouteRouteChil
     AppProjectsProjectIdServicesNewRoute: AppProjectsProjectIdServicesNewRoute,
     AppProjectsProjectIdDatabasesDatabaseIdEditRoute:
       AppProjectsProjectIdDatabasesDatabaseIdEditRoute,
+    AppProjectsProjectIdDatabasesDatabaseIdLogsRoute:
+      AppProjectsProjectIdDatabasesDatabaseIdLogsRoute,
     AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute:
       AppProjectsProjectIdGithub_servicesGithubServiceIdEditRoute,
+    AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute:
+      AppProjectsProjectIdGithub_servicesGithubServiceIdLogsRoute,
     AppProjectsProjectIdServicesServiceIdEditRoute:
       AppProjectsProjectIdServicesServiceIdEditRoute,
+    AppProjectsProjectIdServicesServiceIdLogsRoute:
+      AppProjectsProjectIdServicesServiceIdLogsRoute,
     AppProjectsProjectIdDatabasesDatabaseIdIndexRoute:
       AppProjectsProjectIdDatabasesDatabaseIdIndexRoute,
     AppProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute:

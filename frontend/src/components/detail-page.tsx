@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { MoreVertical, Pencil, RefreshCw, Terminal, Trash2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { MoreVertical, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { PageBody } from "@/components/page-body";
 import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import type { PreviewEnvironmentService } from "@/lib/api/types";
 
@@ -45,7 +46,8 @@ export function DetailSection({
 
 type DetailActionsProps = {
   label: string;
-  onLogs?: () => void;
+  logsTo?: string;
+  env?: string;
   onRedeploy?: () => void;
   redeploying?: boolean;
   onUpdate?: () => void;
@@ -54,43 +56,49 @@ type DetailActionsProps = {
 
 export function DetailActions({
   label,
-  onLogs,
+  logsTo,
+  env,
   onRedeploy,
   redeploying,
   onUpdate,
   onDelete,
 }: DetailActionsProps) {
   return (
-    <DropdownMenu
-      trigger={
-        <Button variant="ghost" size="icon" aria-label={label} className="h-9 w-9">
-          <MoreVertical className="h-4 w-4" />
-        </Button>
-      }
-    >
-      {onLogs && (
-        <DropdownMenuItem onClick={onLogs}>
-          <Terminal className="h-4 w-4" />
-          View logs
-        </DropdownMenuItem>
+    <>
+      {logsTo && (
+        <Link
+          to={logsTo}
+          search={{ env } as never}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Logs
+        </Link>
       )}
-      {onRedeploy && (
-        <DropdownMenuItem onClick={onRedeploy}>
-          <RefreshCw className="h-4 w-4" />
-          {redeploying ? "Redeploying…" : "Redeploy"}
+      <DropdownMenu
+        trigger={
+          <Button variant="ghost" size="icon" aria-label={label} className="h-9 w-9">
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+        }
+      >
+        {onRedeploy && (
+          <DropdownMenuItem onClick={onRedeploy}>
+            <RefreshCw className="h-4 w-4" />
+            {redeploying ? "Redeploying…" : "Redeploy"}
+          </DropdownMenuItem>
+        )}
+        {onUpdate && (
+          <DropdownMenuItem onClick={onUpdate}>
+            <Pencil className="h-4 w-4" />
+            Update
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem destructive onClick={onDelete}>
+          <Trash2 className="h-4 w-4" />
+          Delete
         </DropdownMenuItem>
-      )}
-      {onUpdate && (
-        <DropdownMenuItem onClick={onUpdate}>
-          <Pencil className="h-4 w-4" />
-          Update
-        </DropdownMenuItem>
-      )}
-      <DropdownMenuItem destructive onClick={onDelete}>
-        <Trash2 className="h-4 w-4" />
-        Delete
-      </DropdownMenuItem>
-    </DropdownMenu>
+      </DropdownMenu>
+    </>
   );
 }
 

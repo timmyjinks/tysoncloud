@@ -30,7 +30,7 @@ export function ErrorBanner({
         <button
           type="button"
           onClick={onRetry}
-          className="mt-1 cursor-pointer text-[var(--color-text)] underline underline-offset-4"
+          className="mt-1 cursor-pointer text-[var(--color-text)] underline underline-offset-4 hover:text-[var(--color-accent)]"
         >
           {retryLabel}
         </button>

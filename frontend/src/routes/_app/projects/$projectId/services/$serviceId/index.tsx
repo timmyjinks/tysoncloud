@@ -203,7 +203,7 @@ function ServiceDetail() {
           <div className="flex items-center justify-between gap-4 border-y border-[var(--color-border)] py-2 text-sm">
             <span className="min-w-0 break-all">
               <span className="font-mono">{volume.mount_path}</span>{" "}
-              <span className="text-[var(--color-text-faint)]">{volume.storage_gb} GB</span>
+              <span className="text-[var(--color-text-faint)]">— {volume.storage_gb} GB</span>
             </span>
             <Button
               variant="danger"

@@ -37,7 +37,7 @@ export function Breadcrumbs() {
         <Link
           to={parent.to}
           search={{ env: parent.env } as never}
-          className="flex h-9 min-w-0 items-center gap-1 text-[var(--color-text-muted)] hover:text-[var(--color-text)] sm:hidden"
+          className="flex h-9 min-w-0 items-center gap-1 text-[var(--color-text-muted)] hover:text-[var(--color-accent)] sm:hidden"
         >
           <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="sr-only">Back to </span>
@@ -61,9 +61,9 @@ export function Breadcrumbs() {
               aria-current={i === last ? "page" : undefined}
               title={crumb.label}
               className={cn(
-                "truncate underline-offset-4 hover:underline",
+                "truncate hover:text-[var(--color-accent)]",
                 i === 0 && "font-semibold",
-                i > 0 && i < last && "text-[var(--color-text-muted)] hover:text-[var(--color-text)]",
+                i > 0 && i < last && "text-[var(--color-text-muted)]",
               )}
             >
               {crumb.label}

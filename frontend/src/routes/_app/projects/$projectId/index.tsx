@@ -251,7 +251,7 @@ function ProjectDetail() {
               to="/projects/$projectId/edit"
               params={{ projectId }}
               aria-label="Rename project"
-              className="text-[var(--color-text-faint)] transition-colors hover:text-[var(--color-text)]"
+              className="text-[var(--color-text-faint)] transition-colors hover:text-[var(--color-accent)]"
             >
               <Pencil className="h-4 w-4" />
             </Link>
@@ -363,7 +363,7 @@ function ProjectDetail() {
               href={selectedPreviewEnv.services[0].pr_url}
               target="_blank"
               rel="noreferrer"
-              className="font-mono text-[var(--color-text)] underline decoration-[var(--color-text-faint)] underline-offset-4 hover:decoration-[var(--color-text)]"
+              className="font-mono text-[var(--color-text)] underline decoration-[var(--color-text-faint)] underline-offset-4 hover:text-[var(--color-accent)]"
             >
               #{selectedPreviewEnv.pr} ↗
             </a>

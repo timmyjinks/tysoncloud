@@ -36,7 +36,7 @@ export function DetailSection({
   return (
     <section className="mt-10">
       <div className="mb-2 flex min-h-8 items-center justify-between gap-4">
-        <h2 className="font-medium">{title}</h2>
+        <h2 className="lowercase text-[var(--color-accent)]">{title}</h2>
         {action}
       </div>
       {children}
@@ -120,7 +120,7 @@ export function PreviewNotice({ entry, namespace, children }: PreviewNoticeProps
             href={entry.pr_url}
             target="_blank"
             rel="noreferrer"
-            className="text-[var(--color-text)] underline decoration-[var(--color-text-faint)] underline-offset-4 hover:decoration-[var(--color-text)]"
+            className="text-[var(--color-text)] underline decoration-[var(--color-text-faint)] underline-offset-4 hover:text-[var(--color-accent)]"
           >
             #{entry.pr}
           </a>

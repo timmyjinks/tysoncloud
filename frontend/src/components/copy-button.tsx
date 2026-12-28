@@ -87,7 +87,7 @@ export function CopyButton({ value, label, className, children }: CopyButtonProp
       )}
     >
       {copied ? <Check className="h-3.5 w-3.5 text-[var(--color-good)]" /> : <Copy className="h-3.5 w-3.5" />}
-      {copied ? "Copied" : "Copy"}
+      <span className="max-sm:sr-only">{copied ? "Copied" : "Copy"}</span>
     </button>
   );
 }

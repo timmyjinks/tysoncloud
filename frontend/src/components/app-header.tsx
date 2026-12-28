@@ -19,7 +19,7 @@ export function AppHeader({ projectId }: AppHeaderProps) {
             type="button"
             onClick={connect}
             title={isConnected ? "Manage the GitHub connection" : undefined}
-            className="flex h-9 cursor-pointer items-center gap-2 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+            className="flex h-9 cursor-pointer items-center gap-2 text-sm text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
           >
             <Github className="h-4 w-4" aria-hidden="true" />
             <span className="max-sm:sr-only">

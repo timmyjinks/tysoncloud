@@ -17,7 +17,7 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: SITE_NAME },
-      { name: "theme-color", content: "#100e0b" },
+      { name: "theme-color", content: "#0d0d0d" },
     ],
     links: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
   }),
@@ -55,7 +55,7 @@ function NotFound() {
     <FullPageMessage>
       <h1 className="text-xl font-semibold text-[var(--color-text)]">Page not found</h1>
       <p className="mt-2">
-        <Link to="/" className="underline underline-offset-4 hover:text-[var(--color-text)]">
+        <Link to="/" className="underline underline-offset-4 hover:text-[var(--color-accent)]">
           Go to the homepage
         </Link>
       </p>

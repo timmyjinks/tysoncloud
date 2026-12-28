@@ -45,7 +45,7 @@ function DashboardIndex() {
       {projects && projects.length === 0 && (
         <p className="border-y border-[var(--color-border)] py-6 text-[var(--color-text-muted)]">
           No projects yet.{" "}
-          <Link to="/dashboard/new" className="text-[var(--color-text)] underline underline-offset-4">
+          <Link to="/dashboard/new" className="text-[var(--color-text)] underline underline-offset-4 hover:text-[var(--color-accent)]">
             Create your first one
           </Link>
         </p>

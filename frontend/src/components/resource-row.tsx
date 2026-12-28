@@ -41,8 +41,7 @@ export function ResourceRow({
       <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 sm:grid-cols-[minmax(0,2fr)_5rem_6rem_minmax(0,3fr)]">
         <Link
           to={detailHref}
-          title={name}
-          className="truncate font-medium underline-offset-4 hover:underline"
+          className="wrap-anywhere font-medium hover:text-[var(--color-accent)]"
         >
           {name}
         </Link>
@@ -56,7 +55,7 @@ export function ResourceRow({
               href={domainHref}
               target="_blank"
               rel="noreferrer"
-              className="text-[var(--color-text-muted)] underline decoration-[var(--color-text-faint)] underline-offset-4 hover:text-[var(--color-text)]"
+              className="text-[var(--color-text-muted)] underline decoration-[var(--color-text-faint)] underline-offset-4 hover:text-[var(--color-accent)]"
             >
               {domain}
             </a>

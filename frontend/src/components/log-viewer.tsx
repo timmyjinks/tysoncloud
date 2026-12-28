@@ -46,7 +46,7 @@ export function LogViewer({
           <p className="text-[var(--color-text-faint)]">{emptyText}</p>
         ) : (
           lines.map((line) => (
-            <div key={line.number} className="whitespace-pre-wrap break-all">
+            <div key={line.number} className="whitespace-pre-wrap wrap-anywhere">
               <span className="mr-3 select-none text-[var(--color-text-faint)]">
                 {String(line.number).padStart(4, "0")}
               </span>

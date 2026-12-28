@@ -1,16 +1,16 @@
 export const clerkAppearance = {
   variables: {
-    colorPrimary: "#ff4433",
-    colorBackground: "#100e0b",
-    colorInputBackground: "#100e0b",
-    colorInputText: "#f4ede1",
-    colorText: "#f4ede1",
-    colorTextSecondary: "#b5ac9d",
-    colorDanger: "#ff4433",
+    colorPrimary: "#ff5555",
+    colorBackground: "#0d0d0d",
+    colorInputBackground: "#0d0d0d",
+    colorInputText: "#eeeeee",
+    colorText: "#eeeeee",
+    colorTextSecondary: "#cccccc",
+    colorDanger: "#ff5555",
     colorSuccess: "#a3b98a",
     colorWarning: "#e8b356",
     borderRadius: "0.375rem",
-    fontFamily: "ui-sans-serif, system-ui, sans-serif",
+    fontFamily: "'Courier Prime', 'Courier New', monospace",
   },
   elements: {
     cardBox: {
@@ -18,7 +18,7 @@ export const clerkAppearance = {
       border: "none",
     },
     card: {
-      backgroundColor: "#100e0b",
+      backgroundColor: "#0d0d0d",
       boxShadow: "none",
       border: "none",
     },
@@ -26,107 +26,107 @@ export const clerkAppearance = {
       background: "none",
     },
     badge: {
-      backgroundColor: "#1d1913",
-      color: "#b5ac9d",
-      border: "1px solid #2a261f",
+      backgroundColor: "#1c1c1c",
+      color: "#cccccc",
+      border: "1px solid #292929",
     },
     formFieldInput: {
-      backgroundColor: "#100e0b",
-      border: "1px solid #3a352b",
+      backgroundColor: "#0d0d0d",
+      border: "1px solid #444444",
       "&[data-variant][data-variant]": {
         borderWidth: "1px",
         boxShadow: "none",
         outline: "none",
       },
       "&:focus": {
-        borderColor: "#f4ede1",
+        borderColor: "#eeeeee",
       },
     },
     formButtonPrimary: {
-      backgroundColor: "#ff4433",
-      color: "#100e0b",
+      backgroundColor: "#ff5555",
+      color: "#0d0d0d",
       border: "none",
       boxShadow: "none",
       "&::after": {
         display: "none",
       },
       ":hover": {
-        backgroundColor: "#e23a2c",
+        backgroundColor: "#e64545",
       },
     },
     userButtonPopoverCard: {
-      backgroundColor: "#17140f",
-      border: "1px solid #2a261f",
+      backgroundColor: "#151515",
+      border: "1px solid #292929",
     },
     userButtonPopoverActionButton: {
-      color: "#f4ede1",
+      color: "#eeeeee",
       "&:hover": {
-        backgroundColor: "#242019",
-        color: "#f4ede1",
+        backgroundColor: "#242424",
+        color: "#eeeeee",
       },
       "&:focus": {
-        color: "#f4ede1",
+        color: "#eeeeee",
       },
     },
     userButtonPopoverActionButtonText: {
-      color: "#f4ede1",
+      color: "#eeeeee",
       "&:hover": {
-        color: "#f4ede1",
+        color: "#eeeeee",
       },
     },
     userButtonPopoverActionButtonIcon: {
-      color: "#b5ac9d",
+      color: "#cccccc",
       "&:hover": {
-        color: "#b5ac9d",
+        color: "#cccccc",
       },
     },
     userButtonPopoverFooter: {
-      backgroundColor: "#1d1913",
+      backgroundColor: "#1c1c1c",
     },
     userButtonTrigger: {
       "&:hover": {
-        backgroundColor: "#242019",
+        backgroundColor: "#242424",
       },
       "&:focus": {
         boxShadow: "none",
       },
     },
     formFieldInputShowPasswordButton: {
-      color: "#b5ac9d",
+      color: "#cccccc",
       "&:hover": {
-        backgroundColor: "#242019",
-        color: "#f4ede1",
+        backgroundColor: "#242424",
+        color: "#eeeeee",
       },
     },
     avatarImageActionsUpload: {
-      backgroundColor: "#ff4433",
-      color: "#17140f",
+      backgroundColor: "#ff5555",
+      color: "#151515",
       "&:hover": {
-        backgroundColor: "#e23a2c",
+        backgroundColor: "#e64545",
       },
       "&:focus": {
-        backgroundColor: "#e23a2c",
+        backgroundColor: "#e64545",
       },
     },
     avatarImageActionsUploadInDropArea: {
-      backgroundColor: "#ff4433",
-      color: "#17140f",
+      backgroundColor: "#ff5555",
+      color: "#151515",
       "&:hover": {
-        backgroundColor: "#e23a2c",
+        backgroundColor: "#e64545",
       },
     },
     avatarImageActionsDownload: {
-      backgroundColor: "#1d1913",
-      color: "#f4ede1",
+      backgroundColor: "#1c1c1c",
+      color: "#eeeeee",
       "&:hover": {
-        backgroundColor: "#242019",
+        backgroundColor: "#242424",
       },
     },
     avatarImageActionsRemove: {
-      backgroundColor: "#1d1913",
-      color: "#ff4433",
+      backgroundColor: "#1c1c1c",
+      color: "#ff5555",
       "&:hover": {
-        backgroundColor: "#242019",
+        backgroundColor: "#242424",
       },
     },
   },

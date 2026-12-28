@@ -1,29 +1,65 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/courier-prime-latin-ext-400.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/courier-prime-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/courier-prime-latin-ext-700.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/courier-prime-latin-700.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Courier Prime", "Courier New", monospace;
+  --font-sans: "Courier Prime", "Courier New", monospace;
   --font-display: var(--font-sans);
 
-  --color-bg: #100e0b;
-  --color-surface: #17140f;
-  --color-surface-2: #1d1913;
-  --color-surface-hover: #242019;
-  --color-border: #2a261f;
-  --color-border-strong: #3a352b;
+  --color-bg: #0d0d0d;
+  --color-surface: #151515;
+  --color-surface-2: #1c1c1c;
+  --color-surface-hover: #242424;
+  --color-border: #292929;
+  --color-border-strong: #444444;
 
-  --color-text: #f4ede1;
-  --color-text-muted: #b5ac9d;
-  --color-text-faint: #928a7b;
+  --color-text: #eeeeee;
+  --color-text-muted: #cccccc;
+  --color-text-faint: #999999;
 
-  --color-accent: #ff4433;
-  --color-accent-hover: #e23a2c;
-  --color-accent-soft: #ff44331a;
+  --color-accent: #ff5555;
+  --color-accent-hover: #e64545;
+  --color-accent-soft: #ff55551a;
 
   --color-good: #a3b98a;
   --color-good-soft: #a3b98a1a;
-  --color-bad: #ff4433;
-  --color-bad-soft: #ff44331a;
+  --color-bad: #ff5555;
+  --color-bad-soft: #ff55551a;
   --color-warn: #e8b356;
   --color-warn-soft: #e8b3561a;
 }

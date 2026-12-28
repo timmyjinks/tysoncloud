@@ -182,7 +182,7 @@ function NewGithubServicePage() {
               href={configureUrl}
               target="_blank"
               rel="noreferrer"
-              className="underline underline-offset-4 hover:text-[var(--color-text)]"
+              className="underline underline-offset-4 hover:text-[var(--color-accent)]"
             >
               Give access on GitHub
             </a>
@@ -191,7 +191,7 @@ function NewGithubServicePage() {
               type="button"
               onClick={() => refetchRepos()}
               disabled={reposFetching}
-              className="cursor-pointer underline underline-offset-4 hover:text-[var(--color-text)] disabled:cursor-default"
+              className="cursor-pointer underline underline-offset-4 hover:text-[var(--color-accent)] disabled:cursor-default"
             >
               {reposFetching ? "refreshing…" : "refresh"}
             </button>

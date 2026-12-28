@@ -15,7 +15,7 @@ export function ProjectRow({ name, href, onUpdate, onDelete }: ProjectRowProps) 
     <li className="flex items-center gap-4">
       <Link
         to={href}
-        className="min-w-0 flex-1 truncate py-3.5 font-medium underline-offset-4 hover:underline"
+        className="min-w-0 flex-1 wrap-anywhere py-3.5 font-medium hover:text-[var(--color-accent)]"
       >
         {name}
       </Link>

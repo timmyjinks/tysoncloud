@@ -68,7 +68,7 @@ function LogStream({ name, path, isDatabase }: LogStreamProps) {
   return (
     <main className="mx-auto flex h-[calc(100dvh-57px)] max-w-4xl flex-col px-4 pt-10 sm:px-6 lg:px-8">
       <div className="flex items-baseline justify-between gap-4">
-        <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight">{name} logs</h1>
+        <h1 className="min-w-0 truncate text-2xl font-semibold">{name} logs</h1>
         <span
           role="status"
           className="flex shrink-0 items-center gap-1.5 text-sm text-[var(--color-text-muted)]"

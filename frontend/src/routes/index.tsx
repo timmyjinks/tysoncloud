@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import regularFont from "@/assets/fonts/courier-prime-latin-400.woff2?url";
+import boldFont from "@/assets/fonts/courier-prime-latin-700.woff2?url";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 const TITLE = "TYSONCLOUD: deploy Docker images with a domain, TLS and Postgres";
@@ -38,7 +40,16 @@ export const Route = createFileRoute("/")({
       { name: "twitter:title", content: TITLE },
       { name: "twitter:description", content: DESCRIPTION },
     ],
-    links: [{ rel: "canonical", href: `${SITE_URL}/` }],
+    links: [
+      { rel: "canonical", href: `${SITE_URL}/` },
+      ...[regularFont, boldFont].map((href) => ({
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        href,
+        crossOrigin: "anonymous" as const,
+      })),
+    ],
     scripts: [{ type: "application/ld+json", children: JSON.stringify(JSON_LD) }],
   }),
   component: LandingPage,
@@ -96,8 +107,13 @@ const FAQS = [
   },
   {
     question: "What domain does my service get?",
-    answer:
-      "Pick a name and the service is served at tc-<name>.tysonjenkins.dev over HTTPS. Without a name, the service ID is used instead.",
+    answer: (
+      <>
+        Pick a name and the service is served at{" "}
+        <span className="whitespace-nowrap">{"tc-<name>.tysonjenkins.dev"}</span> over HTTPS. Without
+        a name, the service ID is used instead.
+      </>
+    ),
   },
   {
     question: "Which databases are supported?",
@@ -111,8 +127,8 @@ const FAQS = [
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="mt-16">
-      <h2 id={id} className="text-xl font-semibold">
+    <section aria-labelledby={id} className="mt-12">
+      <h2 id={id} className="lowercase text-[var(--color-accent)]">
         {title}
       </h2>
       {children}
@@ -122,21 +138,21 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 function LandingPage() {
   return (
-    <div className="mx-auto max-w-2xl px-5 leading-relaxed">
+    <div className="mx-auto max-w-[32.5rem] px-5 leading-[1.7]">
       <header className="flex items-center justify-between py-6">
-        <Link to="/" className="font-semibold">
+        <Link to="/" className="font-semibold hover:text-[var(--color-accent)]">
           {SITE_NAME}
         </Link>
-        <Link to="/sign-in" className="underline underline-offset-4">
+        <Link to="/sign-in" className="text-[var(--color-text-muted)] hover:text-[var(--color-accent)]">
           Sign in
         </Link>
       </header>
 
-      <main className="pt-14 sm:pt-20">
-        <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+      <main className="pt-12 sm:pt-16">
+        <h1 className="text-2xl leading-snug font-semibold text-balance">
           Push a Docker image, get a running service
         </h1>
-        <p className="mt-4 text-lg text-[var(--color-text-muted)]">
+        <p className="mt-4 text-[var(--color-text-faint)]">
           TYSONCLOUD runs your container or GitHub repo with a public domain, TLS, Postgres and
           persistent storage, so you have no servers to manage.
         </p>
@@ -148,10 +164,10 @@ function LandingPage() {
         </Link>
 
         <Section id="features" title="What you get">
-          <ul className="mt-4 space-y-3">
+          <ul className="mt-2 space-y-2">
             {FEATURES.map(({ title, description }) => (
-              <li key={title} className="text-[var(--color-text-muted)]">
-                <strong className="font-medium text-[var(--color-text)]">{title}.</strong>{" "}
+              <li key={title} className="text-[var(--color-text-faint)]">
+                <strong className="font-normal text-[var(--color-text-muted)]">{title}</strong> —{" "}
                 {description}
               </li>
             ))}
@@ -159,15 +175,15 @@ function LandingPage() {
         </Section>
 
         <Section id="config" title="Config as code">
-          <p className="mt-4 text-[var(--color-text-muted)]">
+          <p className="mt-2 text-[var(--color-text-faint)]">
             Describe services, databases and volumes in TOML and create them all at once. This one
-            serves nginx at <code className="font-mono text-sm">tc-shop.tysonjenkins.dev</code>{" "}
+            serves nginx at <code className="text-[var(--color-text-muted)]">tc-shop.tysonjenkins.dev</code>{" "}
             with a Postgres database.
           </p>
           <pre
             tabIndex={0}
             aria-label="Example TOML config"
-            className="mt-4 overflow-x-auto border-y border-[var(--color-border)] py-4 font-mono text-sm"
+            className="mt-4 overflow-x-auto border-y border-[var(--color-border)] py-4 text-sm text-[var(--color-text-muted)]"
           >
             <code>{EXAMPLE_CONFIG}</code>
           </pre>
@@ -175,15 +191,15 @@ function LandingPage() {
 
         <Section id="faq" title="Questions">
           {FAQS.map(({ question, answer }) => (
-            <div key={question} className="mt-6">
-              <h3 className="font-medium">{question}</h3>
-              <p className="mt-1 text-[var(--color-text-muted)]">{answer}</p>
+            <div key={question} className="mt-4 first-of-type:mt-2">
+              <h3 className="font-normal text-[var(--color-text-muted)]">{question}</h3>
+              <p className="text-[var(--color-text-faint)]">{answer}</p>
             </div>
           ))}
         </Section>
       </main>
 
-      <footer className="mt-20 border-t border-[var(--color-border)] py-6 text-sm text-[var(--color-text-faint)]">
+      <footer className="mt-16 border-t border-[var(--color-border)] py-6 text-sm text-[var(--color-text-faint)]">
         © 2026 {SITE_NAME}
       </footer>
     </div>

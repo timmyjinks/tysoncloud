@@ -1,8 +1,8 @@
 export const clerkAppearance = {
   variables: {
     colorPrimary: "#ff4433",
-    colorBackground: "#17140f",
-    colorInputBackground: "#1d1913",
+    colorBackground: "#100e0b",
+    colorInputBackground: "#100e0b",
     colorInputText: "#f4ede1",
     colorText: "#f4ede1",
     colorTextSecondary: "#b5ac9d",
@@ -13,18 +13,40 @@ export const clerkAppearance = {
     fontFamily: "ui-sans-serif, system-ui, sans-serif",
   },
   elements: {
+    cardBox: {
+      boxShadow: "none",
+      border: "none",
+    },
+    card: {
+      backgroundColor: "#100e0b",
+      boxShadow: "none",
+      border: "none",
+    },
+    footer: {
+      background: "none",
+    },
     badge: {
       backgroundColor: "#1d1913",
       color: "#b5ac9d",
       border: "1px solid #2a261f",
     },
     formFieldInput: {
-      backgroundColor: "#1d1913",
+      backgroundColor: "#100e0b",
       border: "1px solid #3a352b",
+      boxShadow: "none",
+      "&:focus": {
+        borderColor: "#f4ede1",
+        boxShadow: "none",
+      },
     },
     formButtonPrimary: {
       backgroundColor: "#ff4433",
       color: "#100e0b",
+      border: "none",
+      boxShadow: "none",
+      "&::after": {
+        display: "none",
+      },
       ":hover": {
         backgroundColor: "#e23a2c",
       },

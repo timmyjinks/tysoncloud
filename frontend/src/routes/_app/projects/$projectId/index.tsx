@@ -246,14 +246,7 @@ function ProjectDetail() {
             </Link>
           </span>
         }
-      >
-        <Link to="/projects/$projectId/config" params={{ projectId }}>
-          <Button variant="outline" size="sm">
-            <FileCode className="h-4 w-4" />
-            Config
-          </Button>
-        </Link>
-      </PageHeader>
+      />
 
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -331,6 +324,17 @@ function ProjectDetail() {
               >
                 <DatabaseIcon className="h-4 w-4" />
                 Database
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  navigate({
+                    to: "/projects/$projectId/config",
+                    params: { projectId },
+                  })
+                }
+              >
+                <FileCode className="h-4 w-4" />
+                Config
               </DropdownMenuItem>
             </DropdownMenu>
           )}

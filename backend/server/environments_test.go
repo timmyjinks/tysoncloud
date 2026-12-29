@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,9 +21,12 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
@@ -39,6 +43,7 @@ func TestMain(m *testing.M) {
 	http.DefaultClient.Transport = githubAPI
 	// Set once: deploys in the background still read it after their test ends.
 	statusPollInterval = 20 * time.Millisecond
+	credentialsPoll = 10 * time.Millisecond
 	os.Exit(m.Run())
 }
 
@@ -152,12 +157,26 @@ func newTestServer(t *testing.T) *testServer {
 		review.Status.Allowed = true
 		return true, review, nil
 	})
-	ts.dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	ts.dyn = dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
+		{Group: "postgresql.cnpg.io", Version: "v1", Resource: "clusters"}: "ClusterList",
+	})
+	// Stands in for CNPG, which writes each database's credentials to a Secret.
+	ts.dyn.PrependReactor("patch", "clusters", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		patch := action.(k8stesting.PatchAction)
+		_, err := ts.cs.CoreV1().Secrets(patch.GetNamespace()).Create(context.Background(), &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: patch.GetName() + "-app"},
+			Data:       map[string][]byte{"password": []byte("password-of-" + patch.GetName())},
+		}, metav1.CreateOptions{})
+		if apierrors.IsAlreadyExists(err) {
+			err = nil
+		}
+		return true, &unstructured.Unstructured{Object: map[string]any{}}, err
+	})
 	ts.app = &Application{
 		Store:  ts.store,
 		Deploy: deploy.NewDeployService(kubernetes.NewKubernetesServiceWithClients("10.0.0.1", ts.cs, gatewayfake.NewClientset(), ts.dyn)),
 		Github: gh.NewService(config.Github{InstallationToken: "test-token", WebhookSecret: "whsec"}, config.Registry{URL: "registry:5000"}),
-		Config: config.Config{Server: config.Server{ClerkOAuthClientID: testOAuthClient, MaxProjects: 10}},
+		Config: config.Config{Server: config.Server{ClerkOAuthClientID: testOAuthClient, MaxProjects: 10, MaxEnvironments: 3}},
 		build: func(_ context.Context, req gh.BuildRequest) (gh.Build, error) {
 			ts.mu.Lock()
 			defer ts.mu.Unlock()
@@ -460,5 +479,320 @@ func TestIntegrationBuildAfterDelete(t *testing.T) {
 	_ = ts.app.deployGithubService(context.Background(), failing, githubBuild{InstallationId: ts.number})
 	if g, err := ts.store.GetGithubServiceById(failing.Id); err != nil || g.Status != "failed" || g.CommitSHA != "" {
 		t.Errorf("after a failed build = %+v, %v", g, err)
+	}
+}
+
+// create makes an environment through the API and returns it.
+func (ts *testServer) create(t *testing.T, body string) store.EnvironmentsTable {
+	t.Helper()
+	var created EnvironmentResponse
+	ts.call(t, "POST", ts.path+"/environments", body, http.StatusCreated, &created)
+	env, err := ts.store.GetEnvironment(ts.project.Id, created.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return env
+}
+
+func TestIntegrationEnvironmentsAPI(t *testing.T) {
+	ts := newTestServer(t)
+	prod := ts.production(t)
+	if body := ts.call(t, "GET", "/features", "", http.StatusOK, nil); !strings.Contains(body, `"environments":true`) {
+		t.Errorf("features = %s", body)
+	}
+
+	ts.call(t, "POST", ts.path+"/services", `{"name":"web","image":"nginx:1","port":80}`, http.StatusCreated, nil)
+	staging := ts.create(t, `{"name":"staging"}`)
+	if staging.Namespace != "proj-"+staging.Id || !ts.hasNamespace(t, staging.Namespace) {
+		t.Errorf("staging = %+v, want its own namespace", staging)
+	}
+	ts.call(t, "POST", ts.path+"/services", `{"name":"web","image":"nginx:2","port":80,"environment_id":"`+staging.Id+`"}`, http.StatusCreated, nil)
+	ts.call(t, "POST", ts.path+"/databases", `{"name":"main","engine":"postgres","environment_id":"`+staging.Id+`"}`, http.StatusCreated, nil)
+	config, _ := json.Marshal(map[string]string{"environment_id": staging.Id, "content": "[[services]]\nname = \"queue\"\nimage = \"redis\"\nport = 6379\n"})
+	ts.call(t, "POST", ts.path+"/config", string(config), http.StatusCreated, nil)
+
+	names := func(query string) string {
+		t.Helper()
+		var services []ServiceResponse
+		ts.call(t, "GET", ts.path+"/services"+query, "", http.StatusOK, &services)
+		out := []string{}
+		for _, svc := range services {
+			out = append(out, svc.Name+"="+svc.Image)
+			if want := map[bool]string{true: prod.Id, false: staging.Id}[query == ""]; svc.EnvironmentId != want {
+				t.Errorf("%s has environment %s, want %s", svc.Name, svc.EnvironmentId, want)
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	if got := names(""); got != "web=nginx:1" {
+		t.Errorf("services without an environment = %q, want only production's", got)
+	}
+	if got := names("?environment=" + staging.Id); got != "queue=redis web=nginx:2" {
+		t.Errorf("services in staging = %q", got)
+	}
+	var databases []DatabaseResponse
+	if ts.call(t, "GET", ts.path+"/databases", "", http.StatusOK, &databases); len(databases) != 0 {
+		t.Errorf("databases without an environment = %v", databases)
+	}
+	if web := ts.resources(t, staging.Id)["web"]; ts.image(t, staging.Namespace, web.ResourceName) != "nginx:2" {
+		t.Error("staging's web isn't running in staging's namespace")
+	}
+
+	var envs []EnvironmentResponse
+	ts.call(t, "GET", ts.path+"/environments", "", http.StatusOK, &envs)
+	if len(envs) != 2 || envs[0].Name != "production" || envs[0].Resources != 1 || envs[1].Name != "staging" || envs[1].Resources != 3 {
+		t.Errorf("environments = %+v", envs)
+	}
+
+	one := ts.path + "/environments/"
+	for _, name := range []string{"production", "pr-7", "Staging", "-a", "a_b", "", strings.Repeat("a", 33)} {
+		ts.call(t, "PUT", one+staging.Id, `{"name":"`+name+`"}`, http.StatusBadRequest, nil)
+	}
+	ts.call(t, "POST", ts.path+"/environments", `{"name":"production"}`, http.StatusBadRequest, nil)
+	ts.call(t, "PUT", one+prod.Id, `{"name":"live"}`, http.StatusBadRequest, nil)
+	ts.call(t, "DELETE", one+prod.Id, "", http.StatusBadRequest, nil)
+	var renamed EnvironmentResponse
+	if ts.call(t, "PUT", one+staging.Id, `{"name":"qa"}`, http.StatusOK, &renamed); renamed.Name != "qa" || renamed.Namespace != staging.Namespace || renamed.Resources != 3 {
+		t.Errorf("renamed = %+v", renamed)
+	}
+
+	ts.create(t, `{"name":"two"}`)
+	ts.call(t, "PUT", one+staging.Id, `{"name":"two"}`, http.StatusConflict, nil)
+	ts.create(t, `{"name":"three"}`)
+	ts.call(t, "POST", ts.path+"/environments", `{"name":"four"}`, http.StatusForbidden, nil)
+
+	ts.call(t, "DELETE", one+staging.Id, "", http.StatusNoContent, nil)
+	ts.call(t, "GET", one+staging.Id, "", http.StatusNotFound, nil)
+	if ts.hasNamespace(t, staging.Namespace) || !ts.hasNamespace(t, prod.Namespace) {
+		t.Error("deleting staging should delete its namespace and only that")
+	}
+}
+
+func TestIntegrationOtherProjectsEnvironmentIsRefused(t *testing.T) {
+	ts := newTestServer(t)
+	other, err := ts.store.CreateProject(ts.user, "other-"+ts.suffix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ts.store.DeleteProject(ts.user, other.Id) })
+	foreign, err := ts.store.CreateEnvironment(other.Id, "staging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := `"environment_id":"` + foreign.Id + `"`
+	for _, tt := range []struct{ method, path, body string }{
+		{"GET", "/environments/" + foreign.Id, ""},
+		{"PUT", "/environments/" + foreign.Id, `{"name":"mine"}`},
+		{"DELETE", "/environments/" + foreign.Id, ""},
+		{"GET", "/environments/not-an-id", ""},
+		{"POST", "/environments", `{"name":"copy","copy_from":"` + foreign.Id + `"}`},
+		{"GET", "/services?environment=" + foreign.Id, ""},
+		{"GET", "/github_services?environment=" + foreign.Id, ""},
+		{"GET", "/databases?environment=" + foreign.Id, ""},
+		{"POST", "/services", `{"name":"web","image":"nginx","port":80,` + id + `}`},
+		{"POST", "/github_services", `{"name":"web","repo":"me/app","repo_id":1,"port":80,` + id + `}`},
+		{"POST", "/databases", `{"name":"main","engine":"postgres",` + id + `}`},
+		{"POST", "/config", `{"content":"",` + id + `}`},
+		{"PUT", "", `{"preview_base_environment_id":"` + foreign.Id + `"}`},
+	} {
+		ts.call(t, tt.method, ts.path+tt.path, tt.body, http.StatusNotFound, nil)
+	}
+	if left, err := ts.store.GetEnvironments(other.Id); err != nil || len(left) != 2 {
+		t.Errorf("the other project's environments = %v, %v", left, err)
+	}
+	if envs, err := ts.store.GetEnvironments(ts.project.Id); err != nil || len(envs) != 1 {
+		t.Errorf("environments = %v, %v; want only production", envs, err)
+	}
+}
+
+// productionStack is a project with a service that uses the others: by private
+// domain, public domain, and a database with its password.
+func (ts *testServer) productionStack(t *testing.T) (api, app, main store.EnvironmentResource) {
+	t.Helper()
+	conn := ts.connection(t)
+	ts.call(t, "POST", ts.path+"/databases", `{"name":"main","engine":"postgres","storage_gb":4}`, http.StatusCreated, nil)
+	ts.call(t, "POST", ts.path+"/services", `{"name":"api","image":"api:1","port":8080,"domain":"api-`+ts.suffix+`"}`, http.StatusCreated, nil)
+	g, err := ts.store.CreateGithubService(ts.user, ts.project.Id, "", "app", conn.Id, "me/app-"+ts.suffix, ts.number, ".", "main", nil, 3000, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prod := ts.resources(t, ts.production(t).Id)
+	api, main = prod["api"], prod["main"]
+	env := fmt.Sprintf("DATABASE_URL=postgresql://app:password-of-%s@%s:5432/app\nAPP=http://svc-%s\nSELF=https://%s\nSTRIPE_KEY=sk_live_1", main.ResourceName, main.PrivateDomain, g.Id, api.PublicDomain)
+	body, _ := json.Marshal(map[string]any{"name": "api", "image": "api:1", "port": 8080, "domain": "api-" + ts.suffix, "env": env})
+	ts.call(t, "PUT", ts.path+"/services/"+api.Id, string(body), http.StatusOK, nil)
+	ts.call(t, "POST", ts.path+"/services/"+api.Id+"/volumes", `{"mount_path":"/data","storage_gb":3}`, http.StatusCreated, nil)
+	if err := ts.app.deployGithubService(context.Background(), g, githubBuild{InstallationId: ts.number, Branch: "main", Env: map[string][]byte{"API": []byte("http://" + api.PrivateDomain)}}); err != nil {
+		t.Fatal(err)
+	}
+	return api, g.Resource(), main
+}
+
+// checkNoProduction fails if a variable in an environment still points at
+// production.
+func (ts *testServer) checkNoProduction(t *testing.T, env store.EnvironmentsTable, production ...store.EnvironmentResource) {
+	t.Helper()
+	for name, res := range ts.resources(t, env.Id) {
+		if res.Type == "database" {
+			continue
+		}
+		for key, value := range ts.env(t, res.Namespace, res.ResourceName) {
+			for _, p := range production {
+				for _, secret := range []string{p.Id, p.Namespace, p.PublicDomain, "password-of-" + p.ResourceName} {
+					if secret != "" && strings.Contains(value, secret) {
+						t.Errorf("%s of %s in %s still has production's %s: %s", key, name, env.Name, secret, value)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestIntegrationCopyEnvironment(t *testing.T) {
+	ts := newTestServer(t)
+	api, app, main := ts.productionStack(t)
+
+	ts.call(t, "POST", ts.path+"/environments", `{"name":"staging","copy_from":"`+api.EnvironmentId+`","branches":{"`+api.Id+`":"dev"}}`, http.StatusBadRequest, nil)
+	staging := ts.create(t, `{"name":"staging","copy_from":"`+api.EnvironmentId+`","branches":{"`+app.Id+`":"develop"}}`)
+	copies := ts.resources(t, staging.Id)
+	if len(copies) != 3 {
+		t.Fatalf("staging = %v, want api, app and main", copies)
+	}
+	eventually(t, "the copies are deployed", func() bool {
+		g, err := ts.store.GetGithubServiceById(copies["app"].Id)
+		return err == nil && g.CommitSHA == "tip-of-develop" && ts.image(t, staging.Namespace, copies["api"].ResourceName) == "api:1"
+	})
+	ts.checkNoProduction(t, staging, api, app, main)
+	env := ts.env(t, staging.Namespace, copies["api"].ResourceName)
+	want := map[string]string{
+		"DATABASE_URL": fmt.Sprintf("postgresql://app:password-of-%s@%s:5432/app", copies["main"].ResourceName, copies["main"].PrivateDomain),
+		"APP":          "http://svc-" + copies["app"].Id,
+		"SELF":         "https://" + copies["api"].PublicDomain,
+		"STRIPE_KEY":   "sk_live_1",
+	}
+	if !maps.Equal(env, want) {
+		t.Errorf("staging's variables = %v, want %v", env, want)
+	}
+	if got := ts.env(t, api.Namespace, api.ResourceName)["DATABASE_URL"]; !strings.Contains(got, main.PrivateDomain) {
+		t.Errorf("production's variables changed: %s", got)
+	}
+	eventually(t, "the volume is copied", func() bool {
+		volume, err := ts.store.GetVolume(copies["api"].Id)
+		return err == nil && volume.MountPath == "/data" && volume.StorageGB == 3
+	})
+	if ts.mu.Lock(); ts.builds[len(ts.builds)-1].Branch != "develop" || string(ts.builds[len(ts.builds)-1].Env["API"]) != "http://"+copies["api"].PrivateDomain {
+		t.Errorf("last build = %+v, want develop with staging's variables", ts.builds[len(ts.builds)-1])
+	}
+	ts.mu.Unlock()
+}
+
+func TestIntegrationPreviewVariablesAndEdits(t *testing.T) {
+	ts := newTestServer(t)
+	api, app, main := ts.productionStack(t)
+	g, err := ts.store.GetGithubServiceById(app.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Staging has the same repository, but previews only copy one environment.
+	if _, err := ts.store.CreateGithubService(ts.user, ts.project.Id, ts.create(t, `{"name":"staging"}`).Id, "app", g.GithubConnectionId, g.RepoName, g.RepoId, ".", "main", nil, 3000, true); err != nil {
+		t.Fatal(err)
+	}
+	open := fmt.Sprintf(`{"action":"opened","number":7,"pull_request":{"head":{"ref":"feature","sha":"headsha","repo":{"full_name":%q}}},"repository":{"id":%d,"full_name":%q},"installation":{"id":%d}}`, g.RepoName, ts.number, g.RepoName, ts.number)
+	ts.webhook(t, "pull_request", open, http.StatusOK)
+	var preview store.EnvironmentsTable
+	eventually(t, "the preview is deployed", func() bool {
+		envs, err := ts.store.GetEnvironments(ts.project.Id)
+		if err != nil || len(envs) < 3 {
+			return false
+		}
+		preview = envs[2]
+		list, err := ts.store.GetGithubServices(preview.Id)
+		res := ts.resources(t, preview.Id)
+		return err == nil && len(list) == 1 && list[0].CommitSHA == "headsha" && ts.image(t, preview.Namespace, res["api"].ResourceName) != ""
+	})
+	if envs, _ := ts.store.GetEnvironments(ts.project.Id); len(envs) != 3 {
+		t.Errorf("environments = %v, want production, staging and one preview", envs)
+	}
+	ts.checkNoProduction(t, preview, api, app, main)
+	copies := ts.resources(t, preview.Id)
+
+	// Previews from before variables were rewritten still have the old values.
+	stale := copies["api"]
+	if err := ts.app.Deploy.CreateService(context.Background(), deploy.Service{Namespace: stale.Namespace, Name: stale.ResourceName, Image: "api:1", Port: 8080, Hostname: stale.PublicDomain, Env: map[string][]byte{"DATABASE_URL": []byte("postgresql://app:password-of-" + main.ResourceName + "@" + main.PrivateDomain), "EDITED": []byte("yes")}}, ts.app.serviceVisibility(stale.Id)); err != nil {
+		t.Fatal(err)
+	}
+	ts.app.deployProjectPreview(ts.project.Id, nil, pullRequest{Number: 7, RepoId: ts.number})
+	ts.checkNoProduction(t, preview, api, app, main)
+	if env := ts.env(t, stale.Namespace, stale.ResourceName); env["EDITED"] != "yes" || env["PREVIEW_URL"] != "https://"+stale.PublicDomain {
+		t.Errorf("variables after a new commit = %v, want the edit kept", env)
+	}
+
+	edit := ts.path + "/services/" + stale.Id
+	ts.call(t, "PUT", edit, `{"name":"renamed","image":"api:1","port":8080}`, http.StatusBadRequest, nil)
+	ts.call(t, "PUT", edit, `{"name":"api","image":"api:2","port":8080}`, http.StatusBadRequest, nil)
+	ts.call(t, "PUT", edit, `{"name":"api","image":"api:1","port":8080,"domain":"mine"}`, http.StatusBadRequest, nil)
+	ts.call(t, "PUT", edit, `{"name":"api","image":"api:1","port":8080,"public":false}`, http.StatusBadRequest, nil)
+	ts.call(t, "PUT", edit, `{"name":"api","image":"api:1","port":9090,"env":"A=1","domain":"`+stale.PublicDomain+`"}`, http.StatusOK, nil)
+	if env, now := ts.env(t, stale.Namespace, stale.ResourceName), ts.resources(t, preview.Id)["api"]; now.Port != 9090 || env["A"] != "1" || env["PREVIEW_URL"] == "" || env["EDITED"] != "" {
+		t.Errorf("after an edit: port = %d, variables = %v", now.Port, env)
+	}
+	var edited GithubServiceResponse
+	ts.call(t, "PUT", ts.path+"/github_services/"+copies["app"].Id, `{"name":"app","port":3001,"env":"B=2"}`, http.StatusOK, &edited)
+	if got := ts.image(t, preview.Namespace, copies["app"].ResourceName); edited.Port != 3001 || !strings.HasSuffix(got, ":pr-7-headsha") {
+		t.Errorf("after an edit: %+v running %s", edited, got)
+	}
+
+	in := `"environment_id":"` + preview.Id + `"`
+	ts.call(t, "POST", ts.path+"/services", `{"name":"new","image":"nginx","port":80,`+in+`}`, http.StatusBadRequest, nil)
+	ts.call(t, "POST", ts.path+"/databases", `{"name":"new","engine":"postgres",`+in+`}`, http.StatusBadRequest, nil)
+	ts.call(t, "POST", ts.path+"/config", `{"content":"",`+in+`}`, http.StatusBadRequest, nil)
+	ts.call(t, "POST", ts.path+"/services/"+stale.Id+"/volumes", `{"mount_path":"/data","storage_gb":1}`, http.StatusBadRequest, nil)
+	ts.call(t, "PUT", ts.path+"/databases/"+copies["main"].Id, `{"name":"main","engine":"postgres","storage_gb":9}`, http.StatusBadRequest, nil)
+	ts.call(t, "POST", ts.path+"/github_services/"+copies["app"].Id+"/redeploy", "", http.StatusBadRequest, nil)
+	ts.call(t, "POST", ts.path+"/environments", `{"name":"x","copy_from":"`+preview.Id+`"}`, http.StatusBadRequest, nil)
+	ts.call(t, "PUT", ts.path+"/environments/"+preview.Id, `{"name":"x"}`, http.StatusBadRequest, nil)
+	ts.call(t, "PUT", ts.path, `{"preview_base_environment_id":"`+preview.Id+`"}`, http.StatusBadRequest, nil)
+	ts.call(t, "DELETE", ts.path+"/environments/"+preview.Id, "", http.StatusNoContent, nil)
+}
+
+func TestIntegrationPreviewBase(t *testing.T) {
+	ts := newTestServer(t)
+	staging := ts.create(t, `{"name":"staging"}`)
+	ts.call(t, "POST", ts.path+"/services", `{"name":"live","image":"nginx","port":80}`, http.StatusCreated, nil)
+	ts.call(t, "POST", ts.path+"/services", `{"name":"test","image":"nginx","port":80,"environment_id":"`+staging.Id+`"}`, http.StatusCreated, nil)
+	copied := func(pr int) string {
+		t.Helper()
+		ts.app.deployProjectPreview(ts.project.Id, nil, pullRequest{Number: pr})
+		env, err := ts.store.EnsurePreviewEnvironment(ts.project.Id, pr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(slices.Collect(maps.Keys(ts.resources(t, env.Id))), " ")
+	}
+	base := func() string {
+		t.Helper()
+		var project ProjectResponse
+		ts.call(t, "GET", ts.path, "", http.StatusOK, &project)
+		return project.PreviewBaseEnvironmentId
+	}
+	if got := copied(1); got != "live" || base() != "" {
+		t.Errorf("default preview = %q from %q, want production", got, base())
+	}
+	ts.call(t, "PUT", ts.path, `{"preview_base_environment_id":"`+staging.Id+`"}`, http.StatusOK, nil)
+	if got := copied(2); got != "test" || base() != staging.Id {
+		t.Errorf("preview = %q from %q, want staging", got, base())
+	}
+	ts.call(t, "PUT", ts.path, `{"preview_base_environment_id":"`+ts.production(t).Id+`"}`, http.StatusOK, nil)
+	if base() != "" {
+		t.Errorf("base = %q, want production", base())
+	}
+	ts.call(t, "PUT", ts.path, `{}`, http.StatusBadRequest, nil)
+}
+
+func TestNewReplacer(t *testing.T) {
+	r := newReplacer(map[string]string{"svc-a": "svc-x", "svc-a-pr-7": "svc-y", "": "never", "secret": "other"})
+	if got := r.Replace("svc-a-pr-7 svc-a secret"); got != "svc-y svc-x other" {
+		t.Errorf("replaced = %q", got)
 	}
 }

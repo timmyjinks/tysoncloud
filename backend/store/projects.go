@@ -6,13 +6,15 @@ import (
 )
 
 type ProjectsTable struct {
-	Id        string    `json:"id" db:"id"`
-	UserId    string    `json:"user_id" db:"user_id"`
-	Name      string    `json:"name" db:"name"`
-	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	Id     string `json:"id" db:"id"`
+	UserId string `json:"user_id" db:"user_id"`
+	Name   string `json:"name" db:"name"`
+	// PreviewBaseEnvironmentId is empty when previews copy production.
+	PreviewBaseEnvironmentId string    `json:"preview_base_environment_id" db:"preview_base_environment_id"`
+	CreatedAt                time.Time `json:"created_at" db:"created_at"`
 }
 
-const projectColumns = "p.id, p.user_id, p.name, p.created_at"
+const projectColumns = "p.id, p.user_id, p.name, coalesce(p.preview_base_environment_id::text, '') as preview_base_environment_id, p.created_at"
 
 func (s *Store) GetProject(id string, userId string) (ProjectsTable, error) {
 	return queryOne[ProjectsTable](s, `

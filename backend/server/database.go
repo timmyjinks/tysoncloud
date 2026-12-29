@@ -48,6 +48,7 @@ func (app *Application) GetDatabase(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(DatabaseResponse{
 		Id:             database.Id,
 		ProjectId:      database.ProjectId,
+		EnvironmentId:  database.EnvironmentId,
 		Name:           database.Name,
 		Engine:         database.Engine,
 		Port:           database.Port,
@@ -70,12 +71,11 @@ func (app *Application) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	production, err := app.Store.GetProductionEnvironment(projectId)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Couldn't load the project's databases.", err)
+	environment, ok := app.environmentOrProduction(w, projectId, r.URL.Query().Get("environment"))
+	if !ok {
 		return
 	}
-	databases, err := app.Store.GetDatabases(production.Id)
+	databases, err := app.Store.GetDatabases(environment.Id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's databases.", err)
 		return
@@ -87,7 +87,7 @@ func (app *Application) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		for i, database := range databases {
 			names[i] = database.ResourceName
 		}
-		statuses := app.Deploy.DatabaseStatuses(r.Context(), production.Namespace, names)
+		statuses := app.Deploy.DatabaseStatuses(r.Context(), environment.Namespace, names)
 		for i, name := range names {
 			response[i].Status, response[i].StatusReason = statuses[name].Status, statuses[name].Reason
 		}
@@ -126,9 +126,14 @@ func (app *Application) CreateDatabase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	environment, ok := app.environmentForNew(w, projectId, database.EnvironmentId)
+	if !ok {
+		return
+	}
+
 	userId := claims.Subject
 
-	res, err := app.Store.CreateDatabase(userId, projectId, "", database.Name, database.Engine, port, database.StorageGB)
+	res, err := app.Store.CreateDatabase(userId, projectId, environment.Id, database.Name, database.Engine, port, database.StorageGB)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't create the database.", err)
 		return
@@ -186,6 +191,20 @@ func (app *Application) UpdateDatabase(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userId := claims.Subject
+
+	before, err := app.Store.GetDatabase(databaseId, userId)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "We couldn't find that database.", err)
+		return
+	}
+	preview, ok := app.inPreview(w, before.Resource())
+	if !ok {
+		return
+	}
+	if preview {
+		writeError(w, http.StatusBadRequest, "Databases can't be edited in preview environments.", nil)
+		return
+	}
 
 	res, err := app.Store.UpdateDatabase(databaseId, userId, *database.Name, *database.StorageGB)
 	if err != nil {
@@ -308,6 +327,7 @@ func ToDatabasesResponse(databasesTable []store.DatabasesTable) []DatabaseRespon
 		databases = append(databases, DatabaseResponse{
 			Id:             database.Id,
 			ProjectId:      database.ProjectId,
+			EnvironmentId:  database.EnvironmentId,
 			Name:           database.Name,
 			Engine:         database.Engine,
 			Port:           database.Port,

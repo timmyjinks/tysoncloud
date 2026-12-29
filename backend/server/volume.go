@@ -82,6 +82,15 @@ func (app *Application) CreateVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	preview, ok := app.inPreview(w, service.Resource())
+	if !ok {
+		return
+	}
+	if preview {
+		writeError(w, http.StatusBadRequest, msgPreviewIsReadOnly, nil)
+		return
+	}
+
 	if _, err := app.Store.CreateVolume(serviceId, userId, volume.MountPath, volume.StorageGB); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't attach the volume.", err)
 		return

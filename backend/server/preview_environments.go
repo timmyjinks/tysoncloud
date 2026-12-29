@@ -231,14 +231,23 @@ func (app *Application) editPreviewResource(w http.ResponseWriter, r *http.Reque
 		}
 		res.Port = *port
 	}
-	app.setPreviewStatus(res.Type, res.Id, "pending")
+	app.setResourceStatus(res.Type, res.Id, "pending")
 	res.Status = "pending"
 	target.Port, target.Image, target.Env = res.Port, image, envBytes(current)
 	if err := app.Deploy.CreateService(ctx, target, app.visibility(res.Type, res.Id)); err != nil {
-		app.setPreviewStatus(res.Type, res.Id, "failed")
+		app.setResourceStatus(res.Type, res.Id, "failed")
 		return fail(http.StatusInternalServerError, "We saved your changes, but couldn't restart the preview. A refresh will show its current status.", err)
 	}
 	return res, current, true
+}
+
+// changesPreview reports whether an edit asks for a different domain or
+// visibility than the preview has.
+func changesPreview(res store.EnvironmentResource, domain *string, public *bool) bool {
+	if public != nil && *public != res.Public {
+		return true
+	}
+	return domain != nil && *domain != "" && util.NormalizeDomain(*domain) != util.NormalizeDomain(res.PublicDomain)
 }
 
 func (app *Application) DeletePreviewEnvironmentService(w http.ResponseWriter, r *http.Request) {

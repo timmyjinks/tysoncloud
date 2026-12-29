@@ -7,6 +7,7 @@ import (
 type FeaturesResponse struct {
 	PrivateServices bool `json:"private_services"`
 	PreviousLogs    bool `json:"previous_logs"`
+	Environments    bool `json:"environments"`
 }
 
 type VolumeResponse struct {
@@ -25,6 +26,7 @@ type VolumeCreateRequest struct {
 type DatabaseResponse struct {
 	Id             string            `json:"id"`
 	ProjectId      string            `json:"project_id"`
+	EnvironmentId  string            `json:"environment_id"`
 	Name           string            `json:"name"`
 	Engine         string            `json:"engine"`
 	Port           int32             `json:"port"`
@@ -40,6 +42,8 @@ type DatabaseCreateRequest struct {
 	Name      string `json:"name"`
 	Engine    string `json:"engine"`
 	StorageGB int32  `json:"storage_gb"`
+	// EnvironmentId is production when empty.
+	EnvironmentId string `json:"environment_id"`
 }
 
 type DatabaseUpdateRequest struct {
@@ -69,6 +73,7 @@ type BulkDeleteResponse struct {
 type ServiceResponse struct {
 	Id             string            `json:"id"`
 	ProjectId      string            `json:"project_id"`
+	EnvironmentId  string            `json:"environment_id"`
 	Name           string            `json:"name"`
 	Image          string            `json:"image"`
 	Port           int32             `json:"port"`
@@ -87,6 +92,8 @@ type ServiceCreateRequest struct {
 	Domain *string `json:"domain"`
 	Env    string  `json:"env"`
 	Public *bool   `json:"public,omitempty"`
+	// EnvironmentId is production when empty.
+	EnvironmentId string `json:"environment_id"`
 }
 
 type ServiceCreateResponse struct {
@@ -107,13 +114,16 @@ type ServiceDeleteRequest struct {
 }
 
 type GithubServiceResponse struct {
-	Id             string            `json:"id"`
-	ProjectId      string            `json:"project_id"`
-	Name           string            `json:"name"`
-	Repo           string            `json:"repo_name"`
-	RepoId         int64             `json:"repo_id"`
-	RootDir        string            `json:"root_dir"`
-	Branch         string            `json:"branch"`
+	Id            string `json:"id"`
+	ProjectId     string `json:"project_id"`
+	EnvironmentId string `json:"environment_id"`
+	Name          string `json:"name"`
+	Repo          string `json:"repo_name"`
+	RepoId        int64  `json:"repo_id"`
+	RootDir       string `json:"root_dir"`
+	Branch        string `json:"branch"`
+	// CommitSHA is empty until the first deploy that recorded it.
+	CommitSHA      string            `json:"commit_sha"`
 	Port           int32             `json:"port"`
 	Status         string            `json:"status"`
 	PublicDomain   string            `json:"public_domain"`
@@ -133,6 +143,8 @@ type GithubServiceCreateRequest struct {
 	Branch  string  `json:"branch"`
 	Env     string  `json:"env"`
 	Public  *bool   `json:"public,omitempty"`
+	// EnvironmentId is production when empty.
+	EnvironmentId string `json:"environment_id"`
 }
 
 type GithubServiceUpdateRequest struct {
@@ -198,6 +210,8 @@ type PreviewEnvironmentServiceUpdateRequest struct {
 type ProjectResponse struct {
 	Id   string `json:"id"`
 	Name string `json:"name"`
+	// PreviewBaseEnvironmentId is empty when previews copy production.
+	PreviewBaseEnvironmentId string `json:"preview_base_environment_id"`
 }
 
 type ProjectCreateRequest struct {
@@ -206,6 +220,8 @@ type ProjectCreateRequest struct {
 
 type ProjectUpdateRequest struct {
 	Name *string `json:"name,omitempty"`
+	// PreviewBaseEnvironmentId is the environment that previews copy.
+	PreviewBaseEnvironmentId *string `json:"preview_base_environment_id,omitempty"`
 }
 
 type GithubConnectionResponse struct {
@@ -222,6 +238,8 @@ type GithubConnectionCreateRequest struct {
 
 type ProjectConfigRequest struct {
 	Content string `json:"content"`
+	// EnvironmentId is production when empty.
+	EnvironmentId string `json:"environment_id"`
 }
 
 // Services is a [[services]] table of a config file. The CLI reads the same

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCreateDatabase } from "@/lib/api/databases";
+import { useCurrentEnvironment } from "@/lib/api/environments";
 import { getErrorMessage } from "@/lib/api/client";
 import { FormShell } from "@/components/form-shell";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,9 @@ function NewDatabasePage() {
   const { projectId } = Route.useParams();
   const navigate = useNavigate();
   const createDatabase = useCreateDatabase(projectId);
+  const search = Route.useSearch();
+  const { environment } = useCurrentEnvironment(projectId);
+  const target = environment?.name ?? "this project";
 
   const [name, setName] = useState("");
   const [engine, setEngine] = useState("postgres");
@@ -25,12 +29,12 @@ function NewDatabasePage() {
       backTo="/projects/$projectId"
       backLabel="Back to project"
       title="New database"
-      description="Provision a managed database for this project."
+      description={`Provision a managed database in ${target}.`}
       onSubmit={(e) => {
         e.preventDefault();
         createDatabase.mutate(
-          { name, engine, storage_gb: Number(storageGB) },
-          { onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }) },
+          { environment_id: search.env, name, engine, storage_gb: Number(storageGB) },
+          { onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId }, search }) },
         );
       }}
       error={createDatabase.error ? getErrorMessage(createDatabase.error) : undefined}

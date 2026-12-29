@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, environmentQuery } from "./client";
 import { refetchWhileUnsettled } from "./status";
 import type {
   BulkDeleteResponse,
@@ -16,6 +16,8 @@ export const githubKeys = {
   app: ["github", "app"] as const,
   repos: (installationId: string) => ["github", "installation", installationId, "repositories"] as const,
   byProject: (projectId: string) => ["projects", projectId, "github_services"] as const,
+  byEnvironment: (projectId: string, env?: string) =>
+    ["projects", projectId, "github_services", env ?? "production"] as const,
   detail: (id: string) => ["github_services", id] as const,
 };
 
@@ -68,20 +70,20 @@ export function useGithubRepos(installationId: string) {
   });
 }
 
-export function useGithubServices(projectId: string) {
+export function useGithubServices(projectId: string, env?: string) {
   return useQuery({
-    queryKey: githubKeys.byProject(projectId),
-    queryFn: () => api.get<GithubService[]>(`/projects/${projectId}/github_services`),
+    queryKey: githubKeys.byEnvironment(projectId, env),
+    queryFn: () => api.get<GithubService[]>(`/projects/${projectId}/github_services${environmentQuery(env)}`),
     enabled: !!projectId,
     refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
   });
 }
 
-export function useGithubService(id: string, opts?: { enabled?: boolean }) {
+export function useGithubService(id: string) {
   return useQuery({
     queryKey: githubKeys.detail(id),
     queryFn: () => api.get<GithubService>(`/github_services/${id}`),
-    enabled: !!id && (opts?.enabled ?? true),
+    enabled: !!id,
     refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
   });
 }

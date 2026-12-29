@@ -16,6 +16,7 @@ function EditProjectPage() {
   const navigate = useNavigate();
   const { data: project, isLoading, error, refetch } = useProject(projectId);
   const updateProject = useUpdateProject(projectId);
+  const search = Route.useSearch();
 
   const [name, setName] = useState("");
 
@@ -55,7 +56,7 @@ function EditProjectPage() {
           { name },
           {
             onSuccess: () =>
-              navigate({ to: "/projects/$projectId", params: { projectId } }),
+              navigate({ to: "/projects/$projectId", params: { projectId }, search }),
           },
         );
       }}

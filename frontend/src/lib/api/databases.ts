@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, environmentQuery } from "./client";
 import type {
   BulkDeleteResponse,
   Database,
@@ -10,6 +10,8 @@ import type {
 
 export const databaseKeys = {
   byProject: (projectId: string) => ["projects", projectId, "databases"] as const,
+  byEnvironment: (projectId: string, env?: string) =>
+    ["projects", projectId, "databases", env ?? "production"] as const,
   detail: (id: string) => ["databases", id] as const,
 };
 
@@ -20,29 +22,29 @@ function pollWhileNotReady(data: Database | Database[] | undefined): number | fa
   return databases.some((d) => d.status === "pending" || d.status === "unknown") ? 5000 : false;
 }
 
-export function useDatabases(projectId: string) {
+export function useDatabases(projectId: string, env?: string) {
   return useQuery({
-    queryKey: databaseKeys.byProject(projectId),
-    queryFn: () => api.get<Database[]>(`/projects/${projectId}/databases`),
+    queryKey: databaseKeys.byEnvironment(projectId, env),
+    queryFn: () => api.get<Database[]>(`/projects/${projectId}/databases${environmentQuery(env)}`),
     enabled: !!projectId,
     refetchInterval: (query) => pollWhileNotReady(query.state.data),
   });
 }
 
-export function useDatabase(id: string, opts?: { enabled?: boolean }) {
+export function useDatabase(id: string) {
   return useQuery({
     queryKey: databaseKeys.detail(id),
     queryFn: () => api.get<Database>(`/databases/${id}`),
-    enabled: !!id && (opts?.enabled ?? true),
+    enabled: !!id,
     refetchInterval: (query) => pollWhileNotReady(query.state.data),
   });
 }
 
-export function useDatabaseUsage(id: string, opts?: { enabled?: boolean }) {
+export function useDatabaseUsage(id: string) {
   return useQuery({
     queryKey: [...databaseKeys.detail(id), "usage"],
     queryFn: () => api.get<DatabaseUsage>(`/databases/${id}/usage`),
-    enabled: !!id && (opts?.enabled ?? true),
+    enabled: !!id,
     retry: false,
   });
 }

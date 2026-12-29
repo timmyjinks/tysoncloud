@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useDatabase, useUpdateDatabase } from "@/lib/api/databases";
+import { useResourceEnvironment } from "@/lib/api/environments";
 import { getErrorMessage } from "@/lib/api/client";
 import { ErrorBanner } from "@/components/error-banner";
 import { FormShell } from "@/components/form-shell";
@@ -16,6 +17,7 @@ function EditDatabasePage() {
   const navigate = useNavigate();
   const { data: database, isLoading, error, refetch } = useDatabase(databaseId);
   const updateDatabase = useUpdateDatabase(projectId, databaseId);
+  const { search } = useResourceEnvironment(projectId, database?.environment_id);
 
   const [name, setName] = useState("");
   const [storageGB, setStorageGB] = useState("");
@@ -60,7 +62,7 @@ function EditDatabasePage() {
               navigate({
                 to: "/projects/$projectId/databases/$databaseId",
                 params: { projectId, databaseId },
-                search: { env: undefined },
+                search,
               }),
           },
         );

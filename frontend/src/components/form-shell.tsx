@@ -15,6 +15,7 @@ interface FormShellProps {
   pending?: boolean;
   submitLabel: string;
   pendingLabel: string;
+  /** Like backTo, keeps the search params, so that the environment stays selected. */
   cancelTo: string;
 }
 
@@ -36,6 +37,7 @@ export function FormShell({
     <main className="mx-auto max-w-xl px-4 py-10 sm:px-6 lg:px-8">
       <Link
         to={backTo as never}
+        search={true as never}
         className="font-sans text-base text-[var(--color-text-muted)] hover:text-[var(--color-accent)]"
       >
         ← {backLabel}
@@ -67,7 +69,7 @@ export function FormShell({
           <Button type="submit" disabled={pending}>
             {pending ? pendingLabel : submitLabel}
           </Button>
-          <Link to={cancelTo as never}>
+          <Link to={cancelTo as never} search={true as never}>
             <Button type="button" variant="outline">
               Cancel
             </Button>

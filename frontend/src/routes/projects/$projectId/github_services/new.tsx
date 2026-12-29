@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, Github, Lock, RefreshCw, Search, X } from "lucide-react";
 import { useCreateGithubService, useGithubApp, useGithubConnections, useGithubRepos } from "@/lib/api/github";
+import { useCurrentEnvironment } from "@/lib/api/environments";
 import { getErrorMessage } from "@/lib/api/client";
 import { FormShell } from "@/components/form-shell";
 import { PublicDomainField } from "@/components/public-domain-field";
@@ -19,6 +20,9 @@ function NewGithubServicePage() {
   const { projectId } = Route.useParams();
   const navigate = useNavigate();
   const createGithubService = useCreateGithubService(projectId);
+  const search = Route.useSearch();
+  const { environment } = useCurrentEnvironment(projectId);
+  const target = environment?.name ?? "this project";
   const { data: connections } = useGithubConnections();
   const { data: appInfo } = useGithubApp();
   const installationId = connections?.[0]?.installation_id ? String(connections[0].installation_id) : "";
@@ -67,7 +71,7 @@ function NewGithubServicePage() {
       backTo="/projects/$projectId"
       backLabel="Back to project"
       title="New GitHub service"
-      description="Build and deploy a container from a GitHub repository."
+      description={`Build a GitHub repository and deploy it to ${target}.`}
       onSubmit={(e) => {
         e.preventDefault();
         if (!repo || !repoId) {
@@ -86,6 +90,7 @@ function NewGithubServicePage() {
         const payloadDomain = isPublic ? toPayload(trimmed) : undefined;
         createGithubService.mutate(
           {
+            environment_id: search.env,
             name,
             repo,
             repo_id: Number(repoId),
@@ -96,7 +101,7 @@ function NewGithubServicePage() {
             branch: branch.trim() || "main",
             env,
           },
-          { onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }) },
+          { onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId }, search }) },
         );
       }}
       error={createGithubService.error ? getErrorMessage(createGithubService.error) : undefined}

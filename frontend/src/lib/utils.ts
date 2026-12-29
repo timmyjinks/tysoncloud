@@ -26,3 +26,7 @@ export function formatBytes(bytes: number): string {
   }
   return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
 }
+
+export function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" });
+}

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowUpFromLine,
   ChevronDown,
   Database as DatabaseIcon,
   FileCode,
   Github,
+  Layers,
   Pencil,
   Plus,
   Server,
@@ -18,12 +20,9 @@ import {
   useDeleteGithubServices,
   useGithubServices,
 } from "@/lib/api/github";
-import {
-  useDeletePreviewService,
-  useProjectPreviewEnvironment,
-  useProjectPreviewEnvironments,
-} from "@/lib/api/previews";
-import { ApiRequestError, getErrorMessage } from "@/lib/api/client";
+import { environmentSearch, isPreview, isProduction, useCurrentEnvironment } from "@/lib/api/environments";
+import { getErrorMessage } from "@/lib/api/client";
+import { NewEnvironmentDialog } from "@/components/new-environment-dialog";
 import { ResourceRow } from "@/components/resource-row";
 import { ResourceStatusBar } from "@/components/resource-status-bar";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -34,10 +33,6 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import {
-  PreviewServiceEditDialog,
-  type PreviewEditTarget,
-} from "@/components/preview-service-edit-dialog";
 import { SERVICE_RESOURCE_SUMMARY } from "@/lib/resource-limits";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { Service, Database, GithubService } from "@/lib/api/types";
@@ -56,23 +51,34 @@ function ProjectDetail() {
   const navigate = useNavigate();
   const { data: project } = useProject(projectId);
   const {
+    data: environments,
+    env,
+    environment,
+    error: environmentsError,
+    refetch: refetchEnvironments,
+  } = useCurrentEnvironment(projectId);
+  const search = { env };
+  const preview = isPreview(environment);
+  // Such as a preview whose pull request was closed.
+  const isGone = !!environments && !environment;
+  const {
     data: services,
     isLoading: servicesLoading,
     error: servicesError,
     refetch: refetchServices,
-  } = useServices(projectId);
+  } = useServices(projectId, env);
   const {
     data: databases,
     isLoading: databasesLoading,
     error: databasesError,
     refetch: refetchDatabases,
-  } = useDatabases(projectId);
+  } = useDatabases(projectId, env);
   const {
     data: githubServices,
     isLoading: githubServicesLoading,
     error: githubServicesError,
     refetch: refetchGithubServices,
-  } = useGithubServices(projectId);
+  } = useGithubServices(projectId, env);
 
   const deleteService = useDeleteService(projectId);
   const deleteDatabase = useDeleteDatabase(projectId);
@@ -86,39 +92,8 @@ function ProjectDetail() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pendingBulk, setPendingBulk] = useState<Resource[] | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
-  // Environment scope: production is the live resource list below; any other
-  // value is a preview env id whose service copies replace it.
-  const [selectedEnv, setSelectedEnv] = useState("production");
-  const [editingPreview, setEditingPreview] = useState<PreviewEditTarget>(null);
-  const [pendingPreview, setPendingPreview] = useState<{
-    id: string;
-    name: string;
-    kind: "service" | "database" | "github_service";
-  } | null>(null);
-  const {
-    data: previewEnvs,
-    error: previewEnvsError,
-    refetch: refetchPreviewEnvs,
-  } = useProjectPreviewEnvironments(projectId);
-  const previewDetail = useProjectPreviewEnvironment(
-    projectId,
-    selectedEnv === "production" ? null : selectedEnv,
-  );
-  useEffect(() => {
-    if (
-      selectedEnv !== "production" &&
-      previewDetail.error instanceof ApiRequestError &&
-      previewDetail.error.status === 404
-    ) {
-      setSelectedEnv("production");
-    }
-  }, [previewDetail.error, selectedEnv]);
-  const selectedPreviewEnv = previewDetail.data ?? null;
-  const isPreviewMode = selectedEnv !== "production";
-  const deletePreview = useDeletePreviewService(
-    projectId,
-    isPreviewMode ? selectedEnv : "",
-  );
+  const [creatingEnvironment, setCreatingEnvironment] = useState(false);
+  useEffect(() => setSelectedIds(new Set()), [env]);
 
   const isLoading = servicesLoading || databasesLoading || githubServicesLoading;
 
@@ -132,6 +107,9 @@ function ProjectDetail() {
       (a, b) => new Date(b.data.created_at).getTime() - new Date(a.data.created_at).getTime(),
     );
   }, [services, databases, githubServices]);
+
+  // The pull request can be in any of them, so only link to it if there's one.
+  const repos = new Set((githubServices ?? []).map((g) => g.repo_name));
 
   const runningCount =
     (services ?? []).filter((s) => s.status === "running").length +
@@ -235,6 +213,7 @@ function ProjectDetail() {
             <Link
               to="/projects/$projectId/edit"
               params={{ projectId }}
+              search={search}
               aria-label="Rename project"
               className="text-[var(--color-text-faint)] transition-colors hover:text-[var(--color-accent)]"
             >
@@ -244,17 +223,49 @@ function ProjectDetail() {
         }
         description="Everything deployed in this project"
       >
-        <Link to="/projects/$projectId/config" params={{ projectId }}>
+        {environment && !preview && !isProduction(environment) && (
+          <Link
+            to="/projects/$projectId/environments/$environmentId/promote"
+            params={{ projectId, environmentId: environment.id }}
+            search={search}
+          >
+            <Button size="sm">
+              <ArrowUpFromLine className="h-4 w-4" />
+              Promote
+            </Button>
+          </Link>
+        )}
+        {preview && repos.size === 1 && (
+          <a
+            href={`https://github.com/${[...repos][0]}/pull/${environment?.pr}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Button variant="outline" size="sm">
+              <Github className="h-4 w-4" />
+              Pull request #{environment?.pr}
+            </Button>
+          </a>
+        )}
+        <Link to="/projects/$projectId/environments" params={{ projectId }} search={search}>
           <Button variant="outline" size="sm">
-            <FileCode className="h-4 w-4" />
-            Config
+            <Layers className="h-4 w-4" />
+            Environments
           </Button>
         </Link>
+        {!preview && (
+          <Link to="/projects/$projectId/config" params={{ projectId }} search={search}>
+            <Button variant="outline" size="sm">
+              <FileCode className="h-4 w-4" />
+              Config
+            </Button>
+          </Link>
+        )}
       </PageHeader>
 
       <div className="mt-10 mb-4 flex flex-wrap items-end justify-between gap-4">
         <div className="flex items-center gap-3">
-          {!isPreviewMode && resources.length > 0 && (
+          {resources.length > 0 && (
             <Checkbox
               aria-label={allSelected ? "Deselect all resources" : "Select all resources"}
               checked={allSelected}
@@ -262,22 +273,8 @@ function ProjectDetail() {
             />
           )}
           <h2 className="text-lg font-medium text-[var(--color-text-muted)]">
-            {isPreviewMode ? (
-              <>
-                {selectedPreviewEnv?.name ?? "Preview"}{" "}
-                {selectedPreviewEnv && (
-                  <span className="text-[var(--color-text-faint)]">
-                    · {selectedPreviewEnv.services.length} preview service
-                    {selectedPreviewEnv.services.length === 1 ? "" : "s"}
-                  </span>
-                )}
-              </>
-            ) : (
-              <>
-                Resources{" "}
-                <span className="text-[var(--color-text-faint)]">· {resources.length} total</span>
-              </>
-            )}
+            Resources{" "}
+            <span className="text-[var(--color-text-faint)]">· {resources.length} total</span>
           </h2>
         </div>
         <div className="flex flex-wrap items-end gap-3">
@@ -285,19 +282,27 @@ function ProjectDetail() {
             <Label htmlFor="environment">Environment</Label>
             <Select
               id="environment"
-              value={selectedEnv}
-              onChange={(e) => setSelectedEnv(e.target.value)}
+              value={environment?.id ?? ""}
+              onChange={(e) => {
+                const chosen = environments?.find((env) => env.id === e.target.value);
+                if (!chosen) return;
+                navigate({
+                  to: "/projects/$projectId",
+                  params: { projectId },
+                  search: environmentSearch(chosen),
+                });
+              }}
               className="mt-2"
             >
-              <option value="production">Production</option>
-              {(previewEnvs ?? []).map((e) => (
+              {!environment && <option value="">{isGone ? "Not found" : "…"}</option>}
+              {environments?.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.name}
                 </option>
               ))}
             </Select>
           </div>
-          {!isPreviewMode && (
+          {!preview && !isGone && (
             <DropdownMenu
               trigger={
                 <Button size="sm">
@@ -312,6 +317,7 @@ function ProjectDetail() {
                   navigate({
                     to: "/projects/$projectId/services/new",
                     params: { projectId },
+                    search,
                   })
                 }
               >
@@ -323,6 +329,7 @@ function ProjectDetail() {
                   navigate({
                     to: "/projects/$projectId/github_services/new",
                     params: { projectId },
+                    search,
                   })
                 }
               >
@@ -334,49 +341,47 @@ function ProjectDetail() {
                   navigate({
                     to: "/projects/$projectId/databases/new",
                     params: { projectId },
+                    search,
                   })
                 }
               >
                 <DatabaseIcon className="h-4 w-4" />
                 Database
               </DropdownMenuItem>
+              <div className="my-1 h-px bg-[var(--color-border)]" aria-hidden="true" />
+              <DropdownMenuItem onClick={() => setCreatingEnvironment(true)}>
+                <Layers className="h-4 w-4" />
+                Environment
+              </DropdownMenuItem>
             </DropdownMenu>
           )}
         </div>
       </div>
 
-      {isPreviewMode && selectedPreviewEnv && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-[var(--color-surface-2)] px-5 py-3 text-sm text-[var(--color-text-muted)]">
-          <span>
-            Ephemeral preview — managed by the pull request. Env and port edits apply
-            here only and reset on the next sync.
-          </span>
-          {selectedPreviewEnv.services[0]?.pr_url && (
-            <a
-              href={selectedPreviewEnv.services[0].pr_url}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]"
-            >
-              #{selectedPreviewEnv.pr} ↗
-            </a>
-          )}
-          <span className="font-mono text-[var(--color-text-faint)]">
-            {selectedPreviewEnv.namespace}
-          </span>
-        </div>
-      )}
-
-      {previewEnvsError && (
+      {environmentsError && (
         <ErrorBanner
           className="mb-4"
-          message={getErrorMessage(previewEnvsError)}
-          onRetry={() => refetchPreviewEnvs()}
+          message={getErrorMessage(environmentsError)}
+          onRetry={() => refetchEnvironments()}
           retryLabel="Retry"
         />
       )}
 
-      {!isPreviewMode && selectedIds.size > 0 && (
+      {isGone && (
+        <div className="rounded-lg border border-dashed border-[var(--color-border-strong)] p-16 text-center text-base text-[var(--color-text-muted)]">
+          This environment doesn&apos;t exist anymore. Previews are deleted when their pull request
+          closes.{" "}
+          <Link
+            to="/projects/$projectId"
+            params={{ projectId }}
+            className="text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]"
+          >
+            Go to production
+          </Link>
+        </div>
+      )}
+
+      {selectedIds.size > 0 && (
         <div className="mb-4 flex items-center justify-between gap-4 rounded-md bg-[var(--color-surface-2)] px-5 py-3">
           <span className="font-mono text-sm text-[var(--color-text-muted)]">
             {selectedIds.size} selected
@@ -395,11 +400,11 @@ function ProjectDetail() {
         </div>
       )}
 
-      {!isPreviewMode && isLoading && (
+      {!isGone && isLoading && (
         <p className="text-base text-[var(--color-text-faint)]">loading resources…</p>
       )}
 
-      {!isPreviewMode && servicesError && (
+      {!isGone && servicesError && (
         <ErrorBanner
           className="mb-4"
           message={getErrorMessage(servicesError)}
@@ -408,7 +413,7 @@ function ProjectDetail() {
         />
       )}
 
-      {!isPreviewMode && databasesError && (
+      {!isGone && databasesError && (
         <ErrorBanner
           className="mb-4"
           message={getErrorMessage(databasesError)}
@@ -417,7 +422,7 @@ function ProjectDetail() {
         />
       )}
 
-      {!isPreviewMode && githubServicesError && (
+      {!isGone && githubServicesError && (
         <ErrorBanner
           className="mb-4"
           message={getErrorMessage(githubServicesError)}
@@ -426,13 +431,13 @@ function ProjectDetail() {
         />
       )}
 
-      {!isPreviewMode && !isLoading && resources.length === 0 && (
+      {!isGone && !isLoading && !servicesError && !databasesError && !githubServicesError && resources.length === 0 && (
         <div className="rounded-lg border border-dashed border-[var(--color-border-strong)] p-16 text-center text-base text-[var(--color-text-muted)]">
           Nothing deployed yet — spin up a service or provision a database to get started.
         </div>
       )}
 
-      {!isPreviewMode && resources.length > 0 && (
+      {resources.length > 0 && (
         <>
           <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
             {resources.map((resource) =>
@@ -450,6 +455,7 @@ function ProjectDetail() {
                     resource.data.public !== false && resource.data.public_domain ? `https://${resource.data.public_domain}` : undefined
                   }
                   detailHref={`/projects/${projectId}/services/${resource.data.id}`}
+                  detailSearch={search}
                   onUpdate={() =>
                     navigate({
                       to: "/projects/$projectId/services/$serviceId/edit",
@@ -457,6 +463,7 @@ function ProjectDetail() {
                         projectId,
                         serviceId: resource.data.id,
                       },
+                      search,
                     })
                   }
                   onDelete={() => setPendingService(resource.data)}
@@ -470,7 +477,13 @@ function ProjectDetail() {
                   name={resource.data.name}
                   status={resource.data.status}
                   runtime={resource.data.repo_name}
-                  subtitle={`root:${resource.data.root_dir} · ${SERVICE_RESOURCE_SUMMARY}`}
+                  subtitle={[
+                    resource.data.commit_sha
+                      ? `${resource.data.branch}@${resource.data.commit_sha.slice(0, 7)}`
+                      : resource.data.branch,
+                    `root:${resource.data.root_dir}`,
+                    SERVICE_RESOURCE_SUMMARY,
+                  ].join(" · ")}
                   size={`:${resource.data.port}`}
                   domain={resource.data.public === false ? "private" : resource.data.public_domain}
                   domainHref={
@@ -478,10 +491,12 @@ function ProjectDetail() {
                   }
                   privateDomain={resource.data.private_domain}
                   detailHref={`/projects/${projectId}/github_services/${resource.data.id}`}
+                  detailSearch={search}
                   onUpdate={() =>
                     navigate({
                       to: "/projects/$projectId/github_services/$githubServiceId/edit",
                       params: { projectId, githubServiceId: resource.data.id },
+                      search,
                     })
                   }
                   onDelete={() => setPendingGithubService(resource.data)}
@@ -499,13 +514,15 @@ function ProjectDetail() {
                   size={`${resource.data.storage} GB`}
                   domain={resource.data.internal_domain || "internal"}
                   detailHref={`/projects/${projectId}/databases/${resource.data.id}`}
-                  onUpdate={() =>
+                  detailSearch={search}
+                  onUpdate={preview ? undefined : () =>
                     navigate({
                       to: "/projects/$projectId/databases/$databaseId/edit",
                       params: {
                         projectId,
                         databaseId: resource.data.id,
                       },
+                      search,
                     })
                   }
                   onDelete={() => setPendingDatabase(resource.data)}
@@ -522,96 +539,6 @@ function ProjectDetail() {
             runningCount={runningCount}
             projectId={projectId}
           />
-        </>
-      )}
-
-      {isPreviewMode && previewDetail.isLoading && (
-        <p className="text-base text-[var(--color-text-faint)]">loading preview…</p>
-      )}
-
-      {isPreviewMode && previewDetail.error && (
-        <ErrorBanner
-          className="mb-4"
-          message={getErrorMessage(previewDetail.error)}
-          onRetry={() => previewDetail.refetch()}
-          retryLabel="Retry"
-        />
-      )}
-
-      {isPreviewMode && selectedPreviewEnv && (
-        <>
-          {selectedPreviewEnv.services.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-[var(--color-border-strong)] p-16 text-center text-base text-[var(--color-text-muted)]">
-              No preview services tracked in this environment yet.
-            </div>
-          ) : (
-            <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-              {selectedPreviewEnv.services.map((s) => {
-                const isDb = s.source_type === "database";
-                const isSvc = s.source_type === "service";
-                const icon = isDb ? (
-                  <DatabaseIcon className="h-5 w-5" />
-                ) : isSvc ? (
-                  <Server className="h-5 w-5" />
-                ) : (
-                  <Github className="h-5 w-5" />
-                );
-                // Preview copies are rendered from the preview detail API, not
-                // the prod endpoints. Links carry the env so detail pages
-                // stay in preview mode; deletes go through the preview
-                // endpoint which cleans infra + mapping + empty envs.
-                const detailHref = isDb
-                  ? `/projects/${projectId}/databases/${s.source_service_id}?env=${s.preview_env_id}`
-                  : isSvc
-                    ? `/projects/${projectId}/services/${s.source_service_id}?env=${s.preview_env_id}`
-                    : `/projects/${projectId}/github_services/${s.source_service_id}?env=${s.preview_env_id}`;
-                return (
-                  <ResourceRow
-                    key={`preview-${s.preview_env_id}-${s.source_service_id}`}
-                    icon={icon}
-                    name={s.service_name}
-                    status={s.status || undefined}
-                    runtime={
-                      isDb
-                        ? s.engine || "database"
-                        : isSvc
-                          ? "service"
-                          : s.repo_name
-                    }
-                    subtitle={
-                      isDb
-                        ? "empty copy — no production data"
-                        : isSvc
-                          ? undefined
-                          : `${s.branch} · ${s.repo_name}`
-                    }
-                    size={s.port ? `:${s.port}` : ""}
-                    domain={isDb ? "internal" : s.public === false ? "private" : s.hostname}
-                    domainHref={!isDb && s.url ? s.url : undefined}
-                    detailHref={detailHref}
-                    onUpdate={
-                      isDb
-                        ? undefined
-                        : () =>
-                            setEditingPreview({
-                              sourceId: s.source_service_id,
-                              serviceName: s.service_name,
-                              env: s.env ?? {},
-                              port: s.port,
-                            })
-                    }
-                    onDelete={() =>
-                      setPendingPreview({
-                        id: s.source_service_id,
-                        name: s.service_name,
-                        kind: isDb ? "database" : isSvc ? "service" : "github_service",
-                      })
-                    }
-                  />
-                );
-              })}
-            </div>
-          )}
         </>
       )}
 
@@ -660,26 +587,6 @@ function ProjectDetail() {
         }}
       />
 
-      <DeleteConfirmDialog
-        open={!!pendingPreview}
-        onOpenChange={(open) => !open && setPendingPreview(null)}
-        resourceName={pendingPreview?.name ?? ""}
-        resourceLabel={
-          pendingPreview?.kind === "database" ? "database" : "preview service"
-        }
-        pending={deletePreview.isPending}
-        error={deletePreview.error ? getErrorMessage(deletePreview.error) : undefined}
-        onConfirm={() => {
-          if (!pendingPreview) return;
-          const done = () => {
-            setPendingPreview(null);
-            previewDetail.refetch();
-            refetchPreviewEnvs();
-          };
-          deletePreview.mutate(pendingPreview.id, { onSuccess: done });
-        }}
-      />
-
       <BulkDeleteConfirmDialog
         open={!!pendingBulk}
         onOpenChange={(open) => !open && setPendingBulk(null)}
@@ -689,13 +596,20 @@ function ProjectDetail() {
         onConfirm={onBulkConfirm}
       />
 
-      <PreviewServiceEditDialog
-        projectId={projectId}
-        envId={selectedEnv}
-        service={editingPreview}
-        onClose={() => setEditingPreview(null)}
-        onSaved={() => previewDetail.refetch()}
-      />
+      {creatingEnvironment && (
+        <NewEnvironmentDialog
+          projectId={projectId}
+          onClose={() => setCreatingEnvironment(false)}
+          onCreated={(created) => {
+            setCreatingEnvironment(false);
+            navigate({
+              to: "/projects/$projectId",
+              params: { projectId },
+              search: environmentSearch(created),
+            });
+          }}
+        />
+      )}
     </main>
   );
 }

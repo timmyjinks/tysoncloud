@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useGithubService, useUpdateGithubService } from "@/lib/api/github";
+import { isPreview, useResourceEnvironment } from "@/lib/api/environments";
 import { getErrorMessage } from "@/lib/api/client";
 import { formatEnvLines } from "@/lib/utils";
 import { ErrorBanner } from "@/components/error-banner";
@@ -19,6 +20,11 @@ function EditGithubServicePage() {
   const navigate = useNavigate();
   const { data: service, isLoading, error, refetch } = useGithubService(githubServiceId);
   const updateGithubService = useUpdateGithubService(projectId, githubServiceId);
+  const { environment, isLoading: environmentLoading, search } = useResourceEnvironment(
+    projectId,
+    service?.environment_id,
+  );
+  const preview = isPreview(environment);
 
   const [name, setName] = useState("");
   const [port, setPort] = useState("");
@@ -60,7 +66,7 @@ function EditGithubServicePage() {
     );
   }
 
-  if (isLoading || !service) {
+  if (isLoading || environmentLoading || !service) {
     return (
       <main className="mx-auto max-w-lg px-4 py-8 sm:px-6 lg:px-8">
         <p className="text-sm text-[var(--color-text-faint)]">loading service…</p>
@@ -82,7 +88,7 @@ function EditGithubServicePage() {
           {
             name,
             port: Number(port),
-            domain: payloadDomain,
+            domain: preview ? undefined : payloadDomain,
             branch: trimmedBranch || undefined,
             env,
             public: isPublic === (service.public !== false) ? undefined : isPublic,
@@ -92,7 +98,7 @@ function EditGithubServicePage() {
               navigate({
                 to: "/projects/$projectId/github_services/$githubServiceId",
                 params: { projectId, githubServiceId },
-                search: { env: undefined },
+                search,
               }),
           },
         );
@@ -106,15 +112,22 @@ function EditGithubServicePage() {
       <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-2 text-sm text-[var(--color-text-muted)]">
         Repository <span className="font-mono text-[var(--color-text)]">{service.repo_name}</span> · root{" "}
         <span className="font-mono text-[var(--color-text)]">{service.root_dir}</span> cannot be changed after creation.
-        Changing the branch will rebuild and redeploy.
+        {!preview && "Changing the branch will rebuild and redeploy."}
       </div>
 
-      <div>
+      {preview && (
+        <p className="rounded-md bg-[var(--color-surface-2)] px-3 py-2 text-sm text-[var(--color-text-muted)]">
+          This is a preview, so only its port and variables can be changed. New commits keep your
+          changes.
+        </p>
+      )}
+
+      <div hidden={preview}>
         <Label htmlFor="name">Service name</Label>
         <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} className="mt-2" />
       </div>
 
-      <div>
+      <div hidden={preview}>
         <Label htmlFor="branch">Branch</Label>
         <Input
           id="branch"
@@ -140,9 +153,9 @@ function EditGithubServicePage() {
         />
       </div>
 
-      <PublicDomainField checked={isPublic} onChange={setIsPublic} />
+      {!preview && <PublicDomainField checked={isPublic} onChange={setIsPublic} />}
 
-      <div hidden={!isPublic}>
+      <div hidden={preview || !isPublic}>
         <Label htmlFor="domain">Custom domain</Label>
         {domain.trim().includes(".") ? (
           <Input

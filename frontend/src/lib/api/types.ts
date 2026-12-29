@@ -1,6 +1,7 @@
 export type Project = {
   id: string;
   name: string;
+  preview_base_environment_id?: string; // empty when previews copy production
 };
 
 export type ProjectCreateRequest = {
@@ -9,11 +10,53 @@ export type ProjectCreateRequest = {
 
 export type ProjectUpdateRequest = {
   name?: string;
+  preview_base_environment_id?: string;
+};
+
+export type Environment = {
+  id: string;
+  project_id: string;
+  name: string;
+  namespace: string;
+  pr?: number; // only previews have one
+  resources: number;
+  created_at: string;
+};
+
+export type EnvironmentCreateRequest = {
+  name: string;
+  copy_from?: string;
+  /** The branch to deploy, by the id of the GitHub service that is copied. */
+  branches?: Record<string, string>;
+};
+
+export type PromotionItem = {
+  key: string;
+  type: "service" | "github_service" | "database";
+  name: string;
+  action: "create" | "update" | "unchanged" | "blocked" | "only_in_production";
+  reason?: string;
+  changes: { field: string; from: string; to: string }[];
+  missing_env: string[];
+  requires: string[];
+  status?: string;
+};
+
+export type Promotion = {
+  environment_id: string;
+  fingerprint: string;
+  items: PromotionItem[];
+};
+
+export type PromotionRequest = {
+  fingerprint: string;
+  items: string[];
 };
 
 export type Service = {
   id: string;
   project_id: string;
+  environment_id: string;
   name: string;
   image: string;
   port: number;
@@ -26,6 +69,7 @@ export type Service = {
 };
 
 export type ServiceCreateRequest = {
+  environment_id?: string; // production when missing
   name: string;
   image: string;
   port: number;
@@ -46,6 +90,7 @@ export type ServiceUpdateRequest = {
 export type Database = {
   id: string;
   project_id: string;
+  environment_id: string;
   name: string;
   engine: string;
   port: number;
@@ -64,6 +109,7 @@ export type DatabaseUsage = {
 };
 
 export type DatabaseCreateRequest = {
+  environment_id?: string; // production when missing
   name: string;
   engine: string;
   storage_gb: number;
@@ -100,17 +146,20 @@ export type BulkDeleteResponse = {
 };
 
 export type ProjectConfigApplyRequest = {
+  environment_id?: string; // production when missing
   content: string;
 };
 
 export type GithubService = {
   id: string;
   project_id: string;
+  environment_id: string;
   name: string;
   repo_name: string;
   repo_id: number;
   root_dir: string;
   branch: string;
+  commit_sha: string; // empty until the first deploy that recorded it
   port: number;
   status: string;
   public_domain: string;
@@ -121,6 +170,7 @@ export type GithubService = {
 };
 
 export type GithubServiceCreateRequest = {
+  environment_id?: string; // production when missing
   name: string;
   repo: string;
   repo_id: number;
@@ -168,51 +218,4 @@ export type GithubRepo = {
 export type GithubReposResponse = {
   total_count: number;
   repositories: GithubRepo[];
-};
-
-export type PreviewEnvironmentService = {
-  id: string;
-  preview_env_id: string;
-  env_name: string;
-  source_type: string;
-  source_service_id: string;
-  github_service_id: string;
-  service_name: string;
-  repo_name: string;
-  engine: string;
-  pr: number;
-  pr_url: string;
-  branch: string;
-  public?: boolean;
-  hostname: string;
-  url: string;
-  env: Record<string, string>;
-  preview_url: string;
-  port: number;
-  status: string;
-  created_at: string;
-};
-
-export type PreviewEnvironment = {
-  id: string;
-  project_id: string;
-  name: string;
-  pr: number;
-  namespace: string;
-  created_at: string;
-};
-
-export type PreviewEnvironmentServiceUpdateRequest = {
-  env?: string;
-  port?: number;
-};
-
-export type PreviewEnvironmentServices = {
-  id: string;
-  project_id: string;
-  name: string;
-  pr: number;
-  namespace: string;
-  services: PreviewEnvironmentService[];
-  created_at: string;
 };

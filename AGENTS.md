@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repo. See `README.md` for the prod
 
 ## What this is
 
-TYSONCLOUD is a self-hosted deploy platform. A user pushes a Docker image or connects a GitHub repo and gets a running Kubernetes service with a public domain and TLS, managed Postgres (CloudNativePG) and persistent volumes.
+TYSONCLOUD is a self-hosted deploy platform. A user pushes a Docker image or connects a GitHub repo and gets a running Kubernetes service with a public domain and TLS, managed Postgres (CloudNativePG), Redis and MongoDB, and persistent volumes.
 
 ## Layout
 
@@ -14,7 +14,7 @@ TYSONCLOUD is a self-hosted deploy platform. A user pushes a Docker image or con
 | `backend/cmd/deploy/` | Entrypoint and distroless Dockerfile |
 | `backend/server/` | HTTP handlers, routing (`route.go`), Clerk auth, authz, CORS, rate limiting, websockets, GitHub webhooks |
 | `backend/store/` | Postgres persistence over pgx (Neon in production), one file per table |
-| `backend/kubernetes/` | client-go wrappers: deployments, services, HTTPRoutes, quotas, network policy, volumes, CNPG databases |
+| `backend/kubernetes/` | client-go wrappers: deployments, services, HTTPRoutes, quotas, network policy, volumes, databases (CNPG for Postgres, Deployments for Redis and MongoDB) |
 | `backend/deploy/` | Orchestrates store + kubernetes to deploy projects, services, databases and volumes |
 | `backend/github/` | GitHub App integration and image builds (BuildKit) |
 | `backend/config/` | Env-var config and defaults |

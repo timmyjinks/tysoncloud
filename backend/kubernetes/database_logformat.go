@@ -50,6 +50,43 @@ func formatCNPGLine(raw string) string {
 	return text
 }
 
+func formatMongoDBLine(raw string) string {
+	var line struct {
+		Time struct {
+			Date string `json:"$date"`
+		} `json:"t"`
+		Severity  string `json:"s"`
+		Component string `json:"c"`
+		Msg       string `json:"msg"`
+		Attr      struct {
+			Error json.RawMessage `json:"error"`
+		} `json:"attr"`
+	}
+	if json.Unmarshal([]byte(raw), &line) != nil || line.Msg == "" {
+		return raw
+	}
+	text := joinNonEmpty(line.Time.Date, line.Severity, prefix(line.Component), line.Msg)
+	if reason := mongoDBError(line.Attr.Error); reason != "" {
+		text += ": " + reason
+	}
+	return text
+}
+
+func mongoDBError(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var detailed struct {
+		CodeName string `json:"codeName"`
+		Message  string `json:"errmsg"`
+	}
+	if json.Unmarshal(raw, &detailed) != nil {
+		return ""
+	}
+	return joinNonEmpty(detailed.CodeName, detailed.Message)
+}
+
 func prefix(logger string) string {
 	if logger == "" {
 		return ""

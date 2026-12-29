@@ -2,7 +2,7 @@ const faqs = [
   {
     question: "What is TYSONCLOUD?",
     answer:
-      "TYSONCLOUD is a deploy platform. Push a Docker image and get a running service, a public domain with automatic TLS, and a managed Postgres database if you need one — no servers to babysit.",
+      "TYSONCLOUD is a deploy platform. Push a Docker image and get a running service, a public domain with automatic TLS, and a managed Postgres, Redis or MongoDB database if you need one — no servers to babysit.",
   },
   {
     question: "How do I deploy a service?",
@@ -12,7 +12,7 @@ const faqs = [
   {
     question: "What databases are supported?",
     answer:
-      "Managed Postgres today. Each database gets an internal hostname and storage you can scale from the dashboard.",
+      "Managed Postgres, Redis and MongoDB. Each database gets an internal hostname and storage you can scale from the dashboard.",
   },
   {
     question: "Can I attach persistent storage?",

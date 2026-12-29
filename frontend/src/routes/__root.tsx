@@ -259,7 +259,7 @@ const FAQ_JSON_LD = `{
       "name": "What is TYSONCLOUD?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "TYSONCLOUD is a deploy platform. Push a Docker image and get a running service, a public domain with automatic TLS, and a managed Postgres database if you need one — no servers to babysit."
+        "text": "TYSONCLOUD is a deploy platform. Push a Docker image and get a running service, a public domain with automatic TLS, and a managed Postgres, Redis or MongoDB database if you need one — no servers to babysit."
       }
     },
     {
@@ -275,7 +275,7 @@ const FAQ_JSON_LD = `{
       "name": "What databases are supported?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Managed Postgres today. Each database gets an internal hostname and storage you can scale from the dashboard."
+        "text": "Managed Postgres, Redis and MongoDB. Each database gets an internal hostname and storage you can scale from the dashboard."
       }
     },
     {
@@ -306,7 +306,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <title>TYSONCLOUD</title>
         <meta
           name="description"
-          content="TYSONCLOUD is a deploy platform. Push a Docker image, get a running service, a public domain with TLS, and managed Postgres — without managing servers."
+          content="TYSONCLOUD is a deploy platform. Push a Docker image, get a running service, a public domain with TLS, and managed databases — without managing servers."
         />
         <link rel="canonical" href="https://tysoncloud.dev/" />
         <meta name="robots" content="index, follow" />
@@ -318,7 +318,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <meta property="og:title" content="TYSONCLOUD — Deploy services, databases, and volumes in one shot" />
         <meta
           property="og:description"
-          content="TYSONCLOUD is a deploy platform. Push a Docker image, get a running service, a public domain with TLS, and managed Postgres — without managing servers."
+          content="TYSONCLOUD is a deploy platform. Push a Docker image, get a running service, a public domain with TLS, and managed databases — without managing servers."
         />
         <meta property="og:url" content="https://tysoncloud.dev/" />
         <meta property="og:locale" content="en_US" />
@@ -327,7 +327,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <meta name="twitter:title" content="TYSONCLOUD — Deploy services, databases, and volumes in one shot" />
         <meta
           name="twitter:description"
-          content="TYSONCLOUD is a deploy platform. Push a Docker image, get a running service, a public domain with TLS, and managed Postgres — without managing servers."
+          content="TYSONCLOUD is a deploy platform. Push a Docker image, get a running service, a public domain with TLS, and managed databases — without managing servers."
         />
 
         <link rel="preconnect" href="https://fonts.googleapis.com" />

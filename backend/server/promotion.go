@@ -143,6 +143,15 @@ func (app *Application) planPromotion(ctx context.Context, from, production stor
 				return plan, err
 			}
 			newResources[promotionKey("database", db.source.Name)] = []string{db.source.ResourceName, password}
+		} else if db.copy.Engine != db.source.Engine {
+			item.Action = promoteBlocked
+			item.Reason = "Production has a different database with this name: it uses another engine. Rename one of them to promote this."
+			item.Changes = change(nil, "engine", db.copy.Engine, db.source.Engine)
+			password, err := app.databasePassword(ctx, db.source)
+			if err != nil {
+				return plan, err
+			}
+			newResources[promotionKey("database", db.source.Name)] = []string{db.source.ResourceName, password}
 		}
 		add(item, db.source.Resource())
 	}

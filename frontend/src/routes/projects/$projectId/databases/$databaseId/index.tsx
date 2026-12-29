@@ -21,7 +21,7 @@ function DatabaseDetail() {
   const { projectId, databaseId } = Route.useParams();
   const navigate = useNavigate();
   const { data: database, isLoading, error, refetch } = useDatabase(databaseId);
-  const usage = useDatabaseUsage(databaseId);
+  const usage = useDatabaseUsage(databaseId, { enabled: database?.engine === "postgres" });
   const deleteDatabase = useDeleteDatabase(projectId);
   const { environment, search } = useResourceEnvironment(projectId, database?.environment_id);
   const preview = isPreview(environment);
@@ -117,8 +117,12 @@ function DatabaseDetail() {
             { label: "Internal host", value: database.internal_domain, mono: true, copyable: true, danger: true },
             { label: "Port", value: String(database.port), mono: true },
             { label: "Storage", value: `${database.storage} GB`, mono: true },
-            { label: "Data size", value: usedSize(usage.data?.data_bytes), mono: true },
-            { label: "WAL size", value: usedSize(usage.data?.wal_bytes), mono: true },
+            ...(database.engine === "postgres"
+              ? [
+                  { label: "Data size", value: usedSize(usage.data?.data_bytes), mono: true },
+                  { label: "WAL size", value: usedSize(usage.data?.wal_bytes), mono: true },
+                ]
+              : []),
           ]}
         />
       </div>

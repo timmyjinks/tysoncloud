@@ -8,7 +8,6 @@ import (
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/gorilla/mux"
-	"github.com/timmyjinks/tysoncloud/deploy"
 )
 
 // GetDatabaseLogs streams a database's logs over a websocket, in the same
@@ -52,10 +51,7 @@ func (app *Application) GetDatabaseLogs(w http.ResponseWriter, r *http.Request) 
 	lines := make(chan string)
 	go func() {
 		defer close(lines)
-		err := app.Deploy.GetDatabaseLogs(ctx, deploy.Database{
-			Namespace: database.Namespace,
-			Name:      database.ResourceName,
-		}, lines)
+		err := app.Deploy.GetDatabaseLogs(ctx, databaseToDeploy(database), lines)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("log stream failed", "database_id", database.Id, "err", err)
 		}

@@ -36,6 +36,11 @@ public = false
 name = "primary"
 engine = "postgres"
 storage_gb = 20
+
+[[databases]]
+name = "cache"
+engine = "redis"
+storage_gb = 5
 `;
 
 function ProjectConfigPage() {

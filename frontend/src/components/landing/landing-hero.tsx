@@ -36,7 +36,7 @@ export function LandingHero() {
           </Link>
         </div>
         <p className="mt-12 font-mono text-sm text-[var(--color-text-faint)]">
-          Docker images · Managed Postgres · Volumes · *.tysoncloud.dev
+          Docker images · Managed databases · Volumes · *.tysoncloud.dev
         </p>
       </div>
     </div>

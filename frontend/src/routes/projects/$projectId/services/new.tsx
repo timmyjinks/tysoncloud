@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCreateService } from "@/lib/api/services";
+import { useCurrentEnvironment } from "@/lib/api/environments";
 import { getErrorMessage } from "@/lib/api/client";
 import { FormShell } from "@/components/form-shell";
 import { PublicDomainField } from "@/components/public-domain-field";
@@ -17,6 +18,9 @@ function NewServicePage() {
   const { projectId } = Route.useParams();
   const navigate = useNavigate();
   const createService = useCreateService(projectId);
+  const search = Route.useSearch();
+  const { environment } = useCurrentEnvironment(projectId);
+  const target = environment?.name ?? "this project";
 
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
@@ -30,7 +34,7 @@ function NewServicePage() {
       backTo="/projects/$projectId"
       backLabel="Back to project"
       title="New service"
-      description="Deploy a container to this project."
+      description={`Deploy a container to ${target}.`}
       onSubmit={(e) => {
         e.preventDefault();
         const trimmed = domain.trim();
@@ -45,8 +49,16 @@ function NewServicePage() {
         };
         const payloadDomain = isPublic ? toPayload(trimmed) : undefined;
         createService.mutate(
-          { name, image, port: Number(port), domain: payloadDomain, public: isPublic, env },
-          { onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId } }) },
+          {
+            environment_id: search.env,
+            name,
+            image,
+            port: Number(port),
+            domain: payloadDomain,
+            public: isPublic,
+            env,
+          },
+          { onSuccess: () => navigate({ to: "/projects/$projectId", params: { projectId }, search }) },
         );
       }}
       error={createService.error ? getErrorMessage(createService.error) : undefined}

@@ -116,6 +116,11 @@ async function request<T>(
   return JSON.parse(text) as T;
 }
 
+/** The query of a list in one environment. Without one the API lists production. */
+export function environmentQuery(env?: string): string {
+  return env ? `?environment=${encodeURIComponent(env)}` : "";
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path, { method: "GET" }),
   post: <T>(path: string, body?: unknown) =>

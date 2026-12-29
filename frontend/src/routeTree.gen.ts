@@ -25,10 +25,12 @@ import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$p
 import { Route as ProjectsProjectIdConfigRouteImport } from './routes/projects/$projectId/config'
 import { Route as ProjectsProjectIdEditRouteImport } from './routes/projects/$projectId/edit'
 import { Route as ProjectsProjectIdDatabasesNewRouteImport } from './routes/projects/$projectId/databases/new'
+import { Route as ProjectsProjectIdEnvironmentsIndexRouteImport } from './routes/projects/$projectId/environments/index'
 import { Route as ProjectsProjectIdGithub_servicesNewRouteImport } from './routes/projects/$projectId/github_services/new'
 import { Route as ProjectsProjectIdServicesNewRouteImport } from './routes/projects/$projectId/services/new'
 import { Route as ProjectsProjectIdDatabasesDatabaseIdIndexRouteImport } from './routes/projects/$projectId/databases/$databaseId/index'
 import { Route as ProjectsProjectIdDatabasesDatabaseIdEditRouteImport } from './routes/projects/$projectId/databases/$databaseId/edit'
+import { Route as ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRouteImport } from './routes/projects/$projectId/environments/$environmentId/promote'
 import { Route as ProjectsProjectIdGithub_servicesGithubServiceIdIndexRouteImport } from './routes/projects/$projectId/github_services/$githubServiceId/index'
 import { Route as ProjectsProjectIdGithub_servicesGithubServiceIdEditRouteImport } from './routes/projects/$projectId/github_services/$githubServiceId/edit'
 import { Route as ProjectsProjectIdServicesServiceIdIndexRouteImport } from './routes/projects/$projectId/services/$serviceId/index'
@@ -115,6 +117,12 @@ const ProjectsProjectIdDatabasesNewRoute =
     path: '/databases/new',
     getParentRoute: () => ProjectsProjectIdRouteRoute,
   } as any)
+const ProjectsProjectIdEnvironmentsIndexRoute =
+  ProjectsProjectIdEnvironmentsIndexRouteImport.update({
+    id: '/environments/',
+    path: '/environments/',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
+  } as any)
 const ProjectsProjectIdGithub_servicesNewRoute =
   ProjectsProjectIdGithub_servicesNewRouteImport.update({
     id: '/github_services/new',
@@ -137,6 +145,12 @@ const ProjectsProjectIdDatabasesDatabaseIdEditRoute =
   ProjectsProjectIdDatabasesDatabaseIdEditRouteImport.update({
     id: '/databases/$databaseId/edit',
     path: '/databases/$databaseId/edit',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
+  } as any)
+const ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRoute =
+  ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRouteImport.update({
+    id: '/environments/$environmentId/promote',
+    path: '/environments/$environmentId/promote',
     getParentRoute: () => ProjectsProjectIdRouteRoute,
   } as any)
 const ProjectsProjectIdGithub_servicesGithubServiceIdIndexRoute =
@@ -183,7 +197,9 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/databases/new': typeof ProjectsProjectIdDatabasesNewRoute
   '/projects/$projectId/github_services/new': typeof ProjectsProjectIdGithub_servicesNewRoute
   '/projects/$projectId/services/new': typeof ProjectsProjectIdServicesNewRoute
+  '/projects/$projectId/environments/': typeof ProjectsProjectIdEnvironmentsIndexRoute
   '/projects/$projectId/databases/$databaseId/edit': typeof ProjectsProjectIdDatabasesDatabaseIdEditRoute
+  '/projects/$projectId/environments/$environmentId/promote': typeof ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRoute
   '/projects/$projectId/github_services/$githubServiceId/edit': typeof ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
   '/projects/$projectId/services/$serviceId/edit': typeof ProjectsProjectIdServicesServiceIdEditRoute
   '/projects/$projectId/databases/$databaseId/': typeof ProjectsProjectIdDatabasesDatabaseIdIndexRoute
@@ -205,7 +221,9 @@ export interface FileRoutesByTo {
   '/projects/$projectId/databases/new': typeof ProjectsProjectIdDatabasesNewRoute
   '/projects/$projectId/github_services/new': typeof ProjectsProjectIdGithub_servicesNewRoute
   '/projects/$projectId/services/new': typeof ProjectsProjectIdServicesNewRoute
+  '/projects/$projectId/environments': typeof ProjectsProjectIdEnvironmentsIndexRoute
   '/projects/$projectId/databases/$databaseId/edit': typeof ProjectsProjectIdDatabasesDatabaseIdEditRoute
+  '/projects/$projectId/environments/$environmentId/promote': typeof ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRoute
   '/projects/$projectId/github_services/$githubServiceId/edit': typeof ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
   '/projects/$projectId/services/$serviceId/edit': typeof ProjectsProjectIdServicesServiceIdEditRoute
   '/projects/$projectId/databases/$databaseId': typeof ProjectsProjectIdDatabasesDatabaseIdIndexRoute
@@ -232,7 +250,9 @@ export interface FileRoutesById {
   '/projects/$projectId/databases/new': typeof ProjectsProjectIdDatabasesNewRoute
   '/projects/$projectId/github_services/new': typeof ProjectsProjectIdGithub_servicesNewRoute
   '/projects/$projectId/services/new': typeof ProjectsProjectIdServicesNewRoute
+  '/projects/$projectId/environments/': typeof ProjectsProjectIdEnvironmentsIndexRoute
   '/projects/$projectId/databases/$databaseId/edit': typeof ProjectsProjectIdDatabasesDatabaseIdEditRoute
+  '/projects/$projectId/environments/$environmentId/promote': typeof ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRoute
   '/projects/$projectId/github_services/$githubServiceId/edit': typeof ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
   '/projects/$projectId/services/$serviceId/edit': typeof ProjectsProjectIdServicesServiceIdEditRoute
   '/projects/$projectId/databases/$databaseId/': typeof ProjectsProjectIdDatabasesDatabaseIdIndexRoute
@@ -260,7 +280,9 @@ export interface FileRouteTypes {
     | '/projects/$projectId/databases/new'
     | '/projects/$projectId/github_services/new'
     | '/projects/$projectId/services/new'
+    | '/projects/$projectId/environments/'
     | '/projects/$projectId/databases/$databaseId/edit'
+    | '/projects/$projectId/environments/$environmentId/promote'
     | '/projects/$projectId/github_services/$githubServiceId/edit'
     | '/projects/$projectId/services/$serviceId/edit'
     | '/projects/$projectId/databases/$databaseId/'
@@ -282,7 +304,9 @@ export interface FileRouteTypes {
     | '/projects/$projectId/databases/new'
     | '/projects/$projectId/github_services/new'
     | '/projects/$projectId/services/new'
+    | '/projects/$projectId/environments'
     | '/projects/$projectId/databases/$databaseId/edit'
+    | '/projects/$projectId/environments/$environmentId/promote'
     | '/projects/$projectId/github_services/$githubServiceId/edit'
     | '/projects/$projectId/services/$serviceId/edit'
     | '/projects/$projectId/databases/$databaseId'
@@ -308,7 +332,9 @@ export interface FileRouteTypes {
     | '/projects/$projectId/databases/new'
     | '/projects/$projectId/github_services/new'
     | '/projects/$projectId/services/new'
+    | '/projects/$projectId/environments/'
     | '/projects/$projectId/databases/$databaseId/edit'
+    | '/projects/$projectId/environments/$environmentId/promote'
     | '/projects/$projectId/github_services/$githubServiceId/edit'
     | '/projects/$projectId/services/$serviceId/edit'
     | '/projects/$projectId/databases/$databaseId/'
@@ -439,6 +465,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdDatabasesNewRouteImport
       parentRoute: typeof ProjectsProjectIdRouteRoute
     }
+    '/projects/$projectId/environments/': {
+      id: '/projects/$projectId/environments/'
+      path: '/environments'
+      fullPath: '/projects/$projectId/environments/'
+      preLoaderRoute: typeof ProjectsProjectIdEnvironmentsIndexRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
     '/projects/$projectId/github_services/new': {
       id: '/projects/$projectId/github_services/new'
       path: '/github_services/new'
@@ -465,6 +498,13 @@ declare module '@tanstack/react-router' {
       path: '/databases/$databaseId/edit'
       fullPath: '/projects/$projectId/databases/$databaseId/edit'
       preLoaderRoute: typeof ProjectsProjectIdDatabasesDatabaseIdEditRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
+    '/projects/$projectId/environments/$environmentId/promote': {
+      id: '/projects/$projectId/environments/$environmentId/promote'
+      path: '/environments/$environmentId/promote'
+      fullPath: '/projects/$projectId/environments/$environmentId/promote'
+      preLoaderRoute: typeof ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRouteImport
       parentRoute: typeof ProjectsProjectIdRouteRoute
     }
     '/projects/$projectId/github_services/$githubServiceId/': {
@@ -547,7 +587,9 @@ interface ProjectsProjectIdRouteRouteChildren {
   ProjectsProjectIdDatabasesNewRoute: typeof ProjectsProjectIdDatabasesNewRoute
   ProjectsProjectIdGithub_servicesNewRoute: typeof ProjectsProjectIdGithub_servicesNewRoute
   ProjectsProjectIdServicesNewRoute: typeof ProjectsProjectIdServicesNewRoute
+  ProjectsProjectIdEnvironmentsIndexRoute: typeof ProjectsProjectIdEnvironmentsIndexRoute
   ProjectsProjectIdDatabasesDatabaseIdEditRoute: typeof ProjectsProjectIdDatabasesDatabaseIdEditRoute
+  ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRoute: typeof ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRoute
   ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute: typeof ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute
   ProjectsProjectIdServicesServiceIdEditRoute: typeof ProjectsProjectIdServicesServiceIdEditRoute
   ProjectsProjectIdDatabasesDatabaseIdIndexRoute: typeof ProjectsProjectIdDatabasesDatabaseIdIndexRoute
@@ -564,8 +606,12 @@ const ProjectsProjectIdRouteRouteChildren: ProjectsProjectIdRouteRouteChildren =
     ProjectsProjectIdGithub_servicesNewRoute:
       ProjectsProjectIdGithub_servicesNewRoute,
     ProjectsProjectIdServicesNewRoute: ProjectsProjectIdServicesNewRoute,
+    ProjectsProjectIdEnvironmentsIndexRoute:
+      ProjectsProjectIdEnvironmentsIndexRoute,
     ProjectsProjectIdDatabasesDatabaseIdEditRoute:
       ProjectsProjectIdDatabasesDatabaseIdEditRoute,
+    ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRoute:
+      ProjectsProjectIdEnvironmentsEnvironmentIdPromoteRoute,
     ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute:
       ProjectsProjectIdGithub_servicesGithubServiceIdEditRoute,
     ProjectsProjectIdServicesServiceIdEditRoute:

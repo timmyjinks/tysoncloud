@@ -1,27 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, environmentQuery } from "./client";
 import { refetchWhileUnsettled } from "./status";
 import type { BulkDeleteResponse, Service, ServiceCreateRequest, ServiceUpdateRequest } from "./types";
 
 export const serviceKeys = {
   byProject: (projectId: string) => ["projects", projectId, "services"] as const,
+  byEnvironment: (projectId: string, env?: string) =>
+    ["projects", projectId, "services", env ?? "production"] as const,
   detail: (id: string) => ["services", id] as const,
 };
 
-export function useServices(projectId: string) {
+export function useServices(projectId: string, env?: string) {
   return useQuery({
-    queryKey: serviceKeys.byProject(projectId),
-    queryFn: () => api.get<Service[]>(`/projects/${projectId}/services`),
+    queryKey: serviceKeys.byEnvironment(projectId, env),
+    queryFn: () => api.get<Service[]>(`/projects/${projectId}/services${environmentQuery(env)}`),
     enabled: !!projectId,
     refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
   });
 }
 
-export function useService(id: string, opts?: { enabled?: boolean }) {
+export function useService(id: string) {
   return useQuery({
     queryKey: serviceKeys.detail(id),
     queryFn: () => api.get<Service>(`/services/${id}`),
-    enabled: !!id && (opts?.enabled ?? true),
+    enabled: !!id,
     refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
   });
 }

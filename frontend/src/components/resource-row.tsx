@@ -21,8 +21,9 @@ type ResourceRowProps = {
   domainHref?: string;
   /** private/internal domain for services */
   privateDomain?: string;
-  /** When present the name links to the detail page — same for prod and preview copies. */
+  /** When present the name links to the detail page. */
   detailHref?: string;
+  detailSearch?: { env?: string };
   /** Omitted for read-only rows — hides the actions menu. */
   onUpdate?: () => void;
   onDelete?: () => void;
@@ -43,6 +44,7 @@ export function ResourceRow({
   domainHref,
   privateDomain,
   detailHref,
+  detailSearch,
   onUpdate,
   onDelete,
   selected,
@@ -73,6 +75,7 @@ export function ResourceRow({
       {detailHref ? (
         <Link
           to={detailHref}
+          search={detailSearch}
           className="w-44 shrink-0 truncate font-sans text-lg font-medium text-[var(--color-text)] hover:text-[var(--color-accent)]"
         >
           {name}

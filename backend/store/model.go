@@ -32,6 +32,14 @@ func exec(s *Store, sql string, args ...any) error {
 	return err
 }
 
+// nullable turns an empty string into null.
+func nullable(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 func ctx() context.Context {
 	return context.Background()
 }

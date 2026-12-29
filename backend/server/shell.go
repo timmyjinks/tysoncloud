@@ -76,7 +76,7 @@ func (app *Application) ServiceShell(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
 	}
-	app.openShell(w, r, claims.Subject, service.Id, deploy.Service{Namespace: "proj-" + service.ProjectId, Name: service.ResourceName})
+	app.openShell(w, r, claims.Subject, service.Id, deploy.Service{Namespace: service.Namespace, Name: service.ResourceName})
 }
 
 func (app *Application) GithubServiceShell(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +90,7 @@ func (app *Application) GithubServiceShell(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
 	}
-	app.openShell(w, r, claims.Subject, service.Id, deploy.Service{Namespace: "proj-" + service.ProjectId, Name: service.ResourceName})
+	app.openShell(w, r, claims.Subject, service.Id, deploy.Service{Namespace: service.Namespace, Name: service.ResourceName})
 }
 
 func (app *Application) openShell(w http.ResponseWriter, r *http.Request, user, id string, service deploy.Service) {

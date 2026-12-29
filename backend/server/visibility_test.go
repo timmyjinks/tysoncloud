@@ -142,26 +142,33 @@ func TestIntegrationPrivateServices(t *testing.T) {
 	put("cache", `,"domain":"`+custom+`","public":true`)
 	check("made public", services()["cache"], true, "tc-"+custom+".tysonjenkins.dev")
 
-	app.copyProjectToPreview(p.Id, 0, 7)
-	copies := func() map[string]store.ServicesTable {
+	app.deployProjectPreview(p.Id, nil, pullRequest{Number: 7})
+	pr7 := func() store.EnvironmentsTable {
 		t.Helper()
-		list, err := s.GetServicesByProjectId(p.Id)
+		envs, err := s.GetEnvironments(p.Id)
+		if err != nil || len(envs) != 2 {
+			t.Fatalf("environments = %v, %v; want production and a preview", envs, err)
+		}
+		return envs[1]
+	}
+	previewCopy := func(name string) store.ServicesTable {
+		t.Helper()
+		list, err := s.GetServices(pr7().Id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := map[string]store.ServicesTable{}
 		for _, svc := range list {
-			out[svc.Name] = svc
+			if svc.Name == name {
+				return svc
+			}
 		}
-		return out
+		t.Fatalf("no preview copy of %s", name)
+		return store.ServicesTable{}
 	}
 	preview := func(name string) string {
 		t.Helper()
-		c := copies()[name+"-pr-7"]
-		if c.Id == "" {
-			t.Fatalf("no preview copy of %s", name)
-		}
-		return hostname(app.previewNamespaceFor(p.Id, 7), util.PreviewResourceName(c.ResourceName, 7))
+		c := previewCopy(name)
+		return hostname(c.Namespace, c.ResourceName)
 	}
 	if preview("web") == "" || preview("cache") == "" {
 		t.Error("previews of public services have no route")
@@ -173,17 +180,12 @@ func TestIntegrationPrivateServices(t *testing.T) {
 		t.Errorf("preview routes: cache %q, web %q; want only web", preview("cache"), preview("web"))
 	}
 	put("cache", `,"domain":"`+custom+`"`)
-	app.copyProjectToPreview(p.Id, 0, 7)
+	app.deployProjectPreview(p.Id, nil, pullRequest{Number: 7})
 	if preview("cache") != "" {
 		t.Error("redeploying the preview made it public")
 	}
 
-	envs, _, err := s.GetPreviewEnvironmentsForProject(p.Id)
-	if err != nil || len(envs) != 1 {
-		t.Fatalf("preview environments = %v, %v", envs, err)
-	}
-	copy := copies()["cache-pr-7"]
-	body := call("PUT", fmt.Sprintf("%s/preview_environments/%s/services/%s", project, envs[0].Id, copy.Id), `{"port":6380}`, http.StatusOK)
+	body := call("PUT", fmt.Sprintf("%s/preview_environments/%s/services/%s", project, pr7().Id, previewCopy("cache").Id), `{"port":6380}`, http.StatusOK)
 	var edited PreviewEnvironmentServiceResponse
 	if err := json.Unmarshal([]byte(body), &edited); err != nil {
 		t.Fatal(err)
@@ -210,7 +212,7 @@ func TestIntegrationPrivateServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err := s.CreateGithubService(user, p.Id, "app", conn.Id, "me/app", installation, "/", "main", nil, 3000, true)
+	g, err := s.CreateGithubService(user, p.Id, "", "app", conn.Id, "me/app", installation, "/", "main", nil, 3000, true)
 	if err != nil {
 		t.Fatal(err)
 	}

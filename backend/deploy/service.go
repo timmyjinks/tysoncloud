@@ -45,6 +45,10 @@ func (d *DeployService) RunsUnchanged(ctx context.Context, service Service) (boo
 	return d.svc.RunsUnchanged(ctx, ServiceToResource(service))
 }
 
+func (d *DeployService) DeployedImage(ctx context.Context, service Service) (string, error) {
+	return d.svc.DeployedImage(ctx, ServiceToResource(service))
+}
+
 // Visibility reads whether a service is public right now. It is called again
 // after a deploy because the answer can change during a long build.
 type Visibility func() (public bool, err error)

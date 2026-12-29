@@ -31,12 +31,12 @@ func (app *Application) GetDatabase(w http.ResponseWriter, r *http.Request) {
 	}
 
 	status := app.Deploy.DatabaseStatus(r.Context(), deploy.Database{
-		Namespace: "proj-" + database.ProjectId,
+		Namespace: database.Namespace,
 		Name:      database.ResourceName,
 	})
 
 	env, err := app.Deploy.GetServiceEnv(r.Context(), deploy.Service{
-		Namespace: "proj-" + database.ProjectId,
+		Namespace: database.Namespace,
 		Name:      database.ResourceName + "-app",
 	})
 	if err != nil {
@@ -70,13 +70,12 @@ func (app *Application) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	claims, ok := clerk.SessionClaimsFromContext(r.Context())
-	if !ok {
-		writeError(w, http.StatusUnauthorized, msgUnauthorized, nil)
+	production, err := app.Store.GetProductionEnvironment(projectId)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't load the project's databases.", err)
 		return
 	}
-
-	databases, err := app.Store.GetProductionDatabases(projectId, claims.Subject)
+	databases, err := app.Store.GetDatabases(production.Id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's databases.", err)
 		return
@@ -88,7 +87,7 @@ func (app *Application) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		for i, database := range databases {
 			names[i] = database.ResourceName
 		}
-		statuses := app.Deploy.DatabaseStatuses(r.Context(), "proj-"+projectId, names)
+		statuses := app.Deploy.DatabaseStatuses(r.Context(), production.Namespace, names)
 		for i, name := range names {
 			response[i].Status, response[i].StatusReason = statuses[name].Status, statuses[name].Reason
 		}
@@ -129,14 +128,14 @@ func (app *Application) CreateDatabase(w http.ResponseWriter, r *http.Request) {
 
 	userId := claims.Subject
 
-	res, err := app.Store.CreateDatabase(userId, projectId, database.Name, database.Engine, port, database.StorageGB)
+	res, err := app.Store.CreateDatabase(userId, projectId, "", database.Name, database.Engine, port, database.StorageGB)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't create the database.", err)
 		return
 	}
 
 	if err := app.Deploy.CreateDatabase(r.Context(), deploy.Database{
-		Namespace: "proj-" + projectId,
+		Namespace: res.Namespace,
 		Name:      res.ResourceName,
 		Engine:    database.Engine,
 		StorageGB: database.StorageGB,
@@ -195,7 +194,7 @@ func (app *Application) UpdateDatabase(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := app.Deploy.CreateDatabase(r.Context(), deploy.Database{
-		Namespace: "proj-" + res.ProjectId,
+		Namespace: res.Namespace,
 		Name:      res.ResourceName,
 		Engine:    res.Engine,
 		StorageGB: *database.StorageGB,
@@ -236,8 +235,8 @@ func (app *Application) DeleteDatabase(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := app.Deploy.DeleteDatabase(r.Context(), deploy.Database{
-		Namespace: "proj-" + database.ProjectId,
-		Name:      "db-" + databaseId,
+		Namespace: database.Namespace,
+		Name:      database.ResourceName,
 		Engine:    "postgres",
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "Your database was deleted, but we couldn't fully clean it up.", err)
@@ -286,8 +285,8 @@ func (app *Application) DeleteDatabases(w http.ResponseWriter, r *http.Request) 
 		}
 
 		if err := app.Deploy.DeleteDatabase(r.Context(), deploy.Database{
-			Namespace: "proj-" + database.ProjectId,
-			Name:      "db-" + databaseId,
+			Namespace: database.Namespace,
+			Name:      database.ResourceName,
 			Engine:    "postgres",
 		}); err != nil {
 			slog.Error("failed to clean up database infrastructure", "database_id", databaseId, "err", err)

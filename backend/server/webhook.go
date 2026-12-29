@@ -12,33 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/timmyjinks/tysoncloud/deploy"
-	"github.com/timmyjinks/tysoncloud/github"
 	"github.com/timmyjinks/tysoncloud/store"
 	"github.com/timmyjinks/tysoncloud/util"
 )
-
-func (app *Application) withoutPreviewCopies(services []store.GithubServicesTable) []store.GithubServicesTable {
-	sets := map[string]map[string]bool{}
-	kept := make([]store.GithubServicesTable, 0, len(services))
-	for _, svc := range services {
-		set, ok := sets[svc.ProjectId]
-		if !ok {
-			var err error
-			set, err = app.Store.GetPreviewCopyIDs(svc.ProjectId)
-			if err != nil {
-				slog.Warn("preview: copy lookup failed, keeping service", "service_id", svc.Id, "err", err)
-				set = map[string]bool{}
-			}
-			sets[svc.ProjectId] = set
-		}
-		if set[svc.Id] {
-			continue
-		}
-		kept = append(kept, svc)
-	}
-	return kept
-}
 
 func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 	eventType := r.Header.Get("X-GitHub-Event")
@@ -106,13 +82,12 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 		repoId := payload.Repository.Id
 		installationId := strconv.FormatInt(payload.Installation.Id, 10)
 
-		services, err := app.Store.GetGithubServicesByRepoId(repoId)
+		services, err := app.Store.GetPushServicesByRepoId(repoId)
 		if err != nil {
 			slog.Error("failed to lookup github services by repo_id", "repo_id", repoId, "err", err)
 			http.Error(w, "lookup failed", http.StatusInternalServerError)
 			return
 		}
-		services = app.withoutPreviewCopies(services)
 		if len(services) == 0 {
 			slog.Info("webhook push: no services for repo", "repo_id", repoId, "repo", payload.Repository.FullName)
 			w.WriteHeader(http.StatusOK)
@@ -161,93 +136,16 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 					slog.Warn("skipping service not belonging to installation", "service_id", svc.Id, "installation_id", installationId)
 					continue
 				}
-				cloneURL, err := util.GithubCloneURL(svc.RepoName)
-				if err != nil {
-					slog.Error("invalid repo_name stored for service, skipping deploy", "service_id", svc.Id, "repo_name", svc.RepoName, "err", err)
-					continue
-				}
-
-				sanitizedRootDir, err := util.SanitizeRootDir(svc.RootDir)
-				if err != nil {
-					slog.Error("invalid root_dir stored for service, skipping deploy", "service_id", svc.Id, "root_dir", svc.RootDir, "err", err)
-					continue
-				}
-				registryURLHook := app.Github.RegistryURL()
 				tag := payload.HeadCommitID
-				if tag == "" {
-					tag = "latest"
-				} else if len(tag) > 12 {
+				if len(tag) > 12 {
 					tag = tag[:12]
 				}
-				imageTag := app.Github.RegistryTag(registryURLHook, svc.ResourceName, tag)
-
-				logFn := func(line string) {
-					app.Github.AppendBuildLog(svc.Id, line)
-				}
-				emitState := func(to string) {
-					line := `[state] ` + to + ` commit=` + tag + ` repo=` + svc.RepoName + ` branch=` + pushedBranch + ` root_dir=` + sanitizedRootDir
-					app.Github.AppendBuildLog(svc.Id, line)
-					slog.Info("github deploy state", "service_id", svc.Id, "to", to, "commit", tag, "repo", svc.RepoName, "branch", pushedBranch, "root_dir", sanitizedRootDir)
-				}
-				emitState("building")
-				if _, statusErr := app.Store.UpdateGithubServiceStatusById(svc.Id, "building"); statusErr != nil {
-					slog.Warn("failed to mark service building", "service_id", svc.Id, "err", statusErr)
-				}
-
-				pushEnvStr, _ := app.Deploy.GetServiceEnv(ctx, deploy.Service{
-					Namespace: "proj-" + svc.ProjectId,
-					Name:      svc.ResourceName,
+				_ = app.deployGithubService(ctx, svc, githubBuild{
+					InstallationId: conn.InstallationId,
+					Token:          accessToken,
+					Branch:         pushedBranch,
+					Tag:            tag,
 				})
-				pushEnv := map[string][]byte{}
-				for k, v := range pushEnvStr {
-					pushEnv[k] = []byte(v)
-				}
-
-				builtImage, err := app.Github.CloneAndBuildWithLogs(ctx, cloneURL, accessToken, sanitizedRootDir, pushedBranch, imageTag, logFn, pushEnv)
-				if err != nil {
-					if github.IsInfraBuildError(err) {
-						slog.Error("webhook: build failed due to infra unavailable – will retry on next push", "service_id", svc.Id, "root_dir", sanitizedRootDir, "err", err, "hint", "ensure BuildKit is running: docker compose up -d buildkit registry or BUILDKIT_HOST=docker-container://buildkit")
-					} else {
-						slog.Error("webhook: build failed", "service_id", svc.Id, "root_dir", sanitizedRootDir, "err", err)
-					}
-					logFn(`[state] building failed: ` + err.Error())
-					emitState("failed")
-					if _, statusErr := app.Store.UpdateGithubServiceStatusById(svc.Id, "failed"); statusErr != nil {
-						slog.Error("failed to mark service failed after webhook build error", "service_id", svc.Id, "err", statusErr)
-					}
-					if strings.Contains(strings.ToLower(err.Error()), "root_dir") {
-						slog.Warn("webhook: root_dir not found, check repo path", "service_id", svc.Id, "root_dir", sanitizedRootDir)
-					}
-					continue
-				}
-				if builtImage == "" {
-					builtImage = imageTag
-				}
-
-				emitState("deploying")
-				if _, statusErr := app.Store.UpdateGithubServiceStatusById(svc.Id, "pending"); statusErr != nil {
-					slog.Warn("failed to mark service pending", "service_id", svc.Id, "err", statusErr)
-				}
-
-				existingEnv := pushEnv
-				if err := app.Deploy.CreateService(ctx, deploy.Service{
-					Namespace: "proj-" + svc.ProjectId,
-					Name:      svc.ResourceName,
-					Hostname:  svc.PublicDomain,
-					Port:      svc.Port,
-					Image:     builtImage,
-					Env:       existingEnv,
-				}, app.githubServiceVisibility(svc.Id)); err != nil {
-					slog.Error("webhook: deploy failed", "service_id", svc.Id, "err", err)
-					logFn(`[state] deploying failed: ` + err.Error())
-					emitState("failed")
-					if _, statusErr := app.Store.UpdateGithubServiceStatusById(svc.Id, "failed"); statusErr != nil {
-						slog.Error("failed to mark service failed after deploy error", "service_id", svc.Id, "err", statusErr)
-					}
-					continue
-				}
-				logFn(`[state] rollout started image=` + builtImage)
-				slog.Info("webhook push: rollout started", "service_id", svc.Id, "root_dir", sanitizedRootDir, "image", builtImage)
 			}
 		}()
 
@@ -329,7 +227,12 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 		case "closed":
 			prNumber := payload.Number
 			repoFullName := payload.Repository.FullName
-			previews, _ := app.Store.GetPreviewEnvironmentViewsByRepoPR(payload.Repository.Id, prNumber)
+			previews, err := app.Store.GetPreviewsByRepoPR(payload.Repository.Id, prNumber)
+			if err != nil {
+				slog.Error("preview cleanup: lookup failed", "repo_id", payload.Repository.Id, "pr", prNumber, "err", err)
+				http.Error(w, "lookup failed", http.StatusInternalServerError)
+				return
+			}
 			go app.cleanupPRPreviews(installationId, payload.Repository.Id, repoFullName, prNumber, previews)
 			w.WriteHeader(http.StatusOK)
 			return
@@ -339,13 +242,12 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		services, err := app.Store.GetGithubServicesByRepoId(payload.Repository.Id)
+		services, err := app.Store.GetPreviewSourcesByRepoId(payload.Repository.Id)
 		if err != nil {
 			slog.Error("preview deploy: lookup failed", "repo_id", payload.Repository.Id, "err", err)
 			http.Error(w, "lookup failed", http.StatusInternalServerError)
 			return
 		}
-		services = app.withoutPreviewCopies(services)
 		if len(services) == 0 {
 			slog.Info("preview deploy: no services for repo", "repo_id", payload.Repository.Id, "repo", payload.Repository.FullName)
 			if token, _ := app.Github.GetInstallationToken(r.Context(), installationId); token != "" {
@@ -407,21 +309,16 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 		if repoFullName == "" {
 			repoFullName = strings.TrimSpace(payload.PullRequest.Head.Repo.FullName)
 		}
-		for _, svc := range services {
-			if svc.GithubConnectionId != conn.Id {
-				slog.Warn("preview deploy: skipping service not belonging to installation", "service_id", svc.Id, "installation_id", installationId)
-				continue
-			}
-			go app.deployPRPreview(svc, conn.InstallationId, accessToken, payload.Repository.Id, headCloneURL, headRef, headSHA, repoFullName, prNumber)
-		}
-		copied := map[string]bool{}
-		for _, svc := range services {
-			if svc.GithubConnectionId != conn.Id || copied[svc.ProjectId] {
-				continue
-			}
-			copied[svc.ProjectId] = true
-			go app.copyProjectToPreview(svc.ProjectId, payload.Repository.Id, prNumber)
-		}
+		app.deployPreviews(servicesOfConnection(services, conn.Id), pullRequest{
+			Number:         prNumber,
+			RepoId:         payload.Repository.Id,
+			Repo:           repoFullName,
+			InstallationId: conn.InstallationId,
+			Token:          accessToken,
+			HeadCloneURL:   headCloneURL,
+			HeadRef:        headRef,
+			HeadSHA:        headSHA,
+		})
 		w.WriteHeader(http.StatusOK)
 		return
 
@@ -473,14 +370,13 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		marker := previewMarker(cpayload.Repository.Id, cpayload.Issue.Number)
-		ours := false
-		if stored := app.Store.GetPreviewCommentIDByRepoPR(cpayload.Repository.Id, cpayload.Issue.Number); stored != 0 {
-			ours = stored == cpayload.Comment.Id
-		} else if found := app.Github.FindPRCommentByMarker(r.Context(), ctoken, cpayload.Repository.FullName, cpayload.Issue.Number, marker); found != 0 {
-			app.Store.SetPreviewCommentIDByRepoPR(cpayload.Repository.Id, cpayload.Issue.Number, found)
-			ours = found == cpayload.Comment.Id
+		found, err := app.Github.FindPRCommentByMarker(r.Context(), ctoken, cpayload.Repository.FullName, cpayload.Issue.Number, marker)
+		if err != nil {
+			slog.Warn("preview retry: comment lookup failed", "repo", cpayload.Repository.FullName, "pr", cpayload.Issue.Number, "err", err)
+			http.Error(w, "comment lookup failed", http.StatusBadGateway)
+			return
 		}
-		if !ours {
+		if found == 0 || found != cpayload.Comment.Id {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
@@ -495,13 +391,12 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "unknown installation", http.StatusForbidden)
 			return
 		}
-		cservices, cerr := app.Store.GetGithubServicesByRepoId(cpayload.Repository.Id)
+		cservices, cerr := app.Store.GetPreviewSourcesByRepoId(cpayload.Repository.Id)
 		if cerr != nil {
 			slog.Info("preview retry: lookup failed", "repo_id", cpayload.Repository.Id, "err", cerr)
 			http.Error(w, "lookup failed", http.StatusInternalServerError)
 			return
 		}
-		cservices = app.withoutPreviewCopies(cservices)
 		if len(cservices) == 0 {
 			slog.Info("preview retry: no services for repo", "repo_id", cpayload.Repository.Id)
 			bg, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -522,23 +417,16 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid head repository", http.StatusBadRequest)
 			return
 		}
-		cpr := cpayload.Issue.Number
-		crepoFull := cpayload.Repository.FullName
-		crepoId := cpayload.Repository.Id
-		for _, svc := range cservices {
-			if svc.GithubConnectionId != cconn.Id {
-				continue
-			}
-			go app.deployPRPreview(svc, cconn.InstallationId, ctoken, crepoId, cheadCloneURL, cheadRef, cheadSHA, crepoFull, cpr)
-		}
-		ccopied := map[string]bool{}
-		for _, svc := range cservices {
-			if svc.GithubConnectionId != cconn.Id || ccopied[svc.ProjectId] {
-				continue
-			}
-			ccopied[svc.ProjectId] = true
-			go app.copyProjectToPreview(svc.ProjectId, crepoId, cpr)
-		}
+		app.deployPreviews(servicesOfConnection(cservices, cconn.Id), pullRequest{
+			Number:         cpayload.Issue.Number,
+			RepoId:         cpayload.Repository.Id,
+			Repo:           cpayload.Repository.FullName,
+			InstallationId: cconn.InstallationId,
+			Token:          ctoken,
+			HeadCloneURL:   cheadCloneURL,
+			HeadRef:        cheadRef,
+			HeadSHA:        cheadSHA,
+		})
 		w.WriteHeader(http.StatusOK)
 		return
 
@@ -547,6 +435,16 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
+}
+
+func servicesOfConnection(services []store.GithubServicesTable, connectionId string) []store.GithubServicesTable {
+	kept := make([]store.GithubServicesTable, 0, len(services))
+	for _, svc := range services {
+		if svc.GithubConnectionId == connectionId {
+			kept = append(kept, svc)
+		}
+	}
+	return kept
 }
 
 const previewRetryBox = "\n\n- [ ] 🔄 Retry preview — check this box to rebuild"
@@ -575,13 +473,13 @@ func clearPreviewError(repoId int64, prNumber int, serviceId string) {
 	delete(previewErrs, previewErrKey(repoId, prNumber, serviceId))
 }
 
-func snapshotPreviewErrors(repoId int64, prNumber int, views []store.PreviewEnvironmentView) map[string]string {
+func snapshotPreviewErrors(repoId int64, prNumber int, services []store.GithubServicesTable) map[string]string {
 	previewErrMu.Lock()
 	defer previewErrMu.Unlock()
-	out := make(map[string]string, len(views))
-	for i := range views {
-		if msg, ok := previewErrs[previewErrKey(repoId, prNumber, views[i].Service.SourceServiceId)]; ok {
-			out[views[i].Service.SourceServiceId] = msg
+	out := make(map[string]string, len(services))
+	for _, svc := range services {
+		if msg, ok := previewErrs[previewErrKey(repoId, prNumber, svc.Id)]; ok {
+			out[svc.Id] = msg
 		}
 	}
 	return out
@@ -669,7 +567,7 @@ func renderPreviewMainComment(marker, repoFullName string, prNumber int, sha str
 }
 
 func renderPreviewUnlinkedComment(marker string, repoFullName string, prNumber int) string {
-	return fmt.Sprintf("%s\n## TYSONCLOUD preview — PR #%d\n\nThis repo is not associated with any TYSONCLOUD project, so no preview was created. Create a GitHub service for this repo in a project to enable previews.%s", marker, prNumber, previewRetryBox)
+	return fmt.Sprintf("%s\n## TYSONCLOUD preview — PR #%d\n\nThis repo is not associated with any TYSONCLOUD environment that previews copy, so no preview was created. Create a GitHub service for this repo in a project to enable previews.%s", marker, prNumber, previewRetryBox)
 }
 
 func renderPreviewForkComment(marker string, prNumber int) string {
@@ -678,24 +576,6 @@ func renderPreviewForkComment(marker string, prNumber int) string {
 
 func renderPreviewTornDownComment(marker string, prNumber int) string {
 	return fmt.Sprintf("%s\n## TYSONCLOUD preview — PR #%d\n\nPreview environment(s) for PR #%d have been torn down.", marker, prNumber, prNumber)
-}
-
-func (app *Application) ensurePreviewMainComment(ctx context.Context, token, repoFullName string, repoId int64, prNumber int, initialBody string) int64 {
-	marker := previewMarker(repoId, prNumber)
-	if id := app.Store.GetPreviewCommentIDByRepoPR(repoId, prNumber); id != 0 {
-		return id
-	}
-	if id := app.Github.FindPRCommentByMarker(ctx, token, repoFullName, prNumber, marker); id != 0 {
-		app.Store.SetPreviewCommentIDByRepoPR(repoId, prNumber, id)
-		return id
-	}
-	id, err := app.Github.PostPRComment(ctx, token, repoFullName, prNumber, initialBody)
-	if err != nil {
-		slog.Warn("preview: failed to post live comment", "repo", repoFullName, "pr", prNumber, "err", err)
-		return 0
-	}
-	app.Store.SetPreviewCommentIDByRepoPR(repoId, prNumber, id)
-	return id
 }
 
 func truncateError(s string, max int) string {
@@ -713,65 +593,42 @@ func (app *Application) upsertPreviewMainComment(ctx context.Context, token, rep
 	lock := previewCommentLock(repoId, prNumber)
 	lock.Lock()
 	defer lock.Unlock()
-	views, _ := app.Store.GetPreviewEnvironmentViewsByRepoPR(repoId, prNumber)
-	errs := snapshotPreviewErrors(repoId, prNumber, views)
+	services, err := app.Store.GetPreviewServicesByRepoPR(repoId, prNumber)
+	if err != nil {
+		slog.Warn("preview comment: services lookup failed", "repo", repoFullName, "pr", prNumber, "err", err)
+		return
+	}
+	// A deploy can outlive its preview. Keep the comment that says it's gone.
+	if len(services) == 0 {
+		return
+	}
 	headSHA, _, _ := app.fetchPRHead(ctx, token, repoFullName, prNumber)
-	lines := make([]previewCommentLine, 0, len(views))
-	for _, v := range views {
-		src, err := app.Store.GetPreviewEnvironmentSource(v.Service.SourceType, v.Service.SourceServiceId)
-		if err != nil {
-			slog.Warn("preview comment: source lookup failed", "env_id", v.Environment.Id, "source", v.Service.SourceServiceId, "err", err)
-			continue
+	lines := make([]previewCommentLine, 0, len(services))
+	for _, svc := range services {
+		line := previewCommentLine{ServiceID: svc.Id, Name: svc.Name, Status: svc.Status, Private: !svc.Public}
+		if svc.Public {
+			line.Hostname = svc.PublicDomain
 		}
-		lines = append(lines, previewCommentLine{
-			ServiceID: v.Service.SourceServiceId,
-			Name:      src.Name,
-			Hostname:  shownPreviewHostname(src, prNumber),
-			Status:    src.Status,
-			Private:   !src.Public,
-		})
+		lines = append(lines, line)
 	}
 	marker := previewMarker(repoId, prNumber)
-	body := renderPreviewMainComment(marker, repoFullName, prNumber, headSHA, lines, errs)
-	app.patchPreviewMainComment(ctx, token, repoFullName, repoId, prNumber, marker, body)
+	body := renderPreviewMainComment(marker, repoFullName, prNumber, headSHA, lines, snapshotPreviewErrors(repoId, prNumber, services))
+	app.patchPreviewMainComment(ctx, token, repoFullName, prNumber, marker, body)
 }
 
-func (app *Application) upsertPreviewMainCommentWithError(ctx context.Context, token, repoFullName string, repoId int64, prNumber int, serviceId, errText string) {
-	if token == "" || repoFullName == "" {
+func (app *Application) patchPreviewMainComment(ctx context.Context, token, repoFullName string, prNumber int, marker, body string) {
+	commentID, err := app.Github.FindPRCommentByMarker(ctx, token, repoFullName, prNumber, marker)
+	if err != nil {
+		slog.Warn("preview: comment lookup failed", "repo", repoFullName, "pr", prNumber, "err", err)
 		return
 	}
-	recordPreviewError(repoId, prNumber, serviceId, errText)
-	app.upsertPreviewMainComment(ctx, token, repoFullName, repoId, prNumber)
-}
-
-func (app *Application) patchPreviewMainComment(ctx context.Context, token, repoFullName string, repoId int64, prNumber int, marker, body string) {
-	commentID := app.Store.GetPreviewCommentIDByRepoPR(repoId, prNumber)
 	if commentID == 0 {
-		commentID = app.Github.FindPRCommentByMarker(ctx, token, repoFullName, prNumber, marker)
-		if commentID != 0 {
-			app.Store.SetPreviewCommentIDByRepoPR(repoId, prNumber, commentID)
-		}
+		_, err = app.Github.PostPRComment(ctx, token, repoFullName, prNumber, body)
+	} else {
+		err = app.Github.UpdatePRComment(ctx, token, repoFullName, commentID, body)
 	}
-	if commentID == 0 {
-		id, err := app.Github.PostPRComment(ctx, token, repoFullName, prNumber, body)
-		if err != nil {
-			slog.Warn("preview: failed to post live comment", "repo", repoFullName, "pr", prNumber, "err", err)
-			return
-		}
-		app.Store.SetPreviewCommentIDByRepoPR(repoId, prNumber, id)
-		return
-	}
-	if err := app.Github.UpdatePRComment(ctx, token, repoFullName, commentID, body); err != nil {
-		if strings.Contains(err.Error(), "404") {
-			id, perr := app.Github.PostPRComment(ctx, token, repoFullName, prNumber, body)
-			if perr != nil {
-				slog.Warn("preview: failed to recreate live comment", "repo", repoFullName, "pr", prNumber, "err", perr)
-				return
-			}
-			app.Store.SetPreviewCommentIDByRepoPR(repoId, prNumber, id)
-			return
-		}
-		slog.Warn("preview: failed to update live comment", "repo", repoFullName, "pr", prNumber, "err", err)
+	if err != nil {
+		slog.Warn("preview: failed to write live comment", "repo", repoFullName, "pr", prNumber, "err", err)
 	}
 }
 
@@ -795,389 +652,16 @@ func (app *Application) postPreviewNotice(ctx context.Context, token, repoFullNa
 	lock.Lock()
 	defer lock.Unlock()
 	marker := previewMarker(repoId, prNumber)
-	if id := app.Github.FindPRCommentByMarker(ctx, token, repoFullName, prNumber, marker); id != 0 {
+	id, err := app.Github.FindPRCommentByMarker(ctx, token, repoFullName, prNumber, marker)
+	if err != nil {
+		slog.Warn("preview: comment lookup failed", "repo", repoFullName, "pr", prNumber, "err", err)
+		return
+	}
+	if id != 0 {
 		return
 	}
 	if _, err := app.Github.PostPRComment(ctx, token, repoFullName, prNumber, render(marker)); err != nil {
 		slog.Warn("preview: failed to post "+kind+" notice", "repo", repoFullName, "pr", prNumber, "err", err)
-	}
-}
-
-func (app *Application) deployPRPreview(svc store.GithubServicesTable, installationId int64, accessToken string, repoId int64, headCloneURL, headRef, headSHA, repoFullName string, prNumber int) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-	defer cancel()
-
-	ownerId, err := app.Store.GetProjectOwnerId(svc.ProjectId)
-	if err != nil {
-		slog.Error("preview: owner lookup failed", "service_id", svc.Id, "pr", prNumber, "err", err)
-		return
-	}
-	copy, err := app.Store.EnsureGithubServiceCopy(ownerId, svc, prNumber)
-	if err != nil {
-		slog.Error("preview: copy failed", "service_id", svc.Id, "pr", prNumber, "err", err)
-		return
-	}
-
-	previewNamespace := app.previewNamespaceFor(svc.ProjectId, prNumber)
-	previewName := util.PreviewResourceName(copy.ResourceName, prNumber)
-	hostname := util.PreviewHostname(copy.Id, prNumber)
-	previewURL := ""
-	if copy.Public {
-		previewURL = "https://" + hostname
-	}
-	shortSHA := util.ShortSHA(headSHA)
-	previewLogID := fmt.Sprintf("%s-pr-%d", copy.Id, prNumber)
-
-	logFn := func(line string) {
-		app.Github.AppendBuildLog(previewLogID, line)
-	}
-	commentToken := accessToken
-	if commentToken == "" {
-		commentToken, _ = app.Github.GetInstallationToken(ctx, strconv.FormatInt(installationId, 10))
-	}
-	refreshMain := func() {
-		tok := commentToken
-		if tok == "" {
-			tok, _ = app.Github.GetInstallationToken(ctx, strconv.FormatInt(installationId, 10))
-		}
-		app.upsertPreviewMainComment(ctx, tok, repoFullName, repoId, prNumber)
-	}
-	refreshMainWithError := func(errText string) {
-		tok := commentToken
-		if tok == "" {
-			tok, _ = app.Github.GetInstallationToken(ctx, strconv.FormatInt(installationId, 10))
-		}
-		app.upsertPreviewMainCommentWithError(ctx, tok, repoFullName, repoId, prNumber, copy.Id, errText)
-	}
-	setStatus := func(status string) {
-		if _, serr := app.Store.UpdateGithubServiceStatusById(copy.Id, status); serr != nil {
-			slog.Warn("preview: copy status update failed", "copy_id", copy.Id, "status", status, "err", serr)
-		}
-	}
-	track := func(status string) {
-		if strings.ToLower(strings.TrimSpace(status)) != "failed" {
-			clearPreviewError(repoId, prNumber, copy.Id)
-		}
-		env, terr := app.Store.EnsurePreviewEnvironment(svc.ProjectId, fmt.Sprintf("pr-%d", prNumber), prNumber, previewNamespace, 0)
-		if terr != nil {
-			slog.Warn("preview: failed to ensure preview env", "service_id", svc.Id, "pr", prNumber, "err", terr)
-			return
-		}
-		if _, terr := app.Store.EnsurePreviewEnvironmentService(env.Id, "github_service", copy.Id); terr != nil {
-			slog.Warn("preview: failed to track preview environment", "copy_id", copy.Id, "pr", prNumber, "err", terr)
-		}
-	}
-
-	sanitizedRootDir, err := util.SanitizeRootDir(svc.RootDir)
-	if err != nil {
-		slog.Error("preview: invalid root_dir, skipping", "service_id", svc.Id, "root_dir", svc.RootDir, "err", err)
-		logFn(`[state] preview failed: invalid root_dir: ` + err.Error())
-		setStatus("failed")
-		track("failed")
-		refreshMainWithError(err.Error())
-		return
-	}
-
-	imageTag := app.Github.RegistryTag(app.Github.RegistryURL(), svc.ResourceName, fmt.Sprintf("pr-%d-%s", prNumber, shortSHA))
-
-	track("building")
-	setStatus("building")
-	refreshMain()
-	logFn(`[state] building preview pr=` + strconv.Itoa(prNumber) + ` sha=` + shortSHA + ` service=` + svc.Name + ` root_dir=` + sanitizedRootDir + ` namespace=` + previewNamespace + ` port=` + strconv.FormatInt(int64(copy.Port), 10))
-	slog.Info("preview deploy: building", "copy_id", copy.Id, "pr", prNumber, "sha", shortSHA, "root_dir", sanitizedRootDir, "namespace", previewNamespace, "port", copy.Port)
-
-	token := accessToken
-	if token == "" {
-		token, _ = app.Github.GetInstallationToken(ctx, strconv.FormatInt(installationId, 10))
-	}
-
-	baseEnvStr, envErr := app.Deploy.GetServiceEnv(ctx, deploy.Service{
-		Namespace: "proj-" + svc.ProjectId,
-		Name:      svc.ResourceName,
-	})
-	if envErr != nil {
-		slog.Error("preview: parent env lookup failed", "service_id", svc.Id, "pr", prNumber, "err", envErr)
-		logFn(`[state] preview env lookup failed: ` + envErr.Error())
-		setStatus("failed")
-		track("failed")
-		refreshMainWithError(envErr.Error())
-		return
-	}
-	liveEnvStr, _ := app.Deploy.GetServiceEnv(ctx, deploy.Service{
-		Namespace: previewNamespace,
-		Name:      previewName,
-	})
-	existingEnv := util.MergePreviewServiceEnv(baseEnvStr, liveEnvStr, previewURL)
-	slog.Info("preview deploy: env inherited", "copy_id", copy.Id, "pr", prNumber, "env_keys", len(existingEnv), "port", copy.Port)
-
-	builtImage, err := app.Github.CloneAndBuildPRWithLogs(ctx, headCloneURL, token, sanitizedRootDir, headRef, headSHA, imageTag, logFn, existingEnv)
-	if err != nil {
-		if github.IsInfraBuildError(err) {
-			slog.Error("preview: build failed (infra unavailable)", "copy_id", copy.Id, "pr", prNumber, "err", err)
-		} else {
-			slog.Error("preview: build failed", "copy_id", copy.Id, "pr", prNumber, "err", err)
-		}
-		logFn(`[state] preview build failed: ` + err.Error())
-		setStatus("failed")
-		track("failed")
-		refreshMainWithError(err.Error())
-		return
-	}
-	if builtImage == "" {
-		builtImage = imageTag
-	}
-
-	if err := app.Deploy.CreateProject(ctx, previewNamespace); err != nil {
-		slog.Error("preview: namespace setup failed", "copy_id", copy.Id, "pr", prNumber, "namespace", previewNamespace, "err", err)
-		logFn(`[state] preview namespace failed: ` + err.Error())
-		setStatus("failed")
-		track("failed")
-		refreshMainWithError(err.Error())
-		return
-	}
-
-	track("deploying")
-	setStatus("pending")
-	refreshMain()
-	logFn(`[state] deploying preview image=` + builtImage + ` namespace=` + previewNamespace + ` port=` + strconv.FormatInt(int64(copy.Port), 10))
-	if err := app.Deploy.CreateService(ctx, deploy.Service{
-		Namespace: previewNamespace,
-		Name:      previewName,
-		Hostname:  hostname,
-		Port:      copy.Port,
-		Image:     builtImage,
-		Env:       existingEnv,
-	}, app.githubServiceVisibility(copy.Id)); err != nil {
-		slog.Error("preview: deploy failed", "copy_id", copy.Id, "pr", prNumber, "err", err)
-		logFn(`[state] preview deploy failed: ` + err.Error())
-		setStatus("failed")
-		track("failed")
-		refreshMainWithError(err.Error())
-		return
-	}
-
-	logFn(`[state] preview rollout started url=` + previewURL + ` image=` + builtImage)
-	slog.Info("preview deploy: rollout started", "copy_id", copy.Id, "pr", prNumber, "preview", previewName, "namespace", previewNamespace, "url", previewURL, "image", builtImage)
-
-	followStatus(ctx, func() (string, error) {
-		current, err := app.Store.GetGithubServiceById(copy.Id)
-		return current.Status, err
-	}, refreshMain)
-}
-
-func (app *Application) previewNamespaceFor(projectId string, prNumber int) string {
-	if env, err := app.Store.GetPreviewEnvironmentByProjectPR(projectId, prNumber); err == nil && strings.TrimSpace(env.Namespace) != "" {
-		return env.Namespace
-	}
-	return util.PreviewNamespaceForProject(projectId, prNumber)
-}
-
-func (app *Application) copyProjectToPreview(projectId string, excludeRepoId int64, prNumber int) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-	defer cancel()
-	previewNamespace := app.previewNamespaceFor(projectId, prNumber)
-
-	ownerId, err := app.Store.GetProjectOwnerId(projectId)
-	if err != nil {
-		slog.Warn("preview copy: owner lookup failed", "project_id", projectId, "pr", prNumber, "err", err)
-		return
-	}
-	if err := app.Deploy.CreateProject(ctx, previewNamespace); err != nil {
-		slog.Warn("preview copy: namespace setup failed", "project_id", projectId, "pr", prNumber, "namespace", previewNamespace, "err", err)
-		return
-	}
-	env, err := app.Store.EnsurePreviewEnvironment(projectId, fmt.Sprintf("pr-%d", prNumber), prNumber, previewNamespace, 0)
-	if err != nil {
-		slog.Warn("preview copy: failed to ensure preview env", "project_id", projectId, "pr", prNumber, "err", err)
-		return
-	}
-	copies, err := app.Store.GetPreviewCopyIDs(projectId)
-	if err != nil {
-		slog.Warn("preview copy: copy lookup failed", "project_id", projectId, "pr", prNumber, "err", err)
-		copies = map[string]bool{}
-	}
-	track := func(sourceType, sourceID string) error {
-		_, err := app.Store.EnsurePreviewEnvironmentService(env.Id, sourceType, sourceID)
-		if err != nil {
-			slog.Warn("preview copy: failed to track preview service", "project_id", projectId, "pr", prNumber, "source", sourceID, "err", err)
-		}
-		return err
-	}
-	removeCopy := func(sourceType, id string) {
-		_ = app.Store.DeletePreviewEnvironmentServicesBySource(id)
-		if derr := app.Store.DeletePreviewCopy(ownerId, sourceType, id); derr != nil {
-			slog.Warn("preview copy: failed to remove untracked copy", "project_id", projectId, "pr", prNumber, "source", id, "err", derr)
-		}
-	}
-	copyEnv := func(prodNamespace, prodName, previewNamespace, previewName, previewURL string) map[string][]byte {
-		baseEnv, err := app.Deploy.GetServiceEnv(ctx, deploy.Service{Namespace: prodNamespace, Name: prodName})
-		if err != nil {
-			slog.Warn("preview copy: parent env lookup failed, copying without env", "namespace", prodNamespace, "name", prodName, "err", err)
-			baseEnv = map[string]string{}
-		}
-		liveEnv, _ := app.Deploy.GetServiceEnv(ctx, deploy.Service{Namespace: previewNamespace, Name: previewName})
-		return util.MergePreviewServiceEnv(baseEnv, liveEnv, previewURL)
-	}
-
-	if services, err := app.Store.GetServicesByProjectId(projectId); err != nil {
-		slog.Warn("preview copy: services lookup failed", "project_id", projectId, "pr", prNumber, "err", err)
-	} else {
-		for _, svc := range services {
-			if copies[svc.Id] {
-				continue
-			}
-			copy, err := app.Store.EnsureServiceCopy(ownerId, svc, prNumber)
-			if err != nil {
-				slog.Warn("preview copy: service copy failed", "service_id", svc.Id, "pr", prNumber, "err", err)
-				continue
-			}
-			previewName := util.PreviewResourceName(copy.ResourceName, prNumber)
-			hostname := util.PreviewHostname(copy.Id, prNumber)
-			previewURL := ""
-			if copy.Public {
-				previewURL = "https://" + hostname
-			}
-			_, _ = app.Store.UpdateServiceStatusById(copy.Id, "pending")
-			if err := app.Deploy.CreateService(ctx, deploy.Service{
-				Namespace: previewNamespace,
-				Name:      previewName,
-				Hostname:  hostname,
-				Port:      copy.Port,
-				Image:     svc.Image,
-				Env:       copyEnv("proj-"+projectId, svc.ResourceName, previewNamespace, previewName, previewURL),
-			}, app.serviceVisibility(copy.Id)); err != nil {
-				slog.Warn("preview copy: service deploy failed", "copy_id", copy.Id, "pr", prNumber, "err", err)
-				_, _ = app.Store.UpdateServiceStatusById(copy.Id, "failed")
-				continue
-			}
-			if err := track("service", copy.Id); err != nil {
-				removeCopy("service", copy.Id)
-				continue
-			}
-		}
-	}
-
-	if siblings, err := app.Store.GetGithubServicesByProjectId(projectId); err != nil {
-		slog.Warn("preview copy: github services lookup failed", "project_id", projectId, "pr", prNumber, "err", err)
-	} else {
-		for _, g := range siblings {
-			if g.RepoId == excludeRepoId || copies[g.Id] {
-				continue
-			}
-			copy, err := app.Store.EnsureGithubServiceCopy(ownerId, g, prNumber)
-			if err != nil {
-				slog.Warn("preview copy: github service copy failed", "service_id", g.Id, "pr", prNumber, "err", err)
-				continue
-			}
-			previewName := util.PreviewResourceName(copy.ResourceName, prNumber)
-			hostname := util.PreviewHostname(copy.Id, prNumber)
-			previewURL := ""
-			if copy.Public {
-				previewURL = "https://" + hostname
-			}
-			_, _ = app.Store.UpdateGithubServiceStatusById(copy.Id, "pending")
-			if err := app.Deploy.CreateService(ctx, deploy.Service{
-				Namespace: previewNamespace,
-				Name:      previewName,
-				Hostname:  hostname,
-				Port:      copy.Port,
-				Image:     app.Github.RegistryTag(app.Github.RegistryURL(), copy.ResourceName, "latest"),
-				Env:       copyEnv("proj-"+projectId, g.ResourceName, previewNamespace, previewName, previewURL),
-			}, app.githubServiceVisibility(copy.Id)); err != nil {
-				slog.Warn("preview copy: github service deploy failed", "copy_id", copy.Id, "pr", prNumber, "err", err)
-				_, _ = app.Store.UpdateGithubServiceStatusById(copy.Id, "failed")
-				continue
-			}
-			if err := track("github_service", copy.Id); err != nil {
-				removeCopy("github_service", copy.Id)
-				continue
-			}
-		}
-	}
-
-	if dbs, err := app.Store.GetDatabasesByProjectId(projectId); err != nil {
-		slog.Warn("preview copy: databases lookup failed", "project_id", projectId, "pr", prNumber, "err", err)
-	} else {
-		for _, db := range dbs {
-			if copies[db.Id] {
-				continue
-			}
-			copy, err := app.Store.EnsureDatabaseCopy(ownerId, db, prNumber)
-			if err != nil {
-				slog.Warn("preview copy: database copy failed", "database_id", db.Id, "pr", prNumber, "err", err)
-				continue
-			}
-			previewName := util.PreviewResourceName(copy.ResourceName, prNumber)
-			if err := app.Deploy.CreateDatabase(ctx, deploy.Database{
-				Namespace: previewNamespace,
-				Name:      previewName,
-				Engine:    copy.Engine,
-				StorageGB: copy.StorageGB,
-			}); err != nil {
-				slog.Warn("preview copy: database setup failed", "copy_id", copy.Id, "pr", prNumber, "err", err)
-				continue
-			}
-			if err := track("database", copy.Id); err != nil {
-				removeCopy("database", copy.Id)
-				continue
-			}
-		}
-	}
-}
-
-func (app *Application) cleanupPRPreviews(installationId string, repoId int64, repoFullName string, prNumber int, previews []store.PreviewEnvironmentView) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-
-	namespaces := map[string]bool{}
-	for _, v := range previews {
-		if strings.TrimSpace(v.Environment.Namespace) == "" {
-			continue
-		}
-		namespaces[v.Environment.Namespace] = true
-	}
-	for namespace := range namespaces {
-		if err := app.Deploy.DeleteProject(ctx, namespace); err != nil {
-			slog.Warn("preview cleanup: delete failed", "repo_id", repoId, "pr", prNumber, "namespace", namespace, "err", err)
-			continue
-		}
-		slog.Info("preview cleanup: deleted", "repo_id", repoId, "pr", prNumber, "namespace", namespace)
-	}
-	seenEnvs := map[string]bool{}
-	owners := map[string]string{}
-	for _, v := range previews {
-		if v.Environment.Id == "" || seenEnvs[v.Environment.Id] {
-			continue
-		}
-		seenEnvs[v.Environment.Id] = true
-		ownerId, ok := owners[v.Environment.ProjectId]
-		if !ok {
-			var oerr error
-			ownerId, oerr = app.Store.GetProjectOwnerId(v.Environment.ProjectId)
-			if oerr != nil {
-				slog.Warn("preview cleanup: owner lookup failed, keeping copy rows", "env_id", v.Environment.Id, "pr", prNumber, "err", oerr)
-				ownerId = ""
-			}
-			owners[v.Environment.ProjectId] = ownerId
-		}
-		children, cerr := app.Store.GetPreviewEnvironmentServices(v.Environment.Id)
-		if cerr == nil {
-			for _, c := range children {
-				_ = app.Store.DeletePreviewEnvironmentServicesBySource(c.SourceServiceId)
-				if ownerId != "" {
-					if derr := app.Store.DeletePreviewCopy(ownerId, c.SourceType, c.SourceServiceId); derr != nil {
-						slog.Warn("preview cleanup: copy delete failed", "source", c.SourceServiceId, "pr", prNumber, "err", derr)
-					}
-				}
-			}
-		}
-		if err := app.Store.DeletePreviewEnvironment(v.Environment.Id); err != nil {
-			slog.Warn("preview cleanup: env delete failed", "env_id", v.Environment.Id, "pr", prNumber, "err", err)
-		}
-	}
-
-	if token, err := app.Github.GetInstallationToken(ctx, installationId); err == nil && token != "" && repoFullName != "" {
-		app.markPreviewTornDown(ctx, token, repoId, repoFullName, prNumber)
 	}
 }
 
@@ -1189,29 +673,15 @@ func (app *Application) markPreviewTornDown(ctx context.Context, token string, r
 	lock.Lock()
 	defer lock.Unlock()
 	marker := previewMarker(repoId, prNumber)
-	commentID := app.Store.GetPreviewCommentIDByRepoPR(repoId, prNumber)
-	if commentID == 0 {
-		commentID = app.Github.FindPRCommentByMarker(ctx, token, repoFullName, prNumber, marker)
-		if commentID == 0 {
-			views, _ := app.Store.GetPreviewEnvironmentViewsByRepoPR(repoId, prNumber)
-			if len(views) == 0 {
-				return
-			}
-		} else {
-			app.Store.SetPreviewCommentIDByRepoPR(repoId, prNumber, commentID)
-		}
-	}
-	body := renderPreviewTornDownComment(marker, prNumber)
-	if commentID == 0 {
-		id, err := app.Github.PostPRComment(ctx, token, repoFullName, prNumber, body)
-		if err != nil {
-			slog.Warn("preview: failed to post torn-down comment", "repo", repoFullName, "pr", prNumber, "err", err)
-			return
-		}
-		app.Store.SetPreviewCommentIDByRepoPR(repoId, prNumber, id)
+	commentID, err := app.Github.FindPRCommentByMarker(ctx, token, repoFullName, prNumber, marker)
+	if err != nil {
+		slog.Warn("preview: comment lookup failed", "repo", repoFullName, "pr", prNumber, "err", err)
 		return
 	}
-	if err := app.Github.UpdatePRComment(ctx, token, repoFullName, commentID, body); err != nil {
+	if commentID == 0 {
+		return
+	}
+	if err := app.Github.UpdatePRComment(ctx, token, repoFullName, commentID, renderPreviewTornDownComment(marker, prNumber)); err != nil {
 		slog.Warn("preview: failed to update torn-down comment", "repo", repoFullName, "pr", prNumber, "err", err)
 	}
 }

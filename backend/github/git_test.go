@@ -87,3 +87,43 @@ func TestCloneKeepsTokenOutOfBuildContext(t *testing.T) {
 		t.Fatalf("working tree file missing: %v", err)
 	}
 }
+
+func TestCheckoutCommit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	src := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", src, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q", "-b", "main")
+	git("config", "uploadpack.allowReachableSHA1InWant", "true")
+	git("commit", "-q", "--allow-empty", "-m", "first")
+	first := git("rev-parse", "HEAD")
+	git("commit", "-q", "--allow-empty", "-m", "second")
+	second := git("rev-parse", "HEAD")
+
+	ctx := context.Background()
+	dir, err := cloneRepo(ctx, "file://"+src, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	if got, err := headCommit(ctx, dir); err != nil || got != second {
+		t.Fatalf("cloned commit = %q, %v; want %q", got, err, second)
+	}
+	if err := checkoutCommit(ctx, dir, "", first, nil); err != nil {
+		t.Fatalf("checkoutCommit: %v", err)
+	}
+	if got, err := headCommit(ctx, dir); err != nil || got != first {
+		t.Errorf("commit = %q, %v; want %q", got, err, first)
+	}
+	if err := checkoutCommit(ctx, dir, "", strings.Repeat("0", 40), nil); err == nil {
+		t.Error("checked out a commit that doesn't exist")
+	}
+}

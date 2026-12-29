@@ -182,12 +182,12 @@ func TestIntegrationProxy(t *testing.T) {
 		return p
 	}
 	p, other := project("proxy"), project("other")
-	d, err := s.CreateDatabase(user, p.Id, "main", "postgres", 5432, 1)
+	d, err := s.CreateDatabase(user, p.Id, "", "main", "postgres", 5432, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	svc, err := s.CreateService(user, p.Id, "web", "nginx", nil, 8080, true)
+	svc, err := s.CreateService(user, p.Id, "", "web", "nginx", nil, 8080, true)
 	if err != nil {
 		t.Fatal(err)
 	}

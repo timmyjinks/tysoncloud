@@ -88,8 +88,8 @@ func (app *Application) CreateVolume(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := app.Deploy.AttachVolume(r.Context(), deploy.Service{
-		Namespace: "proj-" + service.ProjectId,
-		Name:      "svc-" + serviceId,
+		Namespace: service.Namespace,
+		Name:      service.ResourceName,
 	}, deploy.Volume{
 		MountPath: volume.MountPath,
 		StorageGB: volume.StorageGB,
@@ -132,8 +132,8 @@ func (app *Application) DeleteVolume(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := app.Deploy.DetachVolume(r.Context(), deploy.Service{
-		Namespace: "proj-" + service.ProjectId,
-		Name:      "svc-" + serviceId,
+		Namespace: service.Namespace,
+		Name:      service.ResourceName,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "Your volume was removed, but we couldn't detach it from your running service. A refresh will show its current status.", err)
 		return

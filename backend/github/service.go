@@ -307,10 +307,6 @@ func (s *Service) VerifyWebhookSignature(signature string, body []byte) bool {
 	return hmac.Equal([]byte(expected), []byte(hexSig))
 }
 
-func (s *Service) CloneAndBuild(ctx context.Context, cloneURL, accessToken, rootDir, branch, imageTag string) (string, error) {
-	return s.CloneAndBuildWithLogs(ctx, cloneURL, accessToken, rootDir, branch, imageTag, nil, nil)
-}
-
 var envKeyRegex = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func railpackEnvArgs(env map[string][]byte) []string {
@@ -440,135 +436,108 @@ func exportEnv(base []string, env map[string][]byte) []string {
 	return out
 }
 
-func (s *Service) CloneAndBuildWithLogs(ctx context.Context, cloneURL, accessToken, rootDir, branch, imageTag string, logFn func(string), env map[string][]byte) (string, error) {
-	emit := func(msg string) {
-		slog.Info(msg)
-		if logFn != nil {
-			logFn(msg)
-		}
-	}
-	emitErr := func(msg string, err error, output string) {
-		slog.Error(msg, "err", err, "output", output)
-		if logFn != nil {
-			if output != "" {
-				for _, line := range strings.Split(strings.TrimRight(output, "\n"), "\n") {
-					logFn(line)
-				}
-			}
-			logFn(fmt.Sprintf("%s: %v", msg, err))
-		}
-	}
-
-	release, err := s.acquireBuildSlot(ctx, emit)
-	if err != nil {
-		emitErr("build cancelled while queued", err, "")
-		return "", err
-	}
-	defer release()
-
-	emit(fmt.Sprintf("[state] building: cloning %s root_dir=%s branch=%s", cloneURL, rootDir, branch))
-	cloneDir, err := cloneRepoWithLogs(ctx, cloneURL, accessToken, branch, logFn)
-	if err != nil {
-		emitErr("git clone failed", err, "")
-		return "", err
-	}
-	defer os.RemoveAll(cloneDir)
-	emit("[state] building: cloning succeeded")
-	if err := stripGitDir(cloneDir); err != nil {
-		emitErr("remove .git failed", err, "")
-		return "", err
-	}
-
-	buildCtx, err := resolveBuildContext(cloneDir, rootDir)
-	if err != nil {
-		emitErr("resolve build context failed", err, "")
-		return "", err
-	}
-
-	emit(fmt.Sprintf("[state] building: railpack prepare context=%s", buildCtx))
-	image, err := buildImageWithRailpackWithLogs(ctx, buildCtx, imageTag, logFn, env, s.buildOptions())
-	if err != nil {
-		return "", err
-	}
-	emit(fmt.Sprintf("[state] building: image built %s", image))
-	return image, nil
+type BuildRequest struct {
+	CloneURL string
+	Token    string
+	RootDir  string
+	// Branch is the repository's default when empty.
+	Branch string
+	// Commit is built instead of the branch's tip. If it can't be checked out,
+	// the build falls back to the tip unless CommitRequired is set.
+	Commit         string
+	CommitRequired bool
+	ImageTag       string
+	Env            map[string][]byte
+	Log            func(string)
 }
 
-func (s *Service) CloneAndBuildPRWithLogs(ctx context.Context, cloneURL, accessToken, rootDir, headRef, headSHA, imageTag string, logFn func(string), env map[string][]byte) (string, error) {
+type Build struct {
+	Image  string
+	Commit string
+}
+
+func (s *Service) Build(ctx context.Context, req BuildRequest) (Build, error) {
 	emit := func(msg string) {
 		slog.Info(msg)
-		if logFn != nil {
-			logFn(msg)
+		if req.Log != nil {
+			req.Log(msg)
 		}
 	}
-	emitErr := func(msg string, err error, output string) {
-		slog.Error(msg, "err", err, "output", output)
-		if logFn != nil {
-			if output != "" {
-				for _, line := range strings.Split(strings.TrimRight(output, "\n"), "\n") {
-					logFn(line)
-				}
-			}
-			logFn(fmt.Sprintf("%s: %v", msg, err))
+	fail := func(msg string, err error) (Build, error) {
+		slog.Error(msg, "err", err)
+		if req.Log != nil {
+			req.Log(fmt.Sprintf("%s: %v", msg, err))
 		}
+		return Build{}, err
 	}
 
 	release, err := s.acquireBuildSlot(ctx, emit)
 	if err != nil {
-		emitErr("build cancelled while queued", err, "")
-		return "", err
+		return fail("build cancelled while queued", err)
 	}
 	defer release()
 
-	emit(fmt.Sprintf("[state] building: cloning PR head %s ref=%s sha=%s root_dir=%s", cloneURL, headRef, headSHA, rootDir))
-	cloneDir, err := cloneRepoWithLogs(ctx, cloneURL, accessToken, headRef, logFn)
+	emit(fmt.Sprintf("[state] building: cloning %s root_dir=%s branch=%s commit=%s", req.CloneURL, req.RootDir, req.Branch, req.Commit))
+	cloneDir, err := cloneRepoWithLogs(ctx, req.CloneURL, req.Token, req.Branch, req.Log)
 	if err != nil {
-		emitErr("git clone failed", err, "")
-		return "", err
+		return fail("git clone failed", err)
 	}
 	defer os.RemoveAll(cloneDir)
 	emit("[state] building: cloning succeeded")
 
-	if strings.TrimSpace(headSHA) != "" {
-		fetch := exec.CommandContext(ctx, "git", "-C", cloneDir, "fetch", "origin", strings.TrimSpace(headSHA), "--depth", "1")
-		fetch.Env = gitAuthEnv(accessToken)
-		if out, ferr := runCmdWithLogs(fetch, logFn); ferr != nil {
-			slog.Warn("git fetch sha failed, trying checkout", "sha", headSHA, "err", ferr, "output", out)
-		}
-		checkedOut := false
-		for _, args := range [][]string{
-			{"-C", cloneDir, "checkout", strings.TrimSpace(headSHA)},
-			{"-C", cloneDir, "checkout", "FETCH_HEAD"},
-		} {
-			cmd := exec.CommandContext(ctx, "git", args...)
-			cmd.Env = os.Environ()
-			if _, cerr := runCmdWithLogs(cmd, logFn); cerr == nil {
-				checkedOut = true
-				break
+	if want := strings.TrimSpace(req.Commit); want != "" {
+		if err := checkoutCommit(ctx, cloneDir, req.Token, want, req.Log); err != nil {
+			if req.CommitRequired {
+				return fail("git checkout failed", err)
 			}
+			slog.Warn("git checkout sha failed, using branch tip", "sha", want, "err", err)
 		}
-		if !checkedOut {
-			slog.Warn("git checkout sha failed, using branch tip", "sha", headSHA)
-		}
+	}
+	commit, err := headCommit(ctx, cloneDir)
+	if err != nil {
+		return fail("read commit failed", err)
 	}
 	if err := stripGitDir(cloneDir); err != nil {
-		emitErr("remove .git failed", err, "")
-		return "", err
+		return fail("remove .git failed", err)
 	}
 
-	buildCtx, err := resolveBuildContext(cloneDir, rootDir)
+	buildCtx, err := resolveBuildContext(cloneDir, req.RootDir)
 	if err != nil {
-		emitErr("resolve build context failed", err, "")
-		return "", err
+		return fail("resolve build context failed", err)
 	}
 
 	emit(fmt.Sprintf("[state] building: railpack prepare context=%s", buildCtx))
-	image, err := buildImageWithRailpackWithLogs(ctx, buildCtx, imageTag, logFn, env, s.buildOptions())
+	image, err := buildImageWithRailpackWithLogs(ctx, buildCtx, req.ImageTag, req.Log, req.Env, s.buildOptions())
 	if err != nil {
-		return "", err
+		return Build{}, err
+	}
+	if image == "" {
+		image = req.ImageTag
 	}
 	emit(fmt.Sprintf("[state] building: image built %s", image))
-	return image, nil
+	return Build{Image: image, Commit: commit}, nil
+}
+
+func checkoutCommit(ctx context.Context, cloneDir, token, commit string, logFn func(string)) error {
+	if strings.HasPrefix(commit, "-") {
+		return fmt.Errorf("invalid commit %q", commit)
+	}
+	fetch := exec.CommandContext(ctx, "git", "-C", cloneDir, "fetch", "--depth", "1", "origin", commit)
+	fetch.Env = gitAuthEnv(token)
+	if out, err := runCmdWithLogs(fetch, logFn); err != nil {
+		slog.Warn("git fetch sha failed, trying checkout", "sha", commit, "err", err, "output", out)
+	}
+	checkout := exec.CommandContext(ctx, "git", "-C", cloneDir, "checkout", "--detach", commit)
+	checkout.Env = os.Environ()
+	if _, err := runCmdWithLogs(checkout, logFn); err != nil {
+		return fmt.Errorf("commit %s isn't in the repository: %w", commit, err)
+	}
+	return nil
+}
+
+func headCommit(ctx context.Context, cloneDir string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", cloneDir, "rev-parse", "HEAD").Output()
+	return strings.TrimSpace(string(out)), err
 }
 
 func (s *Service) PostPRComment(ctx context.Context, installationToken, repoFullName string, prNumber int, body string) (int64, error) {
@@ -627,40 +596,49 @@ func (s *Service) UpdatePRComment(ctx context.Context, installationToken, repoFu
 	return nil
 }
 
-func (s *Service) FindPRCommentByMarker(ctx context.Context, installationToken, repoFullName string, prNumber int, marker string) int64 {
+// FindPRCommentByMarker returns 0 if no comment has the marker. An error means
+// that GitHub couldn't say, so the caller must not post a new comment.
+func (s *Service) FindPRCommentByMarker(ctx context.Context, installationToken, repoFullName string, prNumber int, marker string) (int64, error) {
 	if installationToken == "" || strings.TrimSpace(repoFullName) == "" || prNumber <= 0 || marker == "" {
-		return 0
+		return 0, fmt.Errorf("installation token, repo, PR number and marker are required")
 	}
-	url := fmt.Sprintf("https://api.github.com/repos/%s/issues/%d/comments?per_page=100", strings.TrimSpace(repoFullName), prNumber)
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if err != nil {
-		return 0
-	}
-	req.Header.Set("Authorization", "Bearer "+installationToken)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return 0
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		return 0
-	}
-	var comments []struct {
-		Id   int64  `json:"id"`
-		Body string `json:"body"`
-	}
-	if err := json.Unmarshal(body, &comments); err != nil {
-		return 0
-	}
-	for _, c := range comments {
-		if strings.Contains(c.Body, marker) {
-			return c.Id
+	for page := 1; ; page++ {
+		url := fmt.Sprintf("https://api.github.com/repos/%s/issues/%d/comments?per_page=100&page=%d", strings.TrimSpace(repoFullName), prNumber, page)
+		req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+		if err != nil {
+			return 0, err
+		}
+		req.Header.Set("Authorization", "Bearer "+installationToken)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0, err
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil {
+			return 0, err
+		}
+		if resp.StatusCode != http.StatusOK {
+			return 0, fmt.Errorf("github comment lookup failed %d: %s", resp.StatusCode, string(body))
+		}
+		var comments []struct {
+			Id   int64  `json:"id"`
+			Body string `json:"body"`
+		}
+		if err := json.Unmarshal(body, &comments); err != nil {
+			return 0, err
+		}
+		for _, c := range comments {
+			if strings.Contains(c.Body, marker) {
+				return c.Id, nil
+			}
+		}
+		if len(comments) < 100 {
+			return 0, nil
 		}
 	}
-	return 0
 }
 
 func resolveBuildContext(cloneDir, rootDir string) (string, error) {

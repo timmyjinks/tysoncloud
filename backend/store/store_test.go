@@ -43,31 +43,3 @@ func TestRPCError(t *testing.T) {
 		t.Fatalf("rpcError should wrap its cause")
 	}
 }
-
-func TestIsProductionRow(t *testing.T) {
-	yes, no := true, false
-	if !IsProductionRow(nil) {
-		t.Errorf("nil production flag should count as production")
-	}
-	if !IsProductionRow(&yes) {
-		t.Errorf("true should be production")
-	}
-	if IsProductionRow(&no) {
-		t.Errorf("false should not be production")
-	}
-}
-
-func TestPreviewCopyName(t *testing.T) {
-	if got := PreviewCopyName("web", 12); got != "web-pr-12" {
-		t.Fatalf("PreviewCopyName = %q, want web-pr-12", got)
-	}
-}
-
-func TestNullableInts(t *testing.T) {
-	if nullableInt(0) != nil || nullableInt(5) != 5 {
-		t.Errorf("nullableInt: 0 -> %v, 5 -> %v", nullableInt(0), nullableInt(5))
-	}
-	if nullableInt64(0) != nil || nullableInt64(7) != int64(7) {
-		t.Errorf("nullableInt64: 0 -> %v, 7 -> %v", nullableInt64(0), nullableInt64(7))
-	}
-}

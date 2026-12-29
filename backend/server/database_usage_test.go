@@ -39,7 +39,7 @@ func TestIntegrationDatabaseUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.DeleteProject(user, p.Id) })
-	d, err := s.CreateDatabase(user, p.Id, "main", "postgres", 5432, 1)
+	d, err := s.CreateDatabase(user, p.Id, "", "main", "postgres", 5432, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

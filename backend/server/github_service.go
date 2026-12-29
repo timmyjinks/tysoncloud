@@ -3,13 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/gorilla/mux"
@@ -103,7 +100,7 @@ func (app *Application) GetGithubService(w http.ResponseWriter, r *http.Request)
 	}
 
 	env, err := app.Deploy.GetServiceEnv(r.Context(), deploy.Service{
-		Namespace: "proj-" + svc.ProjectId,
+		Namespace: svc.Namespace,
 		Name:      svc.ResourceName,
 	})
 	if err != nil {
@@ -145,13 +142,12 @@ func (app *Application) GetGithubServices(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	claims, ok := clerk.SessionClaimsFromContext(r.Context())
-	if !ok {
-		writeError(w, http.StatusUnauthorized, msgUnauthorized, nil)
+	production, err := app.Store.GetProductionEnvironment(projectId)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
 		return
 	}
-
-	services, err := app.Store.GetProductionGithubServices(projectId, claims.Subject)
+	services, err := app.Store.GetGithubServices(production.Id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
 		return
@@ -241,7 +237,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 
 	domainRequested := req.Domain != nil
 
-	res, err := app.Store.CreateGithubService(userId, projectId, req.Name, connection.Id, req.Repo, req.RepoId, sanitizedRootDir, sanitizedBranch, req.Domain, req.Port, isPublic(req.Public))
+	res, err := app.Store.CreateGithubService(userId, projectId, "", req.Name, connection.Id, req.Repo, req.RepoId, sanitizedRootDir, sanitizedBranch, req.Domain, req.Port, isPublic(req.Public))
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -277,74 +273,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 		CreatedAt:      res.CreatedAt,
 	})
 
-	go func() {
-		buildCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
-		defer cancel()
-
-		logFn := func(line string) {
-			app.Github.AppendBuildLog(res.Id, line)
-		}
-		emitState := func(to string) {
-			line := `[state] ` + to + ` service=` + res.Id + ` repo=` + req.Repo + ` branch=` + sanitizedBranch + ` root_dir=` + sanitizedRootDir
-			app.Github.AppendBuildLog(res.Id, line)
-			slog.Info("github deploy state", "service_id", res.Id, "to", to, "repo", req.Repo, "branch", sanitizedBranch, "root_dir", sanitizedRootDir)
-		}
-
-		emitState("building")
-		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "building"); statusErr != nil {
-			slog.Warn("failed to mark github service building", "service_id", res.Id, "err", statusErr)
-		}
-
-		cloneURL := fmt.Sprintf("https://github.com/%s.git", req.Repo)
-		accessToken, err := app.Github.GetInstallationToken(buildCtx, strconv.FormatInt(connection.InstallationId, 10))
-		if err != nil {
-			slog.Error("failed to get installation token", "service_id", res.Id, "err", err)
-			logFn(`[build] failed to get installation token: ` + err.Error())
-			emitState("failed")
-			if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
-				slog.Error("failed to mark github service failed after token error", "service_id", res.Id, "err", statusErr)
-			}
-			return
-		}
-
-		registryURL := app.Github.RegistryURL()
-		imageTag := app.Github.RegistryTag(registryURL, res.ResourceName, "latest")
-
-		image, err := app.Github.CloneAndBuildWithLogs(buildCtx, cloneURL, accessToken, sanitizedRootDir, sanitizedBranch, imageTag, logFn, util.ParseEnv(req.Env))
-		if err != nil {
-			slog.Error("failed to build github service image", "service_id", res.Id, "root_dir", sanitizedRootDir, "branch", sanitizedBranch, "err", err)
-			logFn(`[state] building failed: ` + err.Error())
-			emitState("failed")
-			if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
-				slog.Error("failed to mark github service failed after build error", "service_id", res.Id, "err", statusErr)
-			}
-			return
-		}
-
-		emitState("deploying")
-		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "pending"); statusErr != nil {
-			slog.Warn("failed to mark github service pending", "service_id", res.Id, "err", statusErr)
-		}
-
-		if err := app.Deploy.CreateService(buildCtx, deploy.Service{
-			Namespace: "proj-" + res.ProjectId,
-			Name:      res.ResourceName,
-			Hostname:  res.PublicDomain,
-			Env:       util.ParseEnv(req.Env),
-			Port:      req.Port,
-			Image:     image,
-		}, app.githubServiceVisibility(res.Id)); err != nil {
-			slog.Error("failed to deploy github service", "service_id", res.Id, "err", err)
-			logFn(`[state] deploying failed: ` + err.Error())
-			emitState("failed")
-			if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "failed"); statusErr != nil {
-				slog.Error("failed to mark github service failed after deploy error", "service_id", res.Id, "err", statusErr)
-			}
-			return
-		}
-
-		logFn(`[state] rollout started image=` + image)
-	}()
+	go app.buildGithubServiceFromGit(res, connection.InstallationId, sanitizedBranch, util.ParseEnv(req.Env))
 }
 
 func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Request) {
@@ -445,11 +374,11 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 
 	if req.Public != nil {
 		if err := app.switchVisibility(r.Context(), "github_service", deploy.Service{
-			Namespace: "proj-" + res.ProjectId,
+			Namespace: res.Namespace,
 			Name:      res.ResourceName,
 			Hostname:  res.PublicDomain,
 			Port:      res.Port,
-		}, res.Id, res.ProjectId, existing.Name, res.Public); err != nil {
+		}, res.Id, res.EnvironmentId, existing.Name, res.Public); err != nil {
 			writeError(w, http.StatusInternalServerError, msgVisibilityNotApplied, err)
 			return
 		}
@@ -492,12 +421,16 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 			CreatedAt:      res.CreatedAt,
 		})
 
-		go app.buildGithubServiceFromGit(userId, res, connection.InstallationId, newBranch, envStr)
+		var env map[string][]byte
+		if strings.TrimSpace(envStr) != "" {
+			env = util.ParseEnv(envStr)
+		}
+		go app.buildGithubServiceFromGit(res, connection.InstallationId, newBranch, env)
 		return
 	}
 
 	deployed := deploy.Service{
-		Namespace: "proj-" + res.ProjectId,
+		Namespace: res.Namespace,
 		Name:      res.ResourceName,
 		Hostname:  res.PublicDomain,
 		Env:       util.ParseEnv(envStr),
@@ -510,7 +443,15 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	} else {
-		deployed.Image = app.Github.RegistryTag(app.Github.RegistryURL(), res.ResourceName, "latest")
+		image, err := app.Deploy.DeployedImage(r.Context(), deployed)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
+			return
+		}
+		if image == "" {
+			image = app.Github.RegistryTag(app.Github.RegistryURL(), res.ResourceName, "latest")
+		}
+		deployed.Image = image
 		if _, statusErr := app.Store.UpdateGithubServiceStatus(res.Id, userId, "pending"); statusErr != nil {
 			slog.Warn("failed to mark github service pending", "service_id", res.Id, "err", statusErr)
 		}
@@ -541,96 +482,10 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 	})
 }
 
-func (app *Application) buildGithubServiceFromGit(userId string, svc store.GithubServicesTable, installationId int64, branch, envStr string) {
-	buildCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+func (app *Application) buildGithubServiceFromGit(svc store.GithubServicesTable, installationId int64, branch string, env map[string][]byte) {
+	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
 	defer cancel()
-
-	sanitizedRootDir := svc.RootDir
-	if v, err := util.SanitizeRootDir(svc.RootDir); err == nil {
-		sanitizedRootDir = v
-	}
-	if strings.TrimSpace(branch) == "" {
-		branch = "main"
-	}
-
-	logFn := func(line string) {
-		app.Github.AppendBuildLog(svc.Id, line)
-	}
-	emitState := func(to string) {
-		line := `[state] ` + to + ` service=` + svc.Id + ` repo=` + svc.RepoName + ` branch=` + branch + ` root_dir=` + sanitizedRootDir
-		app.Github.AppendBuildLog(svc.Id, line)
-		slog.Info("github deploy state", "service_id", svc.Id, "to", to, "repo", svc.RepoName, "branch", branch, "root_dir", sanitizedRootDir)
-	}
-
-	emitState("building")
-	if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "building"); statusErr != nil {
-		slog.Warn("failed to mark github service building", "service_id", svc.Id, "err", statusErr)
-	}
-
-	cloneURL := fmt.Sprintf("https://github.com/%s.git", svc.RepoName)
-	accessToken, err := app.Github.GetInstallationToken(buildCtx, strconv.FormatInt(installationId, 10))
-	if err != nil {
-		slog.Error("failed to get installation token", "service_id", svc.Id, "err", err)
-		logFn(`[build] failed to get installation token: ` + err.Error())
-		emitState("failed")
-		if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "failed"); statusErr != nil {
-			slog.Error("failed to mark github service failed after token error", "service_id", svc.Id, "err", statusErr)
-		}
-		return
-	}
-
-	registryURL := app.Github.RegistryURL()
-	imageTag := app.Github.RegistryTag(registryURL, svc.ResourceName, "latest")
-
-	buildEnv := util.ParseEnv(envStr)
-	if strings.TrimSpace(envStr) == "" {
-		if existingEnv, envErr := app.Deploy.GetServiceEnv(buildCtx, deploy.Service{
-			Namespace: "proj-" + svc.ProjectId,
-			Name:      svc.ResourceName,
-		}); envErr == nil && len(existingEnv) > 0 {
-			buildEnv = map[string][]byte{}
-			for k, v := range existingEnv {
-				buildEnv[k] = []byte(v)
-			}
-		}
-	}
-
-	image, err := app.Github.CloneAndBuildWithLogs(buildCtx, cloneURL, accessToken, sanitizedRootDir, branch, imageTag, logFn, buildEnv)
-	if err != nil {
-		slog.Error("failed to build github service image", "service_id", svc.Id, "branch", branch, "root_dir", sanitizedRootDir, "err", err)
-		logFn(`[state] building failed: ` + err.Error())
-		emitState("failed")
-		if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "failed"); statusErr != nil {
-			slog.Error("failed to mark github service failed after build error", "service_id", svc.Id, "err", statusErr)
-		}
-		return
-	}
-
-	emitState("deploying")
-	if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "pending"); statusErr != nil {
-		slog.Warn("failed to mark github service pending", "service_id", svc.Id, "err", statusErr)
-	}
-
-	env := buildEnv
-
-	if err := app.Deploy.CreateService(buildCtx, deploy.Service{
-		Namespace: "proj-" + svc.ProjectId,
-		Name:      svc.ResourceName,
-		Hostname:  svc.PublicDomain,
-		Env:       env,
-		Port:      svc.Port,
-		Image:     image,
-	}, app.githubServiceVisibility(svc.Id)); err != nil {
-		slog.Error("failed to deploy github service", "service_id", svc.Id, "err", err)
-		logFn(`[state] deploying failed: ` + err.Error())
-		emitState("failed")
-		if _, statusErr := app.Store.UpdateGithubServiceStatus(svc.Id, userId, "failed"); statusErr != nil {
-			slog.Error("failed to mark github service failed after deploy error", "service_id", svc.Id, "err", statusErr)
-		}
-		return
-	}
-
-	logFn(`[state] rollout started image=` + image)
+	_ = app.deployGithubService(ctx, svc, githubBuild{InstallationId: installationId, Branch: branch, Env: env})
 }
 
 func (app *Application) RedeployGithubService(w http.ResponseWriter, r *http.Request) {
@@ -693,7 +548,7 @@ func (app *Application) RedeployGithubService(w http.ResponseWriter, r *http.Req
 		CreatedAt:      svc.CreatedAt,
 	})
 
-	go app.buildGithubServiceFromGit(userId, svc, connection.InstallationId, branch, "")
+	go app.buildGithubServiceFromGit(svc, connection.InstallationId, branch, nil)
 }
 
 func (app *Application) DeleteGithubService(w http.ResponseWriter, r *http.Request) {
@@ -725,13 +580,9 @@ func (app *Application) DeleteGithubService(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	resourceName := "svc-" + githubServiceId
-	if svcBefore.ResourceName != "" {
-		resourceName = svcBefore.ResourceName
-	}
 	if err := app.Deploy.DeleteService(r.Context(), deploy.Service{
-		Namespace: "proj-" + svcBefore.ProjectId,
-		Name:      resourceName,
+		Namespace: svcBefore.Namespace,
+		Name:      svcBefore.ResourceName,
 	}); err != nil {
 		slog.Error("failed to clean up github service infrastructure", "service_id", githubServiceId, "err", err)
 	}
@@ -775,13 +626,9 @@ func (app *Application) DeleteGithubServices(w http.ResponseWriter, r *http.Requ
 			failed = append(failed, FailedDelete{Id: id, Error: "Couldn't delete the service."})
 			continue
 		}
-		resourceName := "svc-" + id
-		if svcBefore.ResourceName != "" {
-			resourceName = svcBefore.ResourceName
-		}
 		if err := app.Deploy.DeleteService(r.Context(), deploy.Service{
-			Namespace: "proj-" + svcBefore.ProjectId,
-			Name:      resourceName,
+			Namespace: svcBefore.Namespace,
+			Name:      svcBefore.ResourceName,
 		}); err != nil {
 			slog.Error("failed to clean up github service infrastructure", "service_id", id, "err", err)
 		}
@@ -821,112 +668,7 @@ func (app *Application) GetGithubServiceLogs(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
 		return
 	}
-	previous := previousRequested(r)
-	upgrader := app.newUpgrader()
-	ws, err := upgrader.Upgrade(w, r, http.Header{})
-	if err != nil {
-		slog.Error("github log stream upgrade failed", "err", err)
-		return
-	}
-	defer ws.Close()
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	status := strings.ToLower(strings.TrimSpace(svc.Status))
-	isPreDeploy := !previous && app.showsBuildLogs(ctx, status, deploy.Service{
-		Namespace: "proj-" + svc.ProjectId,
-		Name:      svc.ResourceName,
-	})
-	buildLogID := svc.Id
-	if isPreDeploy {
-		lines := make(chan string, 64)
-		subID, ch, snap := app.Github.SubscribeBuildLogs(buildLogID)
-		defer app.Github.UnsubscribeBuildLogs(buildLogID, subID)
-		stateLine := `[state] ` + svc.Status + ` repo=` + svc.RepoName + ` branch=` + svc.Branch + ` root_dir=` + svc.RootDir + ` domain=` + svc.PublicDomain + ` public=` + strconv.FormatBool(svc.Public) + ` port=` + strconv.FormatInt(int64(svc.Port), 10)
-		go func() {
-			defer close(lines)
-			select {
-			case lines <- stateLine:
-			case <-ctx.Done():
-				return
-			}
-			for _, l := range snap {
-				select {
-				case lines <- l:
-				case <-ctx.Done():
-					return
-				}
-			}
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case line, ok := <-ch:
-					if !ok {
-						return
-					}
-					select {
-					case lines <- line:
-					case <-ctx.Done():
-						return
-					}
-				}
-			}
-		}()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case line, ok := <-lines:
-				if !ok {
-					return
-				}
-				_ = ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
-				if err := ws.WriteJSON(struct {
-					Message string `json:"message"`
-				}{Message: line}); err != nil {
-					cancel()
-					return
-				}
-			}
-		}
-	}
-	lines := make(chan string)
-	go func() {
-		defer close(lines)
-		svcRes := deploy.Service{
-			Namespace: "proj-" + svc.ProjectId,
-			Name:      svc.ResourceName,
-		}
-		isDiagnostic := status == "pending" || status == "failed"
-		var logErr error
-		if previous {
-			logErr = app.Deploy.GetServicePreviousLogs(ctx, svcRes, lines)
-		} else if isDiagnostic {
-			logErr = app.Deploy.GetServiceDiagnosticLogs(ctx, svcRes, lines)
-		} else {
-			logErr = app.Deploy.GetServiceLogs(ctx, svcRes, lines)
-		}
-		if logErr != nil && ctx.Err() == nil {
-			slog.Error("github log stream failed", "service_id", githubServiceId, "status", svc.Status, "err", logErr)
-		}
-	}()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case line, ok := <-lines:
-			if !ok {
-				return
-			}
-			_ = ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := ws.WriteJSON(struct {
-				Message string `json:"message"`
-			}{Message: line}); err != nil {
-				cancel()
-				return
-			}
-		}
-	}
+	app.streamServiceLogs(w, r, svc.Resource(), `repo=`+svc.RepoName+` branch=`+svc.Branch+` root_dir=`+svc.RootDir)
 }
 
 func ToGithubServicesResponse(tables []store.GithubServicesTable) []GithubServiceResponse {

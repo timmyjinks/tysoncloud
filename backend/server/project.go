@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -101,7 +102,11 @@ func (app *Application) CreateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := app.Deploy.CreateProject(r.Context(), res.Namespace); err != nil {
+	production, err := app.Store.GetProductionEnvironment(res.Id)
+	if err == nil {
+		err = app.Deploy.CreateProject(r.Context(), production.Namespace)
+	}
+	if err != nil {
 		if delErr := app.Store.DeleteProject(claims.Subject, res.Id); delErr != nil {
 			slog.Error("failed to clean up project after infrastructure setup failed", "project_id", res.Id, "err", delErr)
 		}
@@ -155,13 +160,21 @@ func (app *Application) DeleteProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	environments, err := app.Store.GetEnvironments(projectId)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't delete the project.", err)
+		return
+	}
 	if err := app.Store.DeleteProject(claims.Subject, projectId); err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't delete the project.", err)
 		return
 	}
 
-	if err := app.Deploy.DeleteProject(r.Context(), "proj-"+projectId); err != nil {
-		slog.Error("failed to clean up project namespace", "project_id", projectId, "err", err)
+	ctx := context.WithoutCancel(r.Context())
+	for _, environment := range environments {
+		if err := app.Deploy.DeleteProject(ctx, environment.Namespace); err != nil {
+			slog.Error("failed to clean up project namespace", "project_id", projectId, "namespace", environment.Namespace, "err", err)
+		}
 	}
 
 	w.WriteHeader(204)
@@ -220,7 +233,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 			label := util.NormalizeDomain(*service.Domain)
 			domain = &label
 		}
-		res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, domain, int32(service.Port), isPublic(service.Public))
+		res, err := app.Store.CreateService(userId, projectId, "", service.Name, service.Image, domain, int32(service.Port), isPublic(service.Public))
 		if err != nil {
 			switch {
 			case domain != nil && isDomainTakenError(err):
@@ -243,7 +256,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		res, err := app.Store.CreateDatabase(userId, projectId, database.Name, database.Engine, port, int32(database.StorageGB))
+		res, err := app.Store.CreateDatabase(userId, projectId, "", database.Name, database.Engine, port, int32(database.StorageGB))
 		if err != nil {
 			if isDuplicateKeyError(err) {
 				writeError(w, http.StatusConflict, fmt.Sprintf("A database named %q already exists. %s", database.Name, msgConfigOnlyCreates), err)
@@ -281,7 +294,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 		rb.volumesCreated[i] = struct{}{}
 
 		err := app.Deploy.AttachVolume(r.Context(), deploy.Service{
-			Namespace: "proj-" + projectId,
+			Namespace: serviceTables[i].Namespace,
 			Name:      serviceTables[i].ResourceName,
 		}, deploy.Volume{
 			MountPath: service.Volume.MountPath,
@@ -407,7 +420,7 @@ func ToProjectData(services []store.ServicesTable, databases []store.DatabasesTa
 
 	for _, service := range services {
 		servicesData = append(servicesData, deploy.Service{
-			Namespace: "proj-" + service.ProjectId,
+			Namespace: service.Namespace,
 			Name:      service.ResourceName,
 			Hostname:  service.PublicDomain,
 			Image:     service.Image,
@@ -418,7 +431,7 @@ func ToProjectData(services []store.ServicesTable, databases []store.DatabasesTa
 
 	for _, database := range databases {
 		databasesData = append(databasesData, deploy.Database{
-			Namespace: "proj-" + database.ProjectId,
+			Namespace: database.Namespace,
 			Name:      database.ResourceName,
 			Engine:    database.Engine,
 			StorageGB: int32(database.StorageGB),

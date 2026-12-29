@@ -7,8 +7,6 @@ import (
 	"net/http"
 
 	"github.com/timmyjinks/tysoncloud/deploy"
-	"github.com/timmyjinks/tysoncloud/store"
-	"github.com/timmyjinks/tysoncloud/util"
 )
 
 const msgVisibilityNotApplied = "We saved your changes, but couldn't finish turning the public domain on or off. Please try again."
@@ -41,46 +39,32 @@ func (app *Application) visibility(sourceType, id string) deploy.Visibility {
 	return app.githubServiceVisibility(id)
 }
 
-func shownPreviewHostname(src store.PreviewEnvironmentSource, prNumber int) string {
-	if src.Type != "database" && !src.Public {
-		return ""
-	}
-	return util.PreviewHostname(src.Id, prNumber)
-}
-
 // switchVisibility changes the route before anything is rebuilt or restarted, so
 // a failed build can't leave a private service reachable.
-func (app *Application) switchVisibility(ctx context.Context, sourceType string, service deploy.Service, id, projectId, name string, public bool) error {
+func (app *Application) switchVisibility(ctx context.Context, sourceType string, service deploy.Service, id, environmentId, name string, public bool) error {
 	ctx = context.WithoutCancel(ctx)
 	if err := app.Deploy.SyncRoute(ctx, service, app.visibility(sourceType, id)); err != nil || public {
 		return err
 	}
-	return app.hidePreviewCopies(ctx, sourceType, projectId, name)
+	return app.hidePreviewCopies(ctx, sourceType, environmentId, name)
 }
 
 // hidePreviewCopies makes the open preview copies of a service that was just
 // made private follow it. Copies of a service that becomes public again wait
 // for the pull request's next deploy.
-func (app *Application) hidePreviewCopies(ctx context.Context, sourceType, projectId, name string) error {
-	envs, _, err := app.Store.GetPreviewEnvironmentsForProject(projectId)
+func (app *Application) hidePreviewCopies(ctx context.Context, sourceType, environmentId, name string) error {
+	copies, err := app.Store.HidePreviewCopies(sourceType, environmentId, name)
 	if err != nil {
 		return err
 	}
 	var errs []error
-	for _, env := range envs {
-		copies, err := app.Store.HidePreviewCopies(sourceType, projectId, store.PreviewCopyName(name, env.Pr))
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		for _, copy := range copies {
-			errs = append(errs, app.Deploy.SyncRoute(ctx, deploy.Service{
-				Namespace: env.Namespace,
-				Name:      util.PreviewResourceName(copy.ResourceName, env.Pr),
-				Hostname:  util.PreviewHostname(copy.Id, env.Pr),
-				Port:      copy.Port,
-			}, app.visibility(sourceType, copy.Id)))
-		}
+	for _, copy := range copies {
+		errs = append(errs, app.Deploy.SyncRoute(ctx, deploy.Service{
+			Namespace: copy.Namespace,
+			Name:      copy.ResourceName,
+			Hostname:  copy.PublicDomain,
+			Port:      copy.Port,
+		}, app.visibility(sourceType, copy.Id)))
 	}
 	return errors.Join(errs...)
 }

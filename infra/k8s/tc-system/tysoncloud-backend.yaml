@@ -67,7 +67,7 @@ spec:
                 path: config.json
       containers:
         - name: tysoncloud-backend
-          image: ghcr.io/timmyjinks/tysoncloud-backend:sha-f87c6e3848fbfa45246e138ef3b968bddcaf0e4c
+          image: ghcr.io/timmyjinks/tysoncloud-backend:sha-43529528b6b36922a681988d76fd93815ecd8599
           ports:
             - containerPort: 8080
           volumeMounts:

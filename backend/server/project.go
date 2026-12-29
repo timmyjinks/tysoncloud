@@ -41,7 +41,7 @@ func (app *Application) GetProject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(ProjectResponse{Id: project.Id, Name: project.Name}); err != nil {
+	if err := json.NewEncoder(w).Encode(toProjectResponse(project)); err != nil {
 		writeError(w, http.StatusInternalServerError, msgServerError, err)
 		return
 	}
@@ -136,6 +136,12 @@ func (app *Application) UpdateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if project.PreviewBaseEnvironmentId != nil && !app.setPreviewBase(w, projectId, *project.PreviewBaseEnvironmentId) {
+		return
+	}
+	if project.Name == nil && project.PreviewBaseEnvironmentId != nil {
+		return
+	}
 	if project.Name == nil || *project.Name == "" {
 		writeError(w, http.StatusBadRequest, "Project name is required.", nil)
 		return
@@ -219,6 +225,11 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	environment, ok := app.environmentForNew(w, projectId, data.EnvironmentId)
+	if !ok {
+		return
+	}
+
 	rb := newConfigRollback(projectId, userId)
 	success := false
 	defer func() {
@@ -233,7 +244,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 			label := util.NormalizeDomain(*service.Domain)
 			domain = &label
 		}
-		res, err := app.Store.CreateService(userId, projectId, "", service.Name, service.Image, domain, int32(service.Port), isPublic(service.Public))
+		res, err := app.Store.CreateService(userId, projectId, environment.Id, service.Name, service.Image, domain, int32(service.Port), isPublic(service.Public))
 		if err != nil {
 			switch {
 			case domain != nil && isDomainTakenError(err):
@@ -256,7 +267,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		res, err := app.Store.CreateDatabase(userId, projectId, "", database.Name, database.Engine, port, int32(database.StorageGB))
+		res, err := app.Store.CreateDatabase(userId, projectId, environment.Id, database.Name, database.Engine, port, int32(database.StorageGB))
 		if err != nil {
 			if isDuplicateKeyError(err) {
 				writeError(w, http.StatusConflict, fmt.Sprintf("A database named %q already exists. %s", database.Name, msgConfigOnlyCreates), err)
@@ -319,13 +330,14 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 
+func toProjectResponse(project store.ProjectsTable) ProjectResponse {
+	return ProjectResponse{Id: project.Id, Name: project.Name, PreviewBaseEnvironmentId: project.PreviewBaseEnvironmentId}
+}
+
 func ToProjectsResponse(projectsTable []store.ProjectsTable) []ProjectResponse {
 	var projects []ProjectResponse = []ProjectResponse{}
 	for _, project := range projectsTable {
-		projects = append(projects, ProjectResponse{
-			Id:   project.Id,
-			Name: project.Name,
-		})
+		projects = append(projects, toProjectResponse(project))
 	}
 	return projects
 }

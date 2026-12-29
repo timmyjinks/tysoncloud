@@ -25,6 +25,8 @@ type Server struct {
 	ClerkOAuthClientID string `env:"CLERK_OAUTH_CLIENT_ID"`
 	ClusterIp          string `env:"CLUSTER_IP"`
 	MaxProjects        int    `env:"MAX_PROJECTS"`
+	// MaxEnvironments is per project, not counting production and previews.
+	MaxEnvironments int `env:"MAX_ENVIRONMENTS"`
 }
 
 type Github struct {
@@ -68,6 +70,7 @@ func Load() (Config, error) {
 			ClerkOAuthClientID: getString("CLERK_OAUTH_CLIENT_ID", ""),
 			ClusterIp:          getString("CLUSTER_IP", ""),
 			MaxProjects:        getInt("MAX_PROJECTS", 10),
+			MaxEnvironments:    getInt("MAX_ENVIRONMENTS", 3),
 		},
 		Database: Database{
 			URL: getStringOrDie("DATABASE_URL"),

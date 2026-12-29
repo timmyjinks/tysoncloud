@@ -48,6 +48,7 @@ func (app *Application) GetService(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(ServiceResponse{
 		Id:             service.Id,
 		ProjectId:      service.ProjectId,
+		EnvironmentId:  service.EnvironmentId,
 		Name:           service.Name,
 		Image:          service.Image,
 		Port:           service.Port,
@@ -70,12 +71,11 @@ func (app *Application) GetServices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	production, err := app.Store.GetProductionEnvironment(projectId)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
+	environment, ok := app.environmentOrProduction(w, projectId, r.URL.Query().Get("environment"))
+	if !ok {
 		return
 	}
-	services, err := app.Store.GetServices(production.Id)
+	services, err := app.Store.GetServices(environment.Id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
 		return
@@ -166,11 +166,16 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	environment, ok := app.environmentForNew(w, projectId, service.EnvironmentId)
+	if !ok {
+		return
+	}
+
 	userId := claims.Subject
 
 	domainRequested := service.Domain != nil
 
-	res, err := app.Store.CreateService(userId, projectId, "", service.Name, service.Image, service.Domain, service.Port, isPublic(service.Public))
+	res, err := app.Store.CreateService(userId, projectId, environment.Id, service.Name, service.Image, service.Domain, service.Port, isPublic(service.Public))
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -280,6 +285,19 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 	before, err := app.Store.GetService(serviceId, userId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "We couldn't find that service.", err)
+		return
+	}
+
+	preview, ok := app.inPreview(w, before.Resource())
+	if !ok {
+		return
+	}
+	if preview {
+		if *service.Name != before.Name || *service.Image != before.Image || changesPreview(before.Resource(), service.Domain, service.Public) {
+			writeError(w, http.StatusBadRequest, msgPreviewEdit, nil)
+			return
+		}
+		app.editPreviewResource(w, r, before.Resource(), service.Env, service.Port)
 		return
 	}
 
@@ -482,6 +500,7 @@ func ToServicesResponse(servicesTable []store.ServicesTable) []ServiceResponse {
 		services = append(services, ServiceResponse{
 			Id:             service.Id,
 			ProjectId:      service.ProjectId,
+			EnvironmentId:  service.EnvironmentId,
 			Name:           service.Name,
 			Image:          service.Image,
 			Port:           service.Port,

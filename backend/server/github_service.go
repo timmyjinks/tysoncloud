@@ -108,31 +108,9 @@ func (app *Application) GetGithubService(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	branch := strings.TrimSpace(svc.Branch)
-	if branch == "" {
-		branch = "main"
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(GithubServiceResponse{
-		Id:             svc.Id,
-		ProjectId:      svc.ProjectId,
-		Name:           svc.Name,
-		Repo:           svc.RepoName,
-		RepoId:         svc.RepoId,
-		RootDir:        svc.RootDir,
-		Branch:         branch,
-		Port:           svc.Port,
-		Status:         svc.Status,
-		PublicDomain:   svc.PublicDomain,
-		InternalDomain: svc.PrivateDomain,
-		Public:         svc.Public,
-		Env:            env,
-		CreatedAt:      svc.CreatedAt,
-	}); err != nil {
-		writeError(w, http.StatusInternalServerError, msgServerError, err)
-		return
-	}
+	response := toGithubServiceResponse(svc)
+	response.Env = env
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (app *Application) GetGithubServices(w http.ResponseWriter, r *http.Request) {
@@ -142,12 +120,11 @@ func (app *Application) GetGithubServices(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	production, err := app.Store.GetProductionEnvironment(projectId)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
+	environment, ok := app.environmentOrProduction(w, projectId, r.URL.Query().Get("environment"))
+	if !ok {
 		return
 	}
-	services, err := app.Store.GetGithubServices(production.Id)
+	services, err := app.Store.GetGithubServices(environment.Id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
 		return
@@ -229,6 +206,11 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	environment, ok := app.environmentForNew(w, projectId, req.EnvironmentId)
+	if !ok {
+		return
+	}
+
 	connection, err := app.Store.GetGithubConnection(userId)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "No GitHub connection found. Please install the GitHub App first.", err)
@@ -237,7 +219,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 
 	domainRequested := req.Domain != nil
 
-	res, err := app.Store.CreateGithubService(userId, projectId, "", req.Name, connection.Id, req.Repo, req.RepoId, sanitizedRootDir, sanitizedBranch, req.Domain, req.Port, isPublic(req.Public))
+	res, err := app.Store.CreateGithubService(userId, projectId, environment.Id, req.Name, connection.Id, req.Repo, req.RepoId, sanitizedRootDir, sanitizedBranch, req.Domain, req.Port, isPublic(req.Public))
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -255,23 +237,7 @@ func (app *Application) CreateGithubService(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(GithubServiceResponse{
-		Id:             res.Id,
-		ProjectId:      res.ProjectId,
-		Name:           res.Name,
-		Repo:           res.RepoName,
-		RepoId:         res.RepoId,
-		RootDir:        res.RootDir,
-		Branch:         sanitizedBranch,
-		Port:           res.Port,
-		Status:         res.Status,
-		PublicDomain:   res.PublicDomain,
-		InternalDomain: res.PrivateDomain,
-		Public:         res.Public,
-		CreatedAt:      res.CreatedAt,
-	})
+	writeJSON(w, http.StatusAccepted, toGithubServiceResponse(res))
 
 	go app.buildGithubServiceFromGit(res, connection.InstallationId, sanitizedBranch, util.ParseEnv(req.Env))
 }
@@ -354,6 +320,22 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 		oldBranch = "main"
 	}
 
+	preview, ok := app.inPreview(w, existing.Resource())
+	if !ok {
+		return
+	}
+	if preview {
+		if *req.Name != existing.Name || sanitizedBranch != nil && *sanitizedBranch != oldBranch || changesPreview(existing.Resource(), req.Domain, req.Public) {
+			writeError(w, http.StatusBadRequest, msgPreviewEdit, nil)
+			return
+		}
+		if edited, _, ok := app.editPreviewResource(w, r, existing.Resource(), req.Env, req.Port); ok {
+			existing.Port, existing.Status = edited.Port, edited.Status
+			writeJSON(w, http.StatusOK, toGithubServiceResponse(existing))
+		}
+		return
+	}
+
 	res, err := app.Store.UpdateGithubService(githubServiceId, userId, *req.Name, req.Domain, *req.Port, sanitizedBranch, req.Public)
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
@@ -403,23 +385,7 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 			writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't rebuild from the new branch. Use Redeploy to retry.", connErr)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusAccepted)
-		_ = json.NewEncoder(w).Encode(GithubServiceResponse{
-			Id:             res.Id,
-			ProjectId:      res.ProjectId,
-			Name:           res.Name,
-			Repo:           res.RepoName,
-			RepoId:         res.RepoId,
-			RootDir:        res.RootDir,
-			Branch:         newBranch,
-			Port:           res.Port,
-			Status:         res.Status,
-			PublicDomain:   res.PublicDomain,
-			InternalDomain: res.PrivateDomain,
-			Public:         res.Public,
-			CreatedAt:      res.CreatedAt,
-		})
+		writeJSON(w, http.StatusAccepted, toGithubServiceResponse(res))
 
 		var env map[string][]byte
 		if strings.TrimSpace(envStr) != "" {
@@ -464,22 +430,7 @@ func (app *Application) UpdateGithubService(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(GithubServiceResponse{
-		Id:             res.Id,
-		ProjectId:      res.ProjectId,
-		Name:           res.Name,
-		Repo:           res.RepoName,
-		RepoId:         res.RepoId,
-		RootDir:        res.RootDir,
-		Branch:         newBranch,
-		Port:           res.Port,
-		Status:         res.Status,
-		PublicDomain:   res.PublicDomain,
-		InternalDomain: res.PrivateDomain,
-		Public:         res.Public,
-		CreatedAt:      res.CreatedAt,
-	})
+	writeJSON(w, http.StatusOK, toGithubServiceResponse(res))
 }
 
 func (app *Application) buildGithubServiceFromGit(svc store.GithubServicesTable, installationId int64, branch string, env map[string][]byte) {
@@ -513,6 +464,15 @@ func (app *Application) RedeployGithubService(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	preview, ok := app.inPreview(w, svc.Resource())
+	if !ok {
+		return
+	}
+	if preview {
+		writeError(w, http.StatusBadRequest, "Previews deploy from their pull request. Push to it, or check the retry box in its preview comment.", nil)
+		return
+	}
+
 	status := strings.ToLower(strings.TrimSpace(svc.Status))
 	if status == "building" || status == "deploying" {
 		writeError(w, http.StatusConflict, "That service is already deploying. Please wait for it to finish.", nil)
@@ -530,23 +490,8 @@ func (app *Application) RedeployGithubService(w http.ResponseWriter, r *http.Req
 		branch = "main"
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(GithubServiceResponse{
-		Id:             svc.Id,
-		ProjectId:      svc.ProjectId,
-		Name:           svc.Name,
-		Repo:           svc.RepoName,
-		RepoId:         svc.RepoId,
-		RootDir:        svc.RootDir,
-		Branch:         branch,
-		Port:           svc.Port,
-		Status:         "building",
-		PublicDomain:   svc.PublicDomain,
-		InternalDomain: svc.PrivateDomain,
-		Public:         svc.Public,
-		CreatedAt:      svc.CreatedAt,
-	})
+	svc.Status = "building"
+	writeJSON(w, http.StatusAccepted, toGithubServiceResponse(svc))
 
 	go app.buildGithubServiceFromGit(svc, connection.InstallationId, branch, nil)
 }
@@ -671,28 +616,34 @@ func (app *Application) GetGithubServiceLogs(w http.ResponseWriter, r *http.Requ
 	app.streamServiceLogs(w, r, svc.Resource(), `repo=`+svc.RepoName+` branch=`+svc.Branch+` root_dir=`+svc.RootDir)
 }
 
+func toGithubServiceResponse(svc store.GithubServicesTable) GithubServiceResponse {
+	branch := svc.Branch
+	if strings.TrimSpace(branch) == "" {
+		branch = "main"
+	}
+	return GithubServiceResponse{
+		Id:             svc.Id,
+		ProjectId:      svc.ProjectId,
+		EnvironmentId:  svc.EnvironmentId,
+		Name:           svc.Name,
+		Repo:           svc.RepoName,
+		RepoId:         svc.RepoId,
+		RootDir:        svc.RootDir,
+		Branch:         branch,
+		CommitSHA:      svc.CommitSHA,
+		Port:           svc.Port,
+		Status:         svc.Status,
+		PublicDomain:   svc.PublicDomain,
+		InternalDomain: svc.PrivateDomain,
+		Public:         svc.Public,
+		CreatedAt:      svc.CreatedAt,
+	}
+}
+
 func ToGithubServicesResponse(tables []store.GithubServicesTable) []GithubServiceResponse {
 	out := []GithubServiceResponse{}
 	for _, t := range tables {
-		branch := t.Branch
-		if strings.TrimSpace(branch) == "" {
-			branch = "main"
-		}
-		out = append(out, GithubServiceResponse{
-			Id:             t.Id,
-			ProjectId:      t.ProjectId,
-			Name:           t.Name,
-			Repo:           t.RepoName,
-			RepoId:         t.RepoId,
-			RootDir:        t.RootDir,
-			Branch:         branch,
-			Port:           t.Port,
-			Status:         t.Status,
-			PublicDomain:   t.PublicDomain,
-			InternalDomain: t.PrivateDomain,
-			Public:         t.Public,
-			CreatedAt:      t.CreatedAt,
-		})
+		out = append(out, toGithubServiceResponse(t))
 	}
 	return out
 }

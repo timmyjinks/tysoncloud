@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/timmyjinks/tysoncloud/deploy"
@@ -37,10 +38,9 @@ func (app *Application) deployPreviews(sources []store.GithubServicesTable, pr p
 	}
 }
 
-type previewBuild struct{ source, copy store.GithubServicesTable }
-
 // deployProjectPreview copies the environment that the project's previews start
-// from, then builds sources from the pull request.
+// from. It builds sources from the pull request, and everything else runs the
+// image that it runs there.
 func (app *Application) deployProjectPreview(projectId string, sources []store.GithubServicesTable, pr pullRequest) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
@@ -61,103 +61,69 @@ func (app *Application) deployProjectPreview(projectId string, sources []store.G
 		log.Error("preview: couldn't create the environment", "err", err)
 		return
 	}
+	copied, err := app.copyRows(ownerId, base, preview, nil)
+	if err != nil {
+		log.Error("preview: some resources couldn't be copied", "err", err)
+	}
 
-	builds := make([]previewBuild, 0, len(sources))
+	building := map[string]bool{}
 	for _, source := range sources {
-		copy, err := app.Store.EnsureGithubServiceCopy(ownerId, source, preview.Id)
-		if err != nil {
-			log.Error("preview: github service copy failed", "service_id", source.Id, "err", err)
-			continue
+		building[source.Id] = true
+	}
+	var builds []copyOf[store.GithubServicesTable]
+	for _, g := range copied.github {
+		if building[g.source.Id] {
+			builds = append(builds, g)
+			clearPreviewError(pr.RepoId, pr.Number, g.copy.Id)
+			app.setResourceStatus("github_service", g.copy.Id, "building")
 		}
-		clearPreviewError(pr.RepoId, pr.Number, copy.Id)
-		app.setPreviewStatus("github_service", copy.Id, "building")
-		builds = append(builds, previewBuild{source, copy})
 	}
 	app.refreshPreviewComment(ctx, pr)
 
-	if err := app.Deploy.CreateProject(ctx, preview.Namespace); err != nil {
-		log.Error("preview: namespace setup failed", "namespace", preview.Namespace, "err", err)
+	fail := func(step string, err error) {
 		for _, build := range builds {
-			app.failPreview(ctx, pr, build.copy.Id, "namespace", err)
+			app.failPreview(ctx, pr, build.copy.Id, step, err)
 		}
+	}
+	if err := app.Deploy.CreateProject(ctx, preview.Namespace); err != nil {
+		fail("namespace", err)
 		return
 	}
-	app.fillPreview(ctx, ownerId, base, preview, pr.RepoId)
-
+	app.createCopiedDatabases(ctx, copied)
+	rewriter, err := app.envRewriter(ctx, copied)
+	if err != nil {
+		fail("variables", err)
+		return
+	}
 	for _, build := range builds {
-		go app.deployPRPreview(build, pr)
-	}
-}
-
-// fillPreview copies everything the pull request doesn't build: image services,
-// services from other repositories, and empty databases.
-func (app *Application) fillPreview(ctx context.Context, ownerId string, base, preview store.EnvironmentsTable, excludeRepoId int64) {
-	log := slog.With("project_id", preview.ProjectId, "environment_id", preview.Id)
-
-	services, err := app.Store.GetServices(base.Id)
-	if err != nil {
-		log.Warn("preview copy: services lookup failed", "err", err)
-	}
-	for _, source := range services {
-		copy, err := app.Store.EnsureServiceCopy(ownerId, source, preview.Id)
-		if err != nil {
-			log.Warn("preview copy: service copy failed", "service_id", source.Id, "err", err)
-			continue
-		}
-		app.deployPreviewCopy(ctx, source.Resource(), copy.Resource(), source.Image)
+		go app.deployPRPreview(build.source, build.copy, rewriter, pr)
 	}
 
-	githubServices, err := app.Store.GetGithubServices(base.Id)
-	if err != nil {
-		log.Warn("preview copy: github services lookup failed", "err", err)
+	for _, s := range copied.services {
+		app.deployPreviewCopy(ctx, s.source.Resource(), s.copy.Resource(), rewriter, s.copy.Image)
 	}
-	for _, source := range githubServices {
-		if source.RepoId == excludeRepoId {
+	for _, g := range copied.github {
+		if g.source.RepoId == pr.RepoId {
 			continue
 		}
-		copy, err := app.Store.EnsureGithubServiceCopy(ownerId, source, preview.Id)
-		if err != nil {
-			log.Warn("preview copy: github service copy failed", "service_id", source.Id, "err", err)
-			continue
-		}
-		image, err := app.Deploy.DeployedImage(ctx, deploy.Service{Namespace: source.Namespace, Name: source.ResourceName})
+		image, err := app.Deploy.DeployedImage(ctx, deploy.Service{Namespace: g.source.Namespace, Name: g.source.ResourceName})
 		if err != nil || image == "" {
-			log.Warn("preview copy: github service has no image to copy", "service_id", source.Id, "err", err)
-			app.setPreviewStatus("github_service", copy.Id, "failed")
+			log.Warn("preview: github service has no image to copy", "service_id", g.source.Id, "err", err)
+			app.setResourceStatus("github_service", g.copy.Id, "failed")
 			continue
 		}
-		if app.deployPreviewCopy(ctx, source.Resource(), copy.Resource(), image) {
-			if err := app.Store.SetGithubServiceCommit(copy.Id, source.CommitSHA); err != nil {
-				log.Warn("preview copy: couldn't record the commit", "copy_id", copy.Id, "err", err)
+		if app.deployPreviewCopy(ctx, g.source.Resource(), g.copy.Resource(), rewriter, image) {
+			if err := app.Store.SetGithubServiceCommit(g.copy.Id, g.source.CommitSHA); err != nil {
+				log.Warn("preview: couldn't record the commit", "copy_id", g.copy.Id, "err", err)
 			}
 		}
 	}
-
-	databases, err := app.Store.GetDatabases(base.Id)
-	if err != nil {
-		log.Warn("preview copy: databases lookup failed", "err", err)
-	}
-	for _, source := range databases {
-		copy, err := app.Store.EnsureDatabaseCopy(ownerId, source, preview.Id)
-		if err != nil {
-			log.Warn("preview copy: database copy failed", "database_id", source.Id, "err", err)
-			continue
-		}
-		if err := app.Deploy.CreateDatabase(ctx, deploy.Database{
-			Namespace: copy.Namespace,
-			Name:      copy.ResourceName,
-			Engine:    copy.Engine,
-			StorageGB: copy.StorageGB,
-		}); err != nil {
-			log.Warn("preview copy: database setup failed", "copy_id", copy.Id, "err", err)
-		}
-	}
 }
 
-func (app *Application) deployPreviewCopy(ctx context.Context, source, copy store.EnvironmentResource, image string) bool {
-	env, err := app.previewEnv(ctx, source, copy)
+func (app *Application) deployPreviewCopy(ctx context.Context, source, copy store.EnvironmentResource, rewriter *strings.Replacer, image string) bool {
+	env, err := app.previewEnv(ctx, source, copy, rewriter)
 	if err == nil {
-		app.setPreviewStatus(copy.Type, copy.Id, "pending")
+		app.setResourceStatus(copy.Type, copy.Id, "pending")
 		err = app.Deploy.CreateService(ctx, deploy.Service{
 			Namespace: copy.Namespace,
 			Name:      copy.ResourceName,
@@ -168,16 +134,17 @@ func (app *Application) deployPreviewCopy(ctx context.Context, source, copy stor
 		}, app.visibility(copy.Type, copy.Id))
 	}
 	if err != nil {
-		slog.Warn("preview copy: deploy failed", "type", copy.Type, "copy_id", copy.Id, "err", err)
-		app.setPreviewStatus(copy.Type, copy.Id, "failed")
+		slog.Warn("preview: deploy failed", "type", copy.Type, "copy_id", copy.Id, "err", err)
+		app.setResourceStatus(copy.Type, copy.Id, "failed")
 		return false
 	}
 	return true
 }
 
 // previewEnv is the source's variables, overridden by the ones the preview
-// already has, so edits made in a preview survive new commits.
-func (app *Application) previewEnv(ctx context.Context, source, copy store.EnvironmentResource) (map[string][]byte, error) {
+// already has, so edits made in a preview survive new commits. The rewriter
+// applies to both, since older previews still have production's addresses.
+func (app *Application) previewEnv(ctx context.Context, source, copy store.EnvironmentResource, rewriter *strings.Replacer) (map[string][]byte, error) {
 	base, err := app.Deploy.GetServiceEnv(ctx, deploy.Service{Namespace: source.Namespace, Name: source.ResourceName})
 	if err != nil {
 		return nil, err
@@ -186,7 +153,11 @@ func (app *Application) previewEnv(ctx context.Context, source, copy store.Envir
 	if err != nil {
 		return nil, err
 	}
-	return util.MergePreviewServiceEnv(base, live, previewURL(copy)), nil
+	env := util.MergePreviewServiceEnv(base, live, previewURL(copy))
+	for k, v := range env {
+		env[k] = []byte(rewriter.Replace(string(v)))
+	}
+	return env, nil
 }
 
 func previewURL(copy store.EnvironmentResource) string {
@@ -196,7 +167,7 @@ func previewURL(copy store.EnvironmentResource) string {
 	return "https://" + copy.PublicDomain
 }
 
-func (app *Application) setPreviewStatus(resourceType, id, status string) {
+func (app *Application) setResourceStatus(resourceType, id, status string) {
 	var err error
 	if resourceType == "service" {
 		_, err = app.Store.UpdateServiceStatusById(id, status)
@@ -223,23 +194,23 @@ func (app *Application) failPreview(ctx context.Context, pr pullRequest, copyId,
 	slog.Error("preview: "+step+" failed", "copy_id", copyId, "pr", pr.Number, "infra", github.IsInfraBuildError(err), "err", err)
 	app.Github.AppendBuildLog(copyId, `[state] preview `+step+` failed: `+err.Error())
 	recordPreviewError(pr.RepoId, pr.Number, copyId, err.Error())
-	app.setPreviewStatus("github_service", copyId, "failed")
+	app.setResourceStatus("github_service", copyId, "failed")
 	app.refreshPreviewComment(ctx, pr)
 }
 
 // deployPRPreview builds one service from the pull request's head.
-func (app *Application) deployPRPreview(build previewBuild, pr pullRequest) {
+func (app *Application) deployPRPreview(source, copy store.GithubServicesTable, rewriter *strings.Replacer, pr pullRequest) {
 	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
 	defer cancel()
-	source, copy := build.source, build.copy
-	logFn := func(line string) { app.Github.AppendBuildLog(copy.Id, line) }
+	id := copy.Id
+	logFn := func(line string) { app.Github.AppendBuildLog(id, line) }
 
 	rootDir, err := util.SanitizeRootDir(source.RootDir)
 	if err != nil {
 		app.failPreview(ctx, pr, copy.Id, "root directory", err)
 		return
 	}
-	env, err := app.previewEnv(ctx, source.Resource(), copy.Resource())
+	env, err := app.previewEnv(ctx, source.Resource(), copy.Resource(), rewriter)
 	if err != nil {
 		app.failPreview(ctx, pr, copy.Id, "variables", err)
 		return
@@ -266,12 +237,12 @@ func (app *Application) deployPRPreview(build previewBuild, pr pullRequest) {
 	}
 
 	// The pull request may have been closed, or the port edited, during the build.
-	copy, err = app.Store.GetGithubServiceById(copy.Id)
+	copy, err = app.Store.GetGithubServiceById(id)
 	if err != nil {
-		slog.Info("preview: gone after its build", "copy_id", build.copy.Id, "pr", pr.Number, "err", err)
+		slog.Info("preview: gone after its build", "copy_id", id, "pr", pr.Number, "err", err)
 		return
 	}
-	app.setPreviewStatus("github_service", copy.Id, "pending")
+	app.setResourceStatus("github_service", copy.Id, "pending")
 	app.refreshPreviewComment(ctx, pr)
 	logFn(`[state] deploying preview image=` + built.Image)
 	if err := app.Deploy.CreateService(ctx, deploy.Service{

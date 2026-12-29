@@ -66,6 +66,59 @@ func isPreviewBase(e string) string {
 	return `(` + e + `.id = p.preview_base_environment_id or (p.preview_base_environment_id is null and ` + e + `.name = 'production'))`
 }
 
+// SetPreviewBase stores nothing for production, so that the project goes back to
+// it on its own when another environment is deleted.
+func (s *Store) SetPreviewBase(projectId string, env EnvironmentsTable) error {
+	id := env.Id
+	if env.IsProduction() {
+		id = ""
+	}
+	return exec(s, `update projects set preview_base_environment_id = $2 where id = $1`, projectId, nullable(id))
+}
+
+func (s *Store) CreateEnvironment(projectId, name string) (EnvironmentsTable, error) {
+	return queryOne[EnvironmentsTable](s, `
+		with new_id as (select gen_random_uuid() as id)
+		insert into environments as e (id, project_id, name, namespace)
+		select id, $1, $2, 'proj-' || id from new_id
+		returning `+environmentColumns,
+		projectId, name)
+}
+
+// RenameEnvironment only renames environments that the user made.
+func (s *Store) RenameEnvironment(projectId, id, name string) (EnvironmentsTable, error) {
+	return queryOne[EnvironmentsTable](s, `
+		update environments e set name = $3
+		where e.project_id = $1 and e.id = $2 and e.name <> 'production' and e.pr is null
+		returning `+environmentColumns,
+		projectId, id, name)
+}
+
+// CountEnvironmentResources returns the number of services and databases in each
+// environment of a project that has any.
+func (s *Store) CountEnvironmentResources(projectId string) (map[string]int, error) {
+	type count struct {
+		EnvironmentId string `db:"environment_id"`
+		Resources     int    `db:"resources"`
+	}
+	rows, err := queryAll[count](s, `
+		select environment_id, count(*) as resources from (
+			select environment_id from services
+			union all
+			select environment_id from github_services
+			union all
+			select environment_id from databases
+		) resources
+		where environment_id in (select id from environments where project_id = $1)
+		group by environment_id`,
+		projectId)
+	counts := make(map[string]int, len(rows))
+	for _, row := range rows {
+		counts[row.EnvironmentId] = row.Resources
+	}
+	return counts, err
+}
+
 // EnsurePreviewEnvironment returns the preview for a pull request, and creates it
 // if there isn't one. Several webhook goroutines call it at once.
 func (s *Store) EnsurePreviewEnvironment(projectId string, pr int) (EnvironmentsTable, error) {

@@ -90,8 +90,10 @@ func (s *Store) UpdateServiceStatusById(id, status string) (ServicesTable, error
 	return queryOne[ServicesTable](s, `update services s set status = $2 where s.id = $1 returning `+serviceColumns, id, status)
 }
 
-func (s *Store) UpdateServiceImageById(id, image string) (ServicesTable, error) {
-	return queryOne[ServicesTable](s, `update services s set image = $2 where s.id = $1 returning `+serviceColumns, id, image)
+// PromoteService changes only what a promotion does, unlike UpdateService, which
+// also sets the domain.
+func (s *Store) PromoteService(id, image string, port int32) (ServicesTable, error) {
+	return queryOne[ServicesTable](s, `update services s set image = $2, port = $3 where s.id = $1 returning `+serviceColumns, id, image, port)
 }
 
 func (s *Store) UpdateServicePortById(id string, port int32) (ServicesTable, error) {

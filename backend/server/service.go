@@ -348,28 +348,37 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Written before the rollout starts, so it can't overwrite what
-	// tysoncloud-status reports about the new pod.
-	if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "pending"); statusErr != nil {
-		slog.Warn("failed to mark service pending", "service_id", res.Id, "err", statusErr)
-	}
-
-	pull, err := app.Deploy.StartPull(r.Context(), deployed)
-	if err != nil {
-		slog.Warn("couldn't pull the image ahead of the deploy, deploying without", "service_id", res.Id, "err", err)
-	}
-	if pull != "" {
-		go app.deployAfterPull(res.Id, userId, deployed, pull)
-		return
-	}
-
-	if err := app.Deploy.CreateService(r.Context(), deployed, app.serviceVisibility(res.Id)); err != nil {
-		if _, statusErr := app.Store.UpdateServiceStatus(res.Id, userId, "failed"); statusErr != nil {
-			slog.Error("failed to mark service failed after deploy error", "service_id", res.Id, "err", statusErr)
-		}
+	if err := app.rollOutService(r.Context(), res.Id, userId, deployed); err != nil {
 		writeError(w, http.StatusInternalServerError, "We saved your changes, but couldn't restart your service. A refresh will show its current status.", err)
 		return
 	}
+}
+
+// rollOutService replaces what a service runs. A service with a volume is
+// replaced in the background, after its new image is pulled.
+func (app *Application) rollOutService(ctx context.Context, id, userId string, deployed deploy.Service) error {
+	// Written before the rollout starts, so it can't overwrite what
+	// tysoncloud-status reports about the new pod.
+	if _, err := app.Store.UpdateServiceStatus(id, userId, "pending"); err != nil {
+		slog.Warn("failed to mark service pending", "service_id", id, "err", err)
+	}
+
+	pull, err := app.Deploy.StartPull(ctx, deployed)
+	if err != nil {
+		slog.Warn("couldn't pull the image ahead of the deploy, deploying without", "service_id", id, "err", err)
+	}
+	if pull != "" {
+		go app.deployAfterPull(id, userId, deployed, pull)
+		return nil
+	}
+
+	if err := app.Deploy.CreateService(ctx, deployed, app.serviceVisibility(id)); err != nil {
+		if _, statusErr := app.Store.UpdateServiceStatus(id, userId, "failed"); statusErr != nil {
+			slog.Error("failed to mark service failed after deploy error", "service_id", id, "err", statusErr)
+		}
+		return err
+	}
+	return nil
 }
 
 // deployAfterPull replaces a service with a volume once its new image is on the

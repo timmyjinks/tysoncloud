@@ -27,10 +27,6 @@ func (s *Store) GetDatabase(id, userId string) (DatabasesTable, error) {
 		id, userId)
 }
 
-func (s *Store) GetDatabaseById(id string) (DatabasesTable, error) {
-	return queryOne[DatabasesTable](s, `select `+databaseColumns+` from databases d where d.id = $1`, id)
-}
-
 func (s *Store) GetDatabases(environmentId string) ([]DatabasesTable, error) {
 	return queryAll[DatabasesTable](s, `
 		select `+databaseColumns+` from databases d

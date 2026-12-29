@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -23,9 +24,15 @@ type Application struct {
 
 	clerkKeys clerkKeyCache
 	proxies   tunnelCounter
+	promoting sync.Map // project id to *sync.Mutex
 	shells    tunnelCounter
 	dial      func(ctx context.Context, network, addr string) (net.Conn, error)
 	build     func(ctx context.Context, req gh.BuildRequest) (gh.Build, error)
+}
+
+func (app *Application) promotionLock(projectId string) *sync.Mutex {
+	lock, _ := app.promoting.LoadOrStore(projectId, &sync.Mutex{})
+	return lock.(*sync.Mutex)
 }
 
 func Mount(app *Application) http.Handler {

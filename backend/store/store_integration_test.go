@@ -161,8 +161,8 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 	if st, err := s.UpdateServiceStatusById(svc.Id, "failed"); err != nil || st.Status != "failed" {
 		t.Errorf("UpdateServiceStatusById = %+v, %v", st, err)
 	}
-	if img, err := s.UpdateServiceImageById(svc.Id, "nginx:3"); err != nil || img.Image != "nginx:3" {
-		t.Errorf("UpdateServiceImageById = %+v, %v", img, err)
+	if got, err := s.PromoteService(custom.Id, "nginx:3", 81); err != nil || got.Image != "nginx:3" || got.Port != 81 || got.PublicDomain != custom.PublicDomain {
+		t.Errorf("PromoteService = %+v, %v; want the domain kept", got, err)
 	}
 	if prt, err := s.UpdateServicePortById(svc.Id, 9090); err != nil || prt.Port != 9090 {
 		t.Errorf("UpdateServicePortById = %+v, %v", prt, err)

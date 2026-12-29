@@ -25,6 +25,7 @@ type githubBuild struct {
 	CommitRequired bool
 	Tag            string            // "latest" when empty
 	Env            map[string][]byte // the service's current variables when nil
+	Port           int32             // changed along with the image unless 0
 }
 
 func (app *Application) buildImage(ctx context.Context, req github.BuildRequest) (github.Build, error) {
@@ -104,6 +105,11 @@ func (app *Application) deployGithubService(ctx context.Context, svc store.Githu
 	}
 	if err != nil {
 		return fail("deploying", err)
+	}
+	if build.Port != 0 && build.Port != current.Port {
+		if current, err = app.Store.UpdateGithubServicePortById(svc.Id, build.Port); err != nil {
+			return fail("deploying", err)
+		}
 	}
 	setState("deploying", "pending")
 	if err := app.Deploy.CreateService(ctx, deploy.Service{

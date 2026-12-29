@@ -796,3 +796,174 @@ func TestNewReplacer(t *testing.T) {
 		t.Errorf("replaced = %q", got)
 	}
 }
+
+func TestIntegrationPromotion(t *testing.T) {
+	ts := newTestServer(t)
+	api, app, main := ts.productionStack(t)
+	ts.call(t, "POST", ts.path+"/services", `{"name":"legacy","image":"old","port":80}`, http.StatusCreated, nil)
+	staging := ts.create(t, `{"name":"staging","copy_from":"`+api.EnvironmentId+`","branches":{"`+app.Id+`":"develop"}}`)
+	copies := ts.resources(t, staging.Id)
+	eventually(t, "staging is deployed", func() bool {
+		g, err := ts.store.GetGithubServiceById(copies["app"].Id)
+		return err == nil && g.CommitSHA == "tip-of-develop" && g.Status != "building" && g.Status != "deploying" &&
+			ts.image(t, staging.Namespace, copies["api"].ResourceName) != "" && ts.image(t, staging.Namespace, copies["legacy"].ResourceName) != ""
+	})
+
+	in := `,"environment_id":"` + staging.Id + `"}`
+	ts.call(t, "DELETE", ts.path+"/services/"+copies["legacy"].Id, "", http.StatusNoContent, nil)
+	ts.call(t, "POST", ts.path+"/databases", `{"name":"cache","engine":"postgres"`+in, http.StatusCreated, nil)
+	cache := ts.resources(t, staging.Id)["cache"]
+	body, _ := json.Marshal(map[string]any{"name": "worker", "image": "worker:1", "port": 9000, "environment_id": staging.Id,
+		"env": "CACHE=postgresql://app:password-of-" + cache.ResourceName + "@" + cache.PrivateDomain + "/app\nMAIN=" + copies["main"].PrivateDomain + "\nMODE=fast"})
+	ts.call(t, "POST", ts.path+"/services", string(body), http.StatusCreated, nil)
+	ts.call(t, "PUT", ts.path+"/services/"+copies["api"].Id, `{"name":"api","image":"api:2","port":8081,"env":"STRIPE_KEY=sk_test\nNEW_KEY=secret-value"}`, http.StatusOK, nil)
+
+	path := ts.path + "/environments/" + staging.Id + "/promotion"
+	review := func() (PromotionResponse, map[string]PromotionItem) {
+		t.Helper()
+		var plan PromotionResponse
+		body := ts.call(t, "GET", path, "", http.StatusOK, &plan)
+		if strings.Contains(body, "secret-value") || strings.Contains(body, "password-of-") {
+			t.Errorf("the review has a variable's value: %s", body)
+		}
+		items := map[string]PromotionItem{}
+		for _, item := range plan.Items {
+			items[item.Name] = item
+		}
+		return plan, items
+	}
+	promote := func(status int, fingerprint string, items ...string) string {
+		t.Helper()
+		ts.router = Mount(ts.app) // starts with an unused build limit
+		body, _ := json.Marshal(PromotionRequest{Fingerprint: fingerprint, Items: items})
+		return ts.call(t, "POST", path, string(body), status, nil)
+	}
+	plan, items := review()
+	for name, want := range map[string]string{"api": promoteUpdate, "app": promoteUpdate, "main": promoteUnchanged, "cache": promoteCreate, "worker": promoteCreate, "legacy": promoteMissing} {
+		if items[name].Action != want {
+			t.Errorf("%s = %+v, want %s", name, items[name], want)
+		}
+	}
+	if got := items["api"]; !slices.Equal(got.MissingEnv, []string{"NEW_KEY"}) || !slices.Equal(got.Changes, []PromotionChange{{"image", "api:1", "api:2"}, {"port", "8080", "8081"}}) {
+		t.Errorf("api = %+v", got)
+	}
+	if got := items["worker"].Requires; !slices.Equal(got, []string{"database:cache"}) {
+		t.Errorf("worker requires %v, want only the database that production doesn't have", got)
+	}
+
+	promote(http.StatusConflict, "old", "service:api")
+	promote(http.StatusBadRequest, plan.Fingerprint)
+	promote(http.StatusBadRequest, plan.Fingerprint, "service:legacy")
+	promote(http.StatusBadRequest, plan.Fingerprint, "database:main")
+	promote(http.StatusBadRequest, plan.Fingerprint, "service:nope")
+	if got := promote(http.StatusBadRequest, plan.Fingerprint, "service:worker"); !strings.Contains(got, "cache") {
+		t.Errorf("promoting worker alone = %s, want it to name cache", got)
+	}
+	// A change in production after the review counts too.
+	ts.call(t, "PUT", ts.path+"/services/"+ts.resources(t, api.EnvironmentId)["legacy"].Id, `{"name":"old","image":"old","port":80}`, http.StatusOK, nil)
+	promote(http.StatusConflict, plan.Fingerprint, "service:api")
+	if got := ts.image(t, api.Namespace, api.ResourceName); got != "api:1" {
+		t.Errorf("a refused promotion deployed %s", got)
+	}
+
+	before := ts.env(t, api.Namespace, api.ResourceName)
+	appEnv := ts.env(t, app.Namespace, app.ResourceName)
+	plan, _ = review()
+	promote(http.StatusAccepted, plan.Fingerprint, "service:api", "github_service:app", "service:worker", "database:cache")
+	var prod map[string]store.EnvironmentResource
+	eventually(t, "production is deployed", func() bool {
+		prod = ts.resources(t, api.EnvironmentId)
+		g, err := ts.store.GetGithubServiceById(app.Id)
+		return err == nil && g.CommitSHA == "tip-of-develop" && prod["worker"].Id != "" &&
+			ts.image(t, api.Namespace, prod["worker"].ResourceName) == "worker:1"
+	})
+	// api has a volume, so it's replaced after its image is pulled.
+	if now := prod["api"]; now.Id != api.Id || now.Port != 8081 || now.PublicDomain != api.PublicDomain {
+		t.Errorf("api after the promotion = %+v, want its domain kept", now)
+	}
+	if got := ts.env(t, api.Namespace, api.ResourceName); !maps.Equal(got, before) {
+		t.Errorf("api's variables = %v, want %v", got, before)
+	}
+	if got := ts.env(t, app.Namespace, app.ResourceName); !maps.Equal(got, appEnv) {
+		t.Errorf("app's variables = %v, want %v", got, appEnv)
+	}
+	if prod["main"] != main {
+		t.Errorf("main = %+v, want it untouched", prod["main"])
+	}
+	if prod["old"].Id == "" {
+		t.Error("a promotion deleted a service that's only in production")
+	}
+	worker := prod["worker"]
+	want := map[string]string{
+		"CACHE": "postgresql://app:password-of-" + prod["cache"].ResourceName + "@" + prod["cache"].PrivateDomain + "/app",
+		"MAIN":  main.PrivateDomain,
+		"MODE":  "fast",
+	}
+	if got := ts.env(t, worker.Namespace, worker.ResourceName); !maps.Equal(got, want) {
+		t.Errorf("worker's variables = %v, want %v", got, want)
+	}
+	if worker.PublicDomain == "" || worker.PublicDomain == ts.resources(t, staging.Id)["worker"].PublicDomain {
+		t.Errorf("worker's domain = %q, want a new one", worker.PublicDomain)
+	}
+	ts.mu.Lock()
+	build := ts.builds[len(ts.builds)-1]
+	ts.mu.Unlock()
+	if build.Commit != "tip-of-develop" || !build.CommitRequired || string(build.Env["API"]) != appEnv["API"] {
+		t.Errorf("build = %+v, want staging's commit with production's variables", build)
+	}
+	if _, items := review(); items["worker"].Action != promoteUnchanged || items["app"].Action != promoteUnchanged || items["api"].Action != promoteUnchanged {
+		t.Errorf("after the promotion: %+v", items)
+	}
+}
+
+func TestIntegrationPromotionIsRefused(t *testing.T) {
+	ts := newTestServer(t)
+	prod := ts.production(t)
+	preview, err := ts.store.EnsurePreviewEnvironment(ts.project.Id, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, env := range []store.EnvironmentsTable{prod, preview} {
+		path := ts.path + "/environments/" + env.Id + "/promotion"
+		ts.call(t, "GET", path, "", http.StatusBadRequest, nil)
+		ts.call(t, "POST", path, `{}`, http.StatusBadRequest, nil)
+	}
+	other, err := ts.store.CreateProject(ts.user, "other-"+ts.suffix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ts.store.DeleteProject(ts.user, other.Id) })
+	foreign, err := ts.store.CreateEnvironment(other.Id, "staging")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts.call(t, "GET", ts.path+"/environments/"+foreign.Id+"/promotion", "", http.StatusNotFound, nil)
+	ts.call(t, "POST", ts.path+"/environments/"+foreign.Id+"/promotion", `{}`, http.StatusNotFound, nil)
+}
+
+func TestGithubItem(t *testing.T) {
+	source := store.GithubServicesTable{Id: "s", GithubConnectionId: "c", RepoId: 1, RepoName: "me/app", RootDir: ".", CommitSHA: "new", Port: 80}
+	with := func(edit func(*store.GithubServicesTable)) store.GithubServicesTable {
+		g := source
+		edit(&g)
+		return g
+	}
+	for name, tt := range map[string]struct {
+		source, copy store.GithubServicesTable
+		want         string
+	}{
+		"new":            {source, store.GithubServicesTable{}, promoteCreate},
+		"same":           {source, source, promoteUnchanged},
+		"root dir alias": {source, with(func(g *store.GithubServicesTable) { g.RootDir = "" }), promoteUnchanged},
+		"new commit":     {source, with(func(g *store.GithubServicesTable) { g.CommitSHA = "old" }), promoteUpdate},
+		"other repo":     {source, with(func(g *store.GithubServicesTable) { g.RepoId = 2 }), promoteBlocked},
+		"other root dir": {source, with(func(g *store.GithubServicesTable) { g.RootDir = "web" }), promoteBlocked},
+		"no commit":      {with(func(g *store.GithubServicesTable) { g.CommitSHA = "" }), source, promoteBlocked},
+		"disconnected":   {source, with(func(g *store.GithubServicesTable) { g.GithubConnectionId = "" }), promoteBlocked},
+	} {
+		got := githubItem(copyOf[store.GithubServicesTable]{tt.source, tt.copy})
+		if got.Action != tt.want || (got.Reason != "") != (tt.want == promoteBlocked) {
+			t.Errorf("%s = %+v, want %s", name, got, tt.want)
+		}
+	}
+}

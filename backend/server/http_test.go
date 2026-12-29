@@ -28,6 +28,8 @@ func TestProtectedRoutesRequireAuth(t *testing.T) {
 		{http.MethodPost, "/projects/p1/environments"},
 		{http.MethodPut, "/projects/p1/environments/e1"},
 		{http.MethodDelete, "/projects/p1/environments/e1"},
+		{http.MethodGet, "/projects/p1/environments/e1/promotion"},
+		{http.MethodPost, "/projects/p1/environments/e1/promotion"},
 		{http.MethodPost, "/projects/p1/services"},
 		{http.MethodDelete, "/projects/p1/services/s1"},
 		{http.MethodPost, "/projects/p1/databases"},

@@ -14,6 +14,7 @@ import type {
 export const githubKeys = {
   connections: ["github", "connections"] as const,
   app: ["github", "app"] as const,
+  connect: ["github", "connect"] as const,
   repos: (installationId: string) => ["github", "installation", installationId, "repositories"] as const,
   byProject: (projectId: string) => ["projects", projectId, "github_services"] as const,
   byEnvironment: (projectId: string, env?: string) =>
@@ -45,6 +46,7 @@ export function useGithubConnections() {
 export function useCreateGithubConnection() {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: githubKeys.connect,
     mutationFn: (body: GithubConnectionCreateRequest) =>
       api.post<GithubConnection>("/github/connections", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: githubKeys.connections }),

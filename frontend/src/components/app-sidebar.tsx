@@ -1,135 +1,23 @@
-import { useEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { UserButton } from "@clerk/clerk-react";
-import { Github, LayoutGrid, Plus } from "lucide-react";
+import { Github, LayoutGrid, Plus, Settings } from "lucide-react";
 import { useProjects } from "@/lib/api/projects";
-import { useCreateGithubConnection, useGithubApp, useGithubConnections } from "@/lib/api/github";
+import { useGithubConnections } from "@/lib/api/github";
+import { useGithubInstall } from "@/lib/use-github-install";
 import { cn } from "@/lib/utils";
 
 type AppSidebarProps = {
   /** projectId of the project currently open, if any — highlights it in the list */
   activeProjectId?: string;
+  settingsActive?: boolean;
 };
 
-export function AppSidebar({ activeProjectId }: AppSidebarProps) {
+export function AppSidebar({ activeProjectId, settingsActive }: AppSidebarProps) {
   const { data: projects } = useProjects();
-  const { data: appInfo } = useGithubApp();
-  const { data: connections, refetch: refetchGithubConnection } = useGithubConnections();
-  const createGithubConnection = useCreateGithubConnection();
+  const { data: connections } = useGithubConnections();
+  const { connect } = useGithubInstall(activeProjectId ?? "dashboard");
   const isGithubConnected = (connections?.length ?? 0) > 0;
-  const installUrl = appInfo?.install_url || "";
-  // State stays a bare project ID (or "dashboard") so GitHub's setup
-  // redirect preserves installation_id.
-  const installUrlWithState = installUrl
-    ? `${installUrl}${installUrl.includes("?") ? "&" : "?"}state=${encodeURIComponent(activeProjectId ?? "dashboard")}`
-    : "";
-  const popupRef = useRef<Window | null>(null);
-  const handledRef = useRef(false);
-
-  const handleIntegrateWithGithub = () => {
-    if (!installUrlWithState) return;
-    handledRef.current = false;
-    try {
-      popupRef.current?.close();
-    } catch {}
-    const w = Math.floor(window.screen.availWidth * 0.8);
-    const h = window.screen.availHeight;
-    const left = Math.round((window.screen.width - w) / 2);
-    const popup = window.open(
-      installUrlWithState,
-      "tysoncloud-github-install",
-      `popup=yes,width=${w},height=${h},left=${left},top=0`,
-    );
-    if (!popup) {
-      window.location.href = installUrlWithState;
-      return;
-    }
-    popupRef.current = popup;
-    try {
-      popup.focus();
-    } catch {}
-    const timer = window.setInterval(() => {
-      if (popup.closed) {
-        window.clearInterval(timer);
-        popupRef.current = null;
-        refetchGithubConnection();
-        return;
-      }
-      if (handledRef.current) return;
-      try {
-        const href = popup.location.href;
-        if (href.includes("/github/callback") && href.includes("installation_id=")) {
-          const url = new URL(href);
-          const iid = url.searchParams.get("installation_id");
-          const code = url.searchParams.get("code") ?? "";
-          if (iid && !handledRef.current) {
-            handledRef.current = true;
-            window.clearInterval(timer);
-            createGithubConnection.mutate(
-              // Tolerate a JSON-quoted value (installation_id=%22123%22).
-              { installation_id: Number(iid.replace(/"/g, "")), code },
-              {
-                onSuccess: () => {
-                  try {
-                    popup.close();
-                  } catch {}
-                  popupRef.current = null;
-                  refetchGithubConnection();
-                },
-                onError: () => {
-                  try {
-                    popup.close();
-                  } catch {}
-                  popupRef.current = null;
-                  refetchGithubConnection();
-                },
-              },
-            );
-          }
-        }
-      } catch {}
-    }, 500);
-  };
-
-  useEffect(() => {
-    const handler = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.data?.type !== "github-app-installed") return;
-      if (handledRef.current) return;
-      const installationId = event.data.installation_id as string | undefined;
-      const code = event.data.code as string | undefined;
-      if (installationId) {
-        handledRef.current = true;
-        createGithubConnection.mutate(
-          { installation_id: Number(installationId), code: code ?? "" },
-          {
-            onSuccess: () => {
-              try {
-                popupRef.current?.close();
-              } catch {}
-              popupRef.current = null;
-              refetchGithubConnection();
-            },
-            onError: () => {
-              try {
-                popupRef.current?.close();
-              } catch {}
-              popupRef.current = null;
-              refetchGithubConnection();
-            },
-          },
-        );
-      } else {
-        try {
-          popupRef.current?.close();
-        } catch {}
-        popupRef.current = null;
-        refetchGithubConnection();
-      }
-    };
-    window.addEventListener("message", handler);
-    return () => window.removeEventListener("message", handler);
-  }, [createGithubConnection, refetchGithubConnection]);
+  const projectsActive = !activeProjectId && !settingsActive;
 
   return (
     <aside className="sticky top-0 flex h-screen w-72 shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)]">
@@ -143,10 +31,10 @@ export function AppSidebar({ activeProjectId }: AppSidebarProps) {
       <div className="px-4 pt-4">
         <Link
           to="/dashboard"
-          aria-current={!activeProjectId ? "page" : undefined}
+          aria-current={projectsActive ? "page" : undefined}
           className={cn(
             "flex cursor-pointer items-center gap-2.5 rounded-md px-3 py-2 text-base transition-colors",
-            !activeProjectId
+            projectsActive
               ? "bg-[var(--color-surface-2)] text-[var(--color-text)]"
               : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-2)] hover:text-[var(--color-text)]",
           )}
@@ -199,7 +87,7 @@ export function AppSidebar({ activeProjectId }: AppSidebarProps) {
         </div>
         <button
           type="button"
-          onClick={handleIntegrateWithGithub}
+          onClick={connect}
           title={isGithubConnected ? "GitHub is connected — click to manage/reinstall" : "Connect GitHub"}
           className="flex w-full cursor-pointer items-center gap-2.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-2)] px-3 py-2 text-sm transition-colors hover:bg-[var(--color-surface-hover)]"
         >
@@ -220,8 +108,18 @@ export function AppSidebar({ activeProjectId }: AppSidebarProps) {
       </div>
 
       <div className="flex items-center justify-between border-t border-[var(--color-border)] px-5 py-4">
-        <UserButton />
-        <div></div>
+        <UserButton userProfileMode="navigation" userProfileUrl="/settings" />
+        <Link
+          to="/settings"
+          aria-label="Settings"
+          aria-current={settingsActive ? "page" : undefined}
+          className={cn(
+            "transition-colors hover:text-[var(--color-accent)]",
+            settingsActive ? "text-[var(--color-accent)]" : "text-[var(--color-text-faint)]",
+          )}
+        >
+          <Settings className="h-4 w-4" />
+        </Link>
       </div>
     </aside>
   );

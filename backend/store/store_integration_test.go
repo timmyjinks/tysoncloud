@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -70,8 +71,9 @@ func TestIntegrationProjects(t *testing.T) {
 	}
 
 	p := newProject(t, s, user)
-	if p.Namespace != "proj-"+p.Id {
-		t.Errorf("namespace = %q, want proj-%s", p.Namespace, p.Id)
+	production, err := s.GetProductionEnvironment(p.Id)
+	if err != nil || production.Namespace != "proj-"+p.Id {
+		t.Errorf("GetProductionEnvironment = %+v, %v, want namespace proj-%s", production, err, p.Id)
 	}
 
 	if err := s.UpdateProject(p.Id, user, "renamed"); err != nil {
@@ -103,14 +105,14 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 	user := "user_" + randSuffix(t)
 	p := newProject(t, s, user)
 
-	svc, err := s.CreateService(user, p.Id, "web", "nginx:1", nil, 8080, true)
+	svc, err := s.CreateService(user, p.Id, "", "web", "nginx:1", nil, 8080, true)
 	if err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
 	if svc.PublicDomain != "tc-"+svc.Id+".tysonjenkins.dev" {
 		t.Errorf("public_domain = %q", svc.PublicDomain)
 	}
-	if svc.PrivateDomain != "svc-"+svc.Id+"."+p.Namespace+".svc.cluster.local" {
+	if svc.PrivateDomain != "svc-"+svc.Id+".proj-"+p.Id+".svc.cluster.local" {
 		t.Errorf("private_domain = %q", svc.PrivateDomain)
 	}
 	if svc.ResourceName != "svc-"+svc.Id || svc.Status != "pending" || svc.Port != 8080 {
@@ -118,7 +120,7 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 	}
 
 	domain := "custom-" + randSuffix(t)
-	custom, err := s.CreateService(user, p.Id, "api", "api:1", &domain, 3000, true)
+	custom, err := s.CreateService(user, p.Id, "", "api", "api:1", &domain, 3000, true)
 	if err != nil {
 		t.Fatalf("CreateService with domain: %v", err)
 	}
@@ -126,13 +128,13 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 		t.Errorf("custom public_domain = %q", custom.PublicDomain)
 	}
 
-	if _, err := s.CreateService(user, p.Id, "api2", "api:1", &domain, 3000, true); err == nil {
+	if _, err := s.CreateService(user, p.Id, "", "api2", "api:1", &domain, 3000, true); err == nil {
 		t.Errorf("reusing a public domain should fail")
 	} else if msg, _ := GetPostgresErrorMessage(err.Error()); !strings.Contains(msg, "domain is already taken") {
 		t.Errorf("duplicate domain error %q maps to %q", err, msg)
 	}
 
-	if _, err := s.CreateService("someone-else", p.Id, "x", "x", nil, 80, true); err == nil {
+	if _, err := s.CreateService("someone-else", p.Id, "", "x", "x", nil, 80, true); err == nil {
 		t.Errorf("CreateService on another user's project should fail")
 	}
 
@@ -140,7 +142,7 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 		t.Errorf("GetService for another user: err = %v, want ErrNoRows", err)
 	}
 
-	list, err := s.GetServices(p.Id, user)
+	list, err := s.GetServices(production(t, s, p).Id)
 	if err != nil || len(list) != 2 || list[0].Id != custom.Id {
 		t.Fatalf("GetServices = %d rows (first %v), %v; want 2 newest first", len(list), list, err)
 	}
@@ -199,11 +201,11 @@ func TestIntegrationDatabases(t *testing.T) {
 	user := "user_" + randSuffix(t)
 	p := newProject(t, s, user)
 
-	d, err := s.CreateDatabase(user, p.Id, "main", "postgres", 5432, 4)
+	d, err := s.CreateDatabase(user, p.Id, "", "main", "postgres", 5432, 4)
 	if err != nil {
 		t.Fatalf("CreateDatabase: %v", err)
 	}
-	if d.InternalDomain != "db-"+d.Id+"-rw."+p.Namespace+".svc.cluster.local" || d.ResourceName != "db-"+d.Id {
+	if d.InternalDomain != "db-"+d.Id+"-rw."+"proj-"+p.Id+".svc.cluster.local" || d.ResourceName != "db-"+d.Id {
 		t.Errorf("unexpected database row: %+v", d)
 	}
 
@@ -214,7 +216,7 @@ func TestIntegrationDatabases(t *testing.T) {
 	if err != nil || up.Name != "main2" || up.StorageGB != 8 {
 		t.Errorf("UpdateDatabase = %+v, %v", up, err)
 	}
-	if list, err := s.GetDatabases(p.Id, user); err != nil || len(list) != 1 {
+	if list, err := s.GetDatabases(production(t, s, p).Id); err != nil || len(list) != 1 {
 		t.Errorf("GetDatabases = %v, %v", list, err)
 	}
 	if err := s.DeleteDatabase(d.Id, user); err != nil {
@@ -246,11 +248,11 @@ func TestIntegrationGithub(t *testing.T) {
 	}
 
 	repoId := randInt64(t)
-	g, err := s.CreateGithubService(user, p.Id, "app", conn.Id, "me/app", repoId, "/", "main", nil, 3000, true)
+	g, err := s.CreateGithubService(user, p.Id, "", "app", conn.Id, "me/app", repoId, "/", "main", nil, 3000, true)
 	if err != nil {
 		t.Fatalf("CreateGithubService: %v", err)
 	}
-	if g.GithubConnectionId != conn.Id || g.PrivateDomain != "svc-"+g.Id+"."+p.Namespace+".svc.cluster.local" {
+	if g.GithubConnectionId != conn.Id || g.PrivateDomain != "svc-"+g.Id+".proj-"+p.Id+".svc.cluster.local" {
 		t.Errorf("unexpected github service row: %+v", g)
 	}
 
@@ -272,8 +274,8 @@ func TestIntegrationGithub(t *testing.T) {
 		t.Errorf("UpdateGithubService = %+v, %v", up, err)
 	}
 
-	if list, err := s.GetGithubServicesByRepoId(repoId); err != nil || len(list) != 1 {
-		t.Errorf("GetGithubServicesByRepoId = %v, %v", list, err)
+	if list, err := s.GetPushServicesByRepoId(repoId); err != nil || len(list) != 1 {
+		t.Errorf("GetPushServicesByRepoId = %v, %v", list, err)
 	}
 
 	if err := s.DeleteGithubConnectionByInstallationId(installationStr); err != nil {
@@ -302,67 +304,230 @@ func TestIntegrationGithub(t *testing.T) {
 	}
 }
 
-func TestIntegrationPreviewEnvironments(t *testing.T) {
+func production(t *testing.T, s *Store, p ProjectsTable) EnvironmentsTable {
+	t.Helper()
+	e, err := s.GetProductionEnvironment(p.Id)
+	if err != nil {
+		t.Fatalf("GetProductionEnvironment: %v", err)
+	}
+	return e
+}
+
+func newEnvironment(t *testing.T, s *Store, p ProjectsTable, name string) EnvironmentsTable {
+	t.Helper()
+	e, err := queryOne[EnvironmentsTable](s, `
+		insert into environments as e (project_id, name, namespace) values ($1, $2, 'proj-' || gen_random_uuid())
+		returning `+environmentColumns, p.Id, name)
+	if err != nil {
+		t.Fatalf("create environment %s: %v", name, err)
+	}
+	return e
+}
+
+func TestIntegrationProductionIsTheDefault(t *testing.T) {
 	s := testStore(t)
 	user := "user_" + randSuffix(t)
 	p := newProject(t, s, user)
 
-	src, err := s.CreateService(user, p.Id, "web", "nginx:1", nil, 80, true)
+	prod := production(t, s, p)
+	if prod.Namespace != "proj-"+p.Id || !prod.IsProduction() || prod.IsPreview() {
+		t.Errorf("production = %+v, want the project's namespace %s", prod, "proj-"+p.Id)
+	}
+	svc, err := s.CreateService(user, p.Id, "", "web", "nginx", nil, 80, true)
+	if err != nil || svc.EnvironmentId != prod.Id || svc.Namespace != prod.Namespace || svc.ResourceName != "svc-"+svc.Id {
+		t.Errorf("service without an environment = %+v, %v; want it in production", svc, err)
+	}
+	db, err := s.CreateDatabase(user, p.Id, "", "main", "postgres", 5432, 1)
+	if err != nil || db.EnvironmentId != prod.Id {
+		t.Errorf("database without an environment = %+v, %v; want it in production", db, err)
+	}
+	if err := s.DeleteEnvironment(p.Id, prod.Id); err != nil {
+		t.Fatal(err)
+	}
+	production(t, s, p)
+}
+
+func TestIntegrationEnvironmentsAreSeparate(t *testing.T) {
+	s := testStore(t)
+	user := "user_" + randSuffix(t)
+	p, other := newProject(t, s, user), newProject(t, s, user)
+	prod, staging := production(t, s, p), newEnvironment(t, s, p, "staging")
+
+	for _, env := range []EnvironmentsTable{prod, staging} {
+		svc, err := s.CreateService(user, p.Id, env.Id, "web", "nginx", nil, 80, true)
+		if err != nil {
+			t.Fatalf("web in %s: %v", env.Name, err)
+		}
+		if want := "svc-" + svc.Id + "." + env.Namespace + ".svc.cluster.local"; svc.PrivateDomain != want || svc.Namespace != env.Namespace {
+			t.Errorf("web in %s = %+v, want private domain %s", env.Name, svc, want)
+		}
+		if list, err := s.GetServices(env.Id); err != nil || len(list) != 1 || list[0].Id != svc.Id {
+			t.Errorf("services in %s = %v, %v", env.Name, list, err)
+		}
+	}
+	if _, err := s.CreateService(user, p.Id, staging.Id, "web", "nginx", nil, 80, true); err == nil || !strings.Contains(err.Error(), "duplicate key") {
+		t.Errorf("second web in staging: err = %v", err)
+	}
+
+	if _, err := s.CreateService(user, other.Id, staging.Id, "stray", "nginx", nil, 80, true); err == nil {
+		t.Error("created a service in another project's environment")
+	}
+	if _, err := s.CreateDatabase(user, other.Id, staging.Id, "stray", "postgres", 5432, 1); err == nil {
+		t.Error("created a database in another project's environment")
+	}
+	if _, err := s.GetEnvironment(other.Id, staging.Id); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("another project's environment: err = %v, want ErrNoRows", err)
+	}
+
+	domainId := ""
+	if err := s.db.QueryRow(ctx(), `select domain_id::text from services where environment_id = $1`, staging.Id).Scan(&domainId); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteEnvironment(p.Id, staging.Id); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := s.db.QueryRow(ctx(), `select count(*) from public_domains where id = $1`, domainId).Scan(&left); err != nil || left != 0 {
+		t.Errorf("domains left after deleting the environment = %d, %v", left, err)
+	}
+	if list, err := s.GetServices(prod.Id); err != nil || len(list) != 1 {
+		t.Errorf("production after deleting staging = %v, %v", list, err)
+	}
+}
+
+func TestIntegrationPreviews(t *testing.T) {
+	s := testStore(t)
+	user := "user_" + randSuffix(t)
+	p := newProject(t, s, user)
+	prod := production(t, s, p)
+
+	src, err := s.CreateService(user, p.Id, "", "web", "nginx:1", nil, 80, true)
 	if err != nil {
 		t.Fatalf("CreateService: %v", err)
 	}
-	copy, err := s.EnsureServiceCopy(user, src, 7)
-	if err != nil || copy.Name != "web-pr-7" {
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if _, err := s.EnsurePreviewEnvironment(p.Id, 7); err != nil {
+				t.Errorf("EnsurePreviewEnvironment: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+	envs, err := s.GetEnvironments(p.Id)
+	if err != nil || len(envs) != 2 || !envs[0].IsProduction() || !envs[1].IsPreview() {
+		t.Fatalf("environments = %+v, %v; want production and one preview", envs, err)
+	}
+	env := envs[1]
+	if want := "prev-" + strings.ReplaceAll(p.Id, "-", "") + "-pr-7"; *env.Pr != 7 || env.Name != "pr-7" || env.Namespace != want {
+		t.Errorf("preview = %+v, want namespace %s", env, want)
+	}
+
+	copy, err := s.EnsureServiceCopy(user, src, env.Id)
+	if err != nil || copy.Name != "web" || copy.EnvironmentId != env.Id {
 		t.Fatalf("EnsureServiceCopy = %+v, %v", copy, err)
 	}
-	if again, err := s.EnsureServiceCopy(user, src, 7); err != nil || again.Id != copy.Id {
-		t.Errorf("EnsureServiceCopy is not idempotent: %+v, %v", again, err)
+	if want := "svc-" + copy.Id + "-pr-7"; copy.ResourceName != want || copy.PrivateDomain != want+"."+env.Namespace+".svc.cluster.local" {
+		t.Errorf("copy = %+v, want resource name %s", copy, want)
+	}
+	if want := "tc-preview-" + copy.Id[:8] + "-pr-7.tysonjenkins.dev"; copy.PublicDomain != want {
+		t.Errorf("copy's domain = %s, want %s", copy.PublicDomain, want)
+	}
+	src.Image = "nginx:2"
+	if again, err := s.EnsureServiceCopy(user, src, env.Id); err != nil || again.Id != copy.Id || again.Image != "nginx:2" {
+		t.Errorf("second EnsureServiceCopy = %+v, %v; want the same row with the new image", again, err)
+	}
+	if edited, err := s.UpdateService(copy.Id, user, "web", "nginx:2", nil, 81, nil); err != nil || edited.PublicDomain != copy.PublicDomain {
+		t.Errorf("edited copy = %+v, %v; want the same domain", edited, err)
 	}
 
-	ns := "preview-" + randSuffix(t)
-	env, err := s.EnsurePreviewEnvironment(p.Id, "pr-7", 7, ns, 0)
-	if err != nil || env.Pr != 7 || env.CommentID != 0 {
-		t.Fatalf("EnsurePreviewEnvironment = %+v, %v", env, err)
-	}
-	if again, err := s.EnsurePreviewEnvironment(p.Id, "pr-7", 7, ns, 0); err != nil || again.Id != env.Id {
-		t.Errorf("EnsurePreviewEnvironment is not idempotent: %+v, %v", again, err)
-	}
-
-	link, err := s.EnsurePreviewEnvironmentService(env.Id, "service", copy.Id)
+	db, err := s.CreateDatabase(user, p.Id, "", "main", "postgres", 5432, 1)
 	if err != nil {
-		t.Fatalf("EnsurePreviewEnvironmentService: %v", err)
+		t.Fatal(err)
 	}
-	if again, err := s.EnsurePreviewEnvironmentService(env.Id, "service", copy.Id); err != nil || again.Id != link.Id {
-		t.Errorf("EnsurePreviewEnvironmentService is not idempotent: %+v, %v", again, err)
+	dbCopy, err := s.EnsureDatabaseCopy(user, db, env.Id)
+	if err != nil || dbCopy.Name != "main" || dbCopy.InternalDomain != "db-"+dbCopy.Id+"-pr-7-rw."+env.Namespace+".svc.cluster.local" {
+		t.Errorf("EnsureDatabaseCopy = %+v, %v", dbCopy, err)
+	}
+	if list, err := s.GetServices(prod.Id); err != nil || len(list) != 1 || list[0].Id != src.Id {
+		t.Errorf("production services = %v, %v", list, err)
+	}
+	if res, err := s.GetEnvironmentResources(env.Id); err != nil || len(res) != 2 {
+		t.Errorf("preview resources = %v, %v", res, err)
+	}
+}
+
+func TestIntegrationRepoLookups(t *testing.T) {
+	s := testStore(t)
+	user := "user_" + randSuffix(t)
+	p := newProject(t, s, user)
+	staging := newEnvironment(t, s, p, "staging")
+	installation, repo := randInt64(t), randInt64(t)
+	if err := s.CreateGithubConnection(user, installation); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.DeleteGithubConnectionByInstallationId(big.NewInt(installation).String()) })
+	conn, err := s.GetGithubConnection(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(environmentId string) GithubServicesTable {
+		t.Helper()
+		g, err := s.CreateGithubService(user, p.Id, environmentId, "app", conn.Id, "me/app", repo, ".", "main", nil, 3000, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	inProd, inStaging := create(""), create(staging.Id)
+	preview, err := s.EnsurePreviewEnvironment(p.Id, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inPreview, err := s.EnsureGithubServiceCopy(user, inProd, preview.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect := func(what string, got []GithubServicesTable, err error, want ...string) {
+		t.Helper()
+		ids := map[string]bool{}
+		for _, g := range got {
+			ids[g.Id] = true
+		}
+		ok := err == nil && len(ids) == len(want)
+		for _, id := range want {
+			ok = ok && ids[id]
+		}
+		if !ok {
+			t.Errorf("%s = %v, %v; want %v", what, ids, err, want)
+		}
+	}
+	got, err := s.GetPushServicesByRepoId(repo)
+	expect("push services", got, err, inProd.Id, inStaging.Id)
+	got, err = s.GetPreviewSourcesByRepoId(repo)
+	expect("preview sources", got, err, inProd.Id)
+	got, err = s.GetPreviewServicesByRepoPR(repo, 7)
+	expect("preview services", got, err, inPreview.Id)
+	if err := exec(s, `update projects set preview_base_environment_id = $2 where id = $1`, p.Id, staging.Id); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.GetPreviewSourcesByRepoId(repo)
+	expect("preview sources from staging", got, err, inStaging.Id)
+	if previews, err := s.GetPreviewsByRepoPR(repo, 7); err != nil || len(previews) != 1 || previews[0].Id != preview.Id {
+		t.Errorf("previews of the pull request = %v, %v", previews, err)
+	}
+	if err := s.DeleteEnvironment(p.Id, staging.Id); err != nil {
+		t.Fatal(err)
+	}
+	if base, err := s.GetPreviewBase(p.Id); err != nil || !base.IsProduction() {
+		t.Errorf("preview base after deleting staging = %+v, %v; want production", base, err)
 	}
 
-	s.SetPreviewCommentID(p.Id, 7, 12345)
-	if got := s.GetPreviewCommentID(p.Id, 7); got != 12345 {
-		t.Errorf("GetPreviewCommentID = %d, want 12345", got)
+	if err := s.SetGithubServiceCommit(inProd.Id, "abc"); err != nil {
+		t.Fatal(err)
 	}
-
-	ids, err := s.GetPreviewCopyIDs(p.Id)
-	if err != nil || !ids[copy.Id] || ids[src.Id] {
-		t.Errorf("GetPreviewCopyIDs = %v, %v", ids, err)
-	}
-	prod, err := s.GetProductionServices(p.Id, user)
-	if err != nil || len(prod) != 1 || prod[0].Id != src.Id {
-		t.Errorf("GetProductionServices = %v, %v", prod, err)
-	}
-
-	source, err := s.GetPreviewEnvironmentSource("service", copy.Id)
-	if err != nil || source.Name != "web-pr-7" {
-		t.Errorf("GetPreviewEnvironmentSource = %+v, %v", source, err)
-	}
-
-	if err := s.DeletePreviewEnvironmentServicesBySource(copy.Id); err != nil {
-		t.Errorf("DeletePreviewEnvironmentServicesBySource: %v", err)
-	}
-	if svcs, err := s.GetPreviewEnvironmentServices(env.Id); err != nil || len(svcs) != 0 {
-		t.Errorf("GetPreviewEnvironmentServices after delete = %v, %v", svcs, err)
-	}
-	if err := s.DeletePreviewEnvironment(env.Id); err != nil {
-		t.Errorf("DeletePreviewEnvironment: %v", err)
+	if g, err := s.GetGithubServiceById(inProd.Id); err != nil || g.CommitSHA != "abc" || inProd.CommitSHA != "" {
+		t.Errorf("commit = %q, %v", g.CommitSHA, err)
 	}
 }
 
@@ -373,7 +538,7 @@ func TestIntegrationVisibility(t *testing.T) {
 	private, public := false, true
 
 	domain := "cache-" + randSuffix(t)
-	svc, err := s.CreateService(user, p.Id, "cache", "redis", &domain, 6379, false)
+	svc, err := s.CreateService(user, p.Id, "", "cache", "redis", &domain, 6379, false)
 	if err != nil || svc.Public || svc.PublicDomain != "tc-"+domain+".tysonjenkins.dev" {
 		t.Fatalf("private service = %+v, %v; want private with its domain reserved", svc, err)
 	}
@@ -396,20 +561,24 @@ func TestIntegrationVisibility(t *testing.T) {
 		t.Error("a missing service has a visibility")
 	}
 
-	copy, err := s.EnsureServiceCopy(user, svc, 7)
+	preview, err := s.EnsurePreviewEnvironment(p.Id, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy, err := s.EnsureServiceCopy(user, svc, preview.Id)
 	if err != nil || copy.Public {
 		t.Fatalf("copy of a private service = %+v, %v", copy, err)
 	}
-	if _, err := s.UpdateService(svc.Id, user, "cache", "redis", &domain, 6379, &public); err != nil {
+	if svc, err = s.UpdateService(svc.Id, user, "cache", "redis", &domain, 6379, &public); err != nil {
 		t.Fatal(err)
 	}
-	if copy, err = s.EnsureServiceCopy(user, svc, 7); err != nil || !copy.Public {
+	if copy, err = s.EnsureServiceCopy(user, svc, preview.Id); err != nil || !copy.Public {
 		t.Errorf("copy = %+v, %v; want the source's current visibility", copy, err)
 	}
-	if hidden, err := s.HidePreviewCopies("service", p.Id, copy.Name); err != nil || len(hidden) != 1 || hidden[0].Id != copy.Id {
+	if hidden, err := s.HidePreviewCopies("service", svc.EnvironmentId, svc.Name); err != nil || len(hidden) != 1 || hidden[0].Id != copy.Id || hidden[0].ResourceName != copy.ResourceName {
 		t.Errorf("HidePreviewCopies = %+v, %v", hidden, err)
 	}
-	if src, err := s.GetPreviewEnvironmentSource("service", copy.Id); err != nil || src.Public {
+	if src, err := s.GetServiceById(copy.Id); err != nil || src.Public {
 		t.Errorf("hidden copy = %+v, %v", src, err)
 	}
 
@@ -422,11 +591,11 @@ func TestIntegrationVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err := s.CreateGithubService(user, p.Id, "worker", conn.Id, "me/worker", randInt64(t), "/", "main", nil, 3000, false)
+	g, err := s.CreateGithubService(user, p.Id, "", "worker", conn.Id, "me/worker", randInt64(t), "/", "main", nil, 3000, false)
 	if err != nil || g.Public {
 		t.Fatalf("private github service = %+v, %v", g, err)
 	}
-	if ghCopy, err := s.EnsureGithubServiceCopy(user, g, 7); err != nil || ghCopy.Public {
+	if ghCopy, err := s.EnsureGithubServiceCopy(user, g, preview.Id); err != nil || ghCopy.Public {
 		t.Errorf("copy of a private github service = %+v, %v", ghCopy, err)
 	}
 	if g, err = s.UpdateGithubService(g.Id, user, "worker", nil, 3000, nil, nil); err != nil || g.Public {

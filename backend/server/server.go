@@ -25,6 +25,7 @@ type Application struct {
 	proxies   tunnelCounter
 	shells    tunnelCounter
 	dial      func(ctx context.Context, network, addr string) (net.Conn, error)
+	build     func(ctx context.Context, req gh.BuildRequest) (gh.Build, error)
 }
 
 func Mount(app *Application) http.Handler {

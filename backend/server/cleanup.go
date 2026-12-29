@@ -36,12 +36,11 @@ func newConfigRollback(projectId, userId string) *configRollback {
 
 func (app *Application) rollbackProjectConfig(rb *configRollback) {
 	ctx := context.Background()
-	namespace := "proj-" + rb.projectId
 
 	for j := range rb.deployedDatabases {
 		database := rb.databaseTables[j]
 		if err := app.Deploy.DeleteDatabase(ctx, deploy.Database{
-			Namespace: namespace,
+			Namespace: database.Namespace,
 			Name:      database.ResourceName,
 			Engine:    database.Engine,
 		}); err != nil {
@@ -52,7 +51,7 @@ func (app *Application) rollbackProjectConfig(rb *configRollback) {
 	for i := range rb.volumesAttached {
 		service := rb.serviceTables[i]
 		if err := app.Deploy.DetachVolume(ctx, deploy.Service{
-			Namespace: namespace,
+			Namespace: service.Namespace,
 			Name:      service.ResourceName,
 		}); err != nil {
 			slog.Error("rollback: failed to detach volume", "project_id", rb.projectId, "service_id", service.Id, "err", err)
@@ -69,7 +68,7 @@ func (app *Application) rollbackProjectConfig(rb *configRollback) {
 	for i := range rb.deployedServices {
 		service := rb.serviceTables[i]
 		if err := app.Deploy.DeleteService(ctx, deploy.Service{
-			Namespace: namespace,
+			Namespace: service.Namespace,
 			Name:      service.ResourceName,
 		}); err != nil {
 			slog.Error("rollback: failed to delete service", "project_id", rb.projectId, "service_id", service.Id, "err", err)

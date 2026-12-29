@@ -8,12 +8,11 @@ import (
 type ProjectsTable struct {
 	Id        string    `json:"id" db:"id"`
 	UserId    string    `json:"user_id" db:"user_id"`
-	Namespace string    `json:"namespace" db:"namespace"`
 	Name      string    `json:"name" db:"name"`
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
 }
 
-const projectColumns = "p.id, p.user_id, p.namespace, p.name, p.created_at"
+const projectColumns = "p.id, p.user_id, p.name, p.created_at"
 
 func (s *Store) GetProject(id string, userId string) (ProjectsTable, error) {
 	return queryOne[ProjectsTable](s, `

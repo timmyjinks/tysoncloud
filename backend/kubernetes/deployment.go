@@ -205,6 +205,19 @@ func (d *KubernetesService) RunsUnchanged(ctx context.Context, resource Resource
 	return maps.EqualFunc(env, resource.Env, func(live string, want []byte) bool { return live == string(want) }), nil
 }
 
+// DeployedImage returns the image a service was last deployed with, or "" if it
+// never was.
+func (d *KubernetesService) DeployedImage(ctx context.Context, resource Resource) (string, error) {
+	deployment, err := d.clientset.AppsV1().Deployments(resource.Namespace).Get(ctx, resource.Name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return containerImage(deployment.Spec.Template.Spec, resource.Name), nil
+}
+
 func (d *KubernetesService) GetDeploymentLogs(ctx context.Context, resource Resource, lines chan string) error {
 	pods, err := d.clientset.CoreV1().Pods(resource.Namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: fmt.Sprintf("app=%s", resource.Name),

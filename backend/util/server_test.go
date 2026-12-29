@@ -35,21 +35,3 @@ func TestPreviewNamespaceForProject(t *testing.T) {
 		t.Fatalf("too long: %q", n)
 	}
 }
-
-func TestPreviewNamesUniqueInSharedNamespace(t *testing.T) {
-	n1 := PreviewResourceName("svc-abc", 7)
-	n2 := PreviewResourceName("svc-def", 7)
-	if n1 == n2 {
-		t.Fatalf("resource names collide: %q", n1)
-	}
-	for _, n := range []string{n1, n2} {
-		if len(n) > 63 || !strings.HasSuffix(n, "-pr-7") {
-			t.Fatalf("bad preview resource name: %q", n)
-		}
-	}
-	h1 := PreviewHostname("svc-id-one", 7)
-	h2 := PreviewHostname("svc-id-two", 7)
-	if h1 == h2 {
-		t.Fatalf("hostnames collide: %q", h1)
-	}
-}

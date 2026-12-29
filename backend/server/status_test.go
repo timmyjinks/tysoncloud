@@ -27,9 +27,8 @@ import (
 )
 
 func TestFollowStatus(t *testing.T) {
-	interval, limit := statusPollInterval, statusFollowLimit
-	statusPollInterval = time.Millisecond
-	t.Cleanup(func() { statusPollInterval, statusFollowLimit = interval, limit })
+	limit := statusFollowLimit
+	t.Cleanup(func() { statusFollowLimit = limit })
 
 	run := func(statuses ...string) []string {
 		var seen []string
@@ -137,7 +136,11 @@ func TestIntegrationServiceIsPendingAfterDeploy(t *testing.T) {
 	}
 	service := func() store.ServicesTable {
 		t.Helper()
-		services, err := s.GetServicesByProjectId(p.Id)
+		prod, err := s.GetProductionEnvironment(p.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		services, err := s.GetServices(prod.Id)
 		if err != nil || len(services) != 1 {
 			t.Fatalf("services = %v, err = %v, want one", services, err)
 		}

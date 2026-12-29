@@ -53,7 +53,7 @@ func (app *Application) GetDatabaseLogs(w http.ResponseWriter, r *http.Request) 
 	go func() {
 		defer close(lines)
 		err := app.Deploy.GetDatabaseLogs(ctx, deploy.Database{
-			Namespace: "proj-" + database.ProjectId,
+			Namespace: database.Namespace,
 			Name:      database.ResourceName,
 		}, lines)
 		if err != nil && ctx.Err() == nil {

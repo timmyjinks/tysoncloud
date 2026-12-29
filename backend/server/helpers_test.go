@@ -110,8 +110,8 @@ func TestTomlParseIssue(t *testing.T) {
 
 func TestToProjectData(t *testing.T) {
 	services, databases := ToProjectData(
-		[]store.ServicesTable{{ProjectId: "p1", ResourceName: "svc-abc", PublicDomain: "web.example.com", Image: "nginx", Port: 80}},
-		[]store.DatabasesTable{{ProjectId: "p1", ResourceName: "db-abc", Engine: "postgres", StorageGB: 10}},
+		[]store.ServicesTable{{Namespace: "proj-p1", ResourceName: "svc-abc", PublicDomain: "web.example.com", Image: "nginx", Port: 80}},
+		[]store.DatabasesTable{{Namespace: "proj-p1", ResourceName: "db-abc", Engine: "postgres", StorageGB: 10}},
 	)
 	wantSvc := deploy.Service{Namespace: "proj-p1", Name: "svc-abc", Hostname: "web.example.com", Image: "nginx", Port: 80, Env: map[string][]byte{}}
 	if len(services) != 1 || !reflect.DeepEqual(services[0], wantSvc) {
@@ -174,11 +174,11 @@ func TestGetPort(t *testing.T) {
 }
 
 func TestToPreviewEnvironmentServiceResponse(t *testing.T) {
-	src := store.PreviewEnvironmentSource{Name: "web", RepoName: "me/repo", Branch: "feat", Port: 3000, Engine: ""}
-	env := store.PreviewEnvironment{Id: "e1", Name: "pr-7", Pr: 7}
-	child := store.PreviewEnvironmentService{Id: "c1", SourceType: "github_service", SourceServiceId: "src1"}
+	pr := 7
+	env := store.EnvironmentsTable{Id: "e1", Name: "pr-7", Pr: &pr}
+	res := store.EnvironmentResource{Type: "github_service", Id: "src1", Name: "web", RepoName: "me/repo", Branch: "feat", Port: 3000, Public: true, PublicDomain: "web-pr-7.example.com", Status: "running"}
 
-	got := toPreviewEnvironmentServiceResponse(src, env, child, "web-pr-7.example.com", nil, "running")
+	got := toPreviewEnvironmentServiceResponse(env, res, nil)
 	if got.URL != "https://web-pr-7.example.com" || got.PreviewURL != got.URL {
 		t.Errorf("url = %q / %q", got.URL, got.PreviewURL)
 	}
@@ -188,12 +188,12 @@ func TestToPreviewEnvironmentServiceResponse(t *testing.T) {
 	if got.Env == nil {
 		t.Errorf("nil env should become empty map")
 	}
-	if got.Id != "c1" || got.PreviewEnvId != "e1" || got.SourceServiceId != "src1" || got.GithubServiceId != "src1" || got.Status != "running" || got.Port != 3000 {
+	if got.Id != "src1" || got.PreviewEnvId != "e1" || got.SourceServiceId != "src1" || got.GithubServiceId != "src1" || got.Status != "running" || got.Port != 3000 {
 		t.Errorf("mapping = %+v", got)
 	}
 
-	bare := toPreviewEnvironmentServiceResponse(store.PreviewEnvironmentSource{}, env, child, "", map[string]string{"A": "1"}, "")
-	if bare.URL != "" || bare.PrURL != "" || bare.Env["A"] != "1" {
+	bare := toPreviewEnvironmentServiceResponse(env, store.EnvironmentResource{PublicDomain: "private.example.com"}, map[string]string{"A": "1"})
+	if bare.URL != "" || bare.Hostname != "" || bare.PrURL != "" || bare.Env["A"] != "1" {
 		t.Errorf("bare = %+v", bare)
 	}
 }
@@ -286,10 +286,7 @@ func TestRenderPreviewNotices(t *testing.T) {
 
 func TestPreviewErrorRegistry(t *testing.T) {
 	const repo, pr = int64(990001), 3
-	views := []store.PreviewEnvironmentView{
-		{Service: store.PreviewEnvironmentService{SourceServiceId: "a"}},
-		{Service: store.PreviewEnvironmentService{SourceServiceId: "b"}},
-	}
+	services := []store.GithubServicesTable{{Id: "a"}, {Id: "b"}}
 	t.Cleanup(func() {
 		clearPreviewError(repo, pr, "a")
 		clearPreviewError(repo, pr, "b")
@@ -299,18 +296,18 @@ func TestPreviewErrorRegistry(t *testing.T) {
 	recordPreviewError(repo, pr, "b", "   ")
 	recordPreviewError(repo, pr+1, "b", "other pr")
 
-	got := snapshotPreviewErrors(repo, pr, views)
+	got := snapshotPreviewErrors(repo, pr, services)
 	if !reflect.DeepEqual(got, map[string]string{"a": "build failed"}) {
 		t.Fatalf("snapshot = %v", got)
 	}
 
 	recordPreviewError(repo, pr, "a", strings.Repeat("x", 3000))
-	if got := snapshotPreviewErrors(repo, pr, views)["a"]; len([]rune(got)) != 2001 {
+	if got := snapshotPreviewErrors(repo, pr, services)["a"]; len([]rune(got)) != 2001 {
 		t.Fatalf("stored error len = %d runes, want 2000 + ellipsis", len([]rune(got)))
 	}
 
 	clearPreviewError(repo, pr, "a")
-	if got := snapshotPreviewErrors(repo, pr, views); len(got) != 0 {
+	if got := snapshotPreviewErrors(repo, pr, services); len(got) != 0 {
 		t.Fatalf("snapshot after clear = %v", got)
 	}
 	clearPreviewError(repo, pr+1, "b")

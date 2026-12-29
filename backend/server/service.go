@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
@@ -37,7 +36,7 @@ func (app *Application) GetService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	env, err := app.Deploy.GetServiceEnv(r.Context(), deploy.Service{
-		Namespace: "proj-" + service.ProjectId,
+		Namespace: service.Namespace,
 		Name:      service.ResourceName,
 	})
 	if err != nil {
@@ -71,13 +70,12 @@ func (app *Application) GetServices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	claims, ok := clerk.SessionClaimsFromContext(r.Context())
-	if !ok {
-		writeError(w, http.StatusUnauthorized, msgUnauthorized, nil)
+	production, err := app.Store.GetProductionEnvironment(projectId)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
 		return
 	}
-
-	services, err := app.Store.GetProductionServices(projectId, claims.Subject)
+	services, err := app.Store.GetServices(production.Id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
 		return
@@ -121,57 +119,7 @@ func (app *Application) GetServiceLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	previous := previousRequested(r)
-	upgrader := app.newUpgrader()
-	ws, err := upgrader.Upgrade(w, r, http.Header{})
-	if err != nil {
-		slog.Error("log stream upgrade failed", "err", err)
-		return
-	}
-	defer ws.Close()
-
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-
-	lines := make(chan string)
-	go func() {
-		defer close(lines)
-		svc := deploy.Service{
-			Namespace: "proj-" + service.ProjectId,
-			Name:      service.ResourceName,
-		}
-		status := strings.ToLower(strings.TrimSpace(service.Status))
-		isDiagnostic := status == "pending" || status == "failed"
-		var logErr error
-		if previous {
-			logErr = app.Deploy.GetServicePreviousLogs(ctx, svc, lines)
-		} else if isDiagnostic {
-			logErr = app.Deploy.GetServiceDiagnosticLogs(ctx, svc, lines)
-		} else {
-			logErr = app.Deploy.GetServiceLogs(ctx, svc, lines)
-		}
-		if logErr != nil && ctx.Err() == nil {
-			slog.Error("log stream failed", "service_id", serviceId, "status", service.Status, "err", logErr)
-		}
-	}()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case line, ok := <-lines:
-			if !ok {
-				return
-			}
-			_ = ws.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := ws.WriteJSON(struct {
-				Message string `json:"message"`
-			}{Message: line}); err != nil {
-				cancel()
-				return
-			}
-		}
-	}
+	app.streamServiceLogs(w, r, service.Resource(), "")
 }
 
 func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +170,7 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 
 	domainRequested := service.Domain != nil
 
-	res, err := app.Store.CreateService(userId, projectId, service.Name, service.Image, service.Domain, service.Port, isPublic(service.Public))
+	res, err := app.Store.CreateService(userId, projectId, "", service.Name, service.Image, service.Domain, service.Port, isPublic(service.Public))
 	if err != nil {
 		if domainRequested && isDomainTakenError(err) {
 			writeError(w, http.StatusConflict, "That domain is already taken. Please choose a different one.", err)
@@ -241,7 +189,7 @@ func (app *Application) CreateService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := app.Deploy.CreateService(r.Context(), deploy.Service{
-		Namespace: "proj-" + projectId,
+		Namespace: res.Namespace,
 		Name:      res.ResourceName,
 		Hostname:  res.PublicDomain,
 		Env:       util.ParseEnv(service.Env),
@@ -355,18 +303,18 @@ func (app *Application) UpdateService(w http.ResponseWriter, r *http.Request) {
 
 	if service.Public != nil {
 		if err := app.switchVisibility(r.Context(), "service", deploy.Service{
-			Namespace: "proj-" + res.ProjectId,
+			Namespace: res.Namespace,
 			Name:      res.ResourceName,
 			Hostname:  res.PublicDomain,
 			Port:      res.Port,
-		}, res.Id, res.ProjectId, before.Name, res.Public); err != nil {
+		}, res.Id, res.EnvironmentId, before.Name, res.Public); err != nil {
 			writeError(w, http.StatusInternalServerError, msgVisibilityNotApplied, err)
 			return
 		}
 	}
 
 	deployed := deploy.Service{
-		Namespace: "proj-" + res.ProjectId,
+		Namespace: res.Namespace,
 		Name:      res.ResourceName,
 		Hostname:  res.PublicDomain,
 		Env:       util.ParseEnv(env),
@@ -464,8 +412,8 @@ func (app *Application) DeleteService(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := app.Deploy.DeleteService(r.Context(), deploy.Service{
-		Namespace: "proj-" + service.ProjectId,
-		Name:      "svc-" + serviceId,
+		Namespace: service.Namespace,
+		Name:      service.ResourceName,
 	}); err != nil {
 		slog.Error("failed to clean up service infrastructure", "service_id", serviceId, "err", err)
 	}
@@ -512,8 +460,8 @@ func (app *Application) DeleteServices(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err := app.Deploy.DeleteService(r.Context(), deploy.Service{
-			Namespace: "proj-" + service.ProjectId,
-			Name:      "svc-" + serviceId,
+			Namespace: service.Namespace,
+			Name:      service.ResourceName,
 		}); err != nil {
 			slog.Error("failed to clean up service infrastructure", "service_id", serviceId, "err", err)
 		}

@@ -41,7 +41,7 @@ func (app *Application) GetDatabaseUsage(w http.ResponseWriter, r *http.Request)
 
 	var response DatabaseUsageResponse
 	usage, err := app.Deploy.DatabaseUsage(ctx, deploy.Database{
-		Namespace: "proj-" + database.ProjectId,
+		Namespace: database.Namespace,
 		Name:      database.ResourceName,
 	})
 	if err != nil {

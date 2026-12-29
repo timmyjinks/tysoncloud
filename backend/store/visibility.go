@@ -19,22 +19,6 @@ func (s *Store) writeService(table string, public *bool, sql string, args ...any
 	return id, err
 }
 
-func (s *Store) InheritServiceVisibility(copyId, sourceId string) (ServicesTable, error) {
-	return queryOne[ServicesTable](s, `
-		update services s set is_public = src.is_public
-		from services src
-		where s.id = $1 and src.id = $2
-		returning `+serviceColumns, copyId, sourceId)
-}
-
-func (s *Store) InheritGithubServiceVisibility(copyId, sourceId string) (GithubServicesTable, error) {
-	return queryOne[GithubServicesTable](s, `
-		update github_services g set is_public = src.is_public
-		from github_services src
-		where g.id = $1 and src.id = $2
-		returning `+githubServiceColumns, copyId, sourceId)
-}
-
 func (s *Store) IsServicePublic(id string) (bool, error) {
 	service, err := s.GetServiceById(id)
 	return service.Public, err
@@ -47,18 +31,26 @@ func (s *Store) IsGithubServicePublic(id string) (bool, error) {
 
 type PreviewCopy struct {
 	Id           string `db:"id"`
-	ResourceName string `db:"resource_name"`
+	Namespace    string `db:"namespace"`
+	ResourceName string `db:"kubernetes_name"`
+	PublicDomain string `db:"public_domain"`
 	Port         int32  `db:"port"`
 }
 
-func (s *Store) HidePreviewCopies(sourceType, projectId, copyName string) ([]PreviewCopy, error) {
+// HidePreviewCopies makes the copies of a service in open previews private. It
+// changes nothing unless environmentId is the environment that previews copy.
+func (s *Store) HidePreviewCopies(sourceType, environmentId, name string) ([]PreviewCopy, error) {
 	table := "services"
 	if sourceType == "github_service" {
 		table = "github_services"
 	}
 	return queryAll[PreviewCopy](s, `
-		update `+table+` set is_public = false
-		where project_id = $1 and name = $2
-		returning id, resource_name, port`,
-		projectId, copyName)
+		update `+table+` s set is_public = false
+		from environments preview, environments e
+		join projects p on p.id = e.project_id
+		where e.id = $1 and `+isPreviewBase("e")+`
+		  and preview.project_id = p.id and preview.pr is not null
+		  and s.environment_id = preview.id and s.name = $2
+		returning s.id, s.namespace, s.kubernetes_name, s.public_domain, s.port`,
+		environmentId, name)
 }

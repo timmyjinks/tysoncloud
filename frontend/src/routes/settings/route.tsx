@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { UserProfile } from "@clerk/clerk-react";
-import { Github } from "lucide-react";
+import { Blocks } from "lucide-react";
 import { AppSidebar } from "@/components/app-sidebar";
-import { GithubSettings } from "@/components/github-settings";
+import { IntegrationsSettings } from "@/components/integrations-settings";
 import { PageHeader } from "@/components/page-header";
 
 export const Route = createFileRoute("/settings")({
@@ -62,11 +62,11 @@ function SettingsLayout() {
           appearance={flatProfile}
         >
           <UserProfile.Page
-            label="GitHub"
-            url="github"
-            labelIcon={<Github className="h-4 w-4" />}
+            label="Integrations"
+            url="integrations"
+            labelIcon={<Blocks className="h-4 w-4" />}
           >
-            <GithubSettings />
+            <IntegrationsSettings />
           </UserProfile.Page>
         </UserProfile>
       </main>

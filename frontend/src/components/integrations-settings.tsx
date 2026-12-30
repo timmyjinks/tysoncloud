@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { Github } from "lucide-react";
 import { useDeleteGithubConnection, useGithubConnections } from "@/lib/api/github";
 import { getErrorMessage } from "@/lib/api/client";
 import { useGithubInstall } from "@/lib/use-github-install";
 import { ErrorBanner } from "@/components/error-banner";
 import { Button } from "@/components/ui/button";
 
-export function GithubSettings() {
+export function IntegrationsSettings() {
   const { data: connections, isLoading, error, refetch } = useGithubConnections();
   const disconnect = useDeleteGithubConnection();
   const { connect, canConnect, isConnecting, connectError } = useGithubInstall("dashboard");
@@ -15,8 +16,13 @@ export function GithubSettings() {
   return (
     <section>
       <h1 className="border-b border-[var(--color-border)] pb-4 text-lg font-semibold text-[var(--color-text)]">
-        GitHub
+        Integrations
       </h1>
+
+      <h2 className="mt-6 flex items-center gap-2 text-sm font-semibold text-[var(--color-text)]">
+        <Github className="h-4 w-4" />
+        GitHub
+      </h2>
 
       {isLoading && (
         <p className="mt-4 text-sm text-[var(--color-text-faint)]">loading connection…</p>

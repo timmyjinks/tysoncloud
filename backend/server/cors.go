@@ -8,6 +8,7 @@ import (
 const (
 	corsAllowedMethods = "GET, POST, PUT, DELETE, OPTIONS"
 	corsAllowedHeaders = "Content-Type, Authorization"
+	corsMaxAge         = "7200"
 )
 
 var defaultAllowedOrigins = []string{
@@ -49,6 +50,7 @@ func (app *Application) CORSMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Headers", corsAllowedHeaders)
 
 		if r.Method == http.MethodOptions {
+			w.Header().Set("Access-Control-Max-Age", corsMaxAge)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

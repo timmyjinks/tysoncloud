@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { UserButton } from "@clerk/clerk-react";
-import { Github, LayoutGrid, Plus, Settings } from "lucide-react";
+import { Github, LayoutGrid, Plus } from "lucide-react";
 import { useProjects } from "@/lib/api/projects";
 import { useGithubConnections } from "@/lib/api/github";
 import { useGithubInstall } from "@/lib/use-github-install";
@@ -107,19 +107,8 @@ export function AppSidebar({ activeProjectId, settingsActive }: AppSidebarProps)
         </button>
       </div>
 
-      <div className="flex items-center justify-between border-t border-[var(--color-border)] px-5 py-4">
+      <div className="flex items-center border-t border-[var(--color-border)] px-5 py-4">
         <UserButton userProfileMode="navigation" userProfileUrl="/settings" />
-        <Link
-          to="/settings"
-          aria-label="Settings"
-          aria-current={settingsActive ? "page" : undefined}
-          className={cn(
-            "transition-colors hover:text-[var(--color-accent)]",
-            settingsActive ? "text-[var(--color-accent)]" : "text-[var(--color-text-faint)]",
-          )}
-        >
-          <Settings className="h-4 w-4" />
-        </Link>
       </div>
     </aside>
   );

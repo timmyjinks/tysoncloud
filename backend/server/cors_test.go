@@ -41,6 +41,9 @@ func TestCORSMiddleware(t *testing.T) {
 			if tt.wantAllow != "" && w.Header().Get("Vary") != "Origin" {
 				t.Fatalf("Vary = %q, want Origin", w.Header().Get("Vary"))
 			}
+			if got := w.Header().Get("Access-Control-Max-Age"); got != "" {
+				t.Fatalf("Max-Age = %q, want unset", got)
+			}
 			if !called || w.Code != http.StatusTeapot {
 				t.Fatalf("next handler not called (code %d)", w.Code)
 			}
@@ -58,6 +61,9 @@ func TestCORSMiddleware(t *testing.T) {
 		}
 		if got := w.Header().Get("Access-Control-Allow-Methods"); got != corsAllowedMethods {
 			t.Fatalf("Allow-Methods = %q", got)
+		}
+		if got := w.Header().Get("Access-Control-Max-Age"); got != "7200" {
+			t.Fatalf("Max-Age = %q, want 7200", got)
 		}
 	})
 }

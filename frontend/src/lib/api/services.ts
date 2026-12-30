@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, environmentQuery } from "./client";
+import { loadResourceList } from "./overview";
 import { refetchWhileUnsettled } from "./status";
 import type { BulkDeleteResponse, Service, ServiceCreateRequest, ServiceUpdateRequest } from "./types";
 
@@ -13,7 +14,10 @@ export const serviceKeys = {
 export function useServices(projectId: string, env?: string) {
   return useQuery({
     queryKey: serviceKeys.byEnvironment(projectId, env),
-    queryFn: () => api.get<Service[]>(`/projects/${projectId}/services${environmentQuery(env)}`),
+    queryFn: () =>
+      loadResourceList(projectId, env, "services", () =>
+        api.get<Service[]>(`/projects/${projectId}/services${environmentQuery(env)}`),
+      ),
     enabled: !!projectId,
     refetchInterval: refetchWhileUnsettled,
   });

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
+import { loadProjectPart } from "./overview";
 import type { Project, ProjectCreateRequest, ProjectUpdateRequest } from "./types";
 
 export const projectKeys = {
@@ -17,7 +18,7 @@ export function useProjects() {
 export function useProject(id: string) {
   return useQuery({
     queryKey: projectKeys.detail(id),
-    queryFn: () => api.get<Project>(`/projects/${id}`),
+    queryFn: () => loadProjectPart(id, "project", () => api.get<Project>(`/projects/${id}`)),
     enabled: !!id,
   });
 }

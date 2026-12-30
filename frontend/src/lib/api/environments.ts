@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { api } from "./client";
+import { loadProjectPart } from "./overview";
 import { projectKeys } from "./projects";
 import type {
   Environment,
@@ -31,7 +32,10 @@ export function environmentSearch(environment: Environment): { env?: string } {
 export function useEnvironments(projectId: string) {
   return useQuery({
     queryKey: environmentKeys.byProject(projectId),
-    queryFn: () => api.get<Environment[]>(`/projects/${projectId}/environments`),
+    queryFn: () =>
+      loadProjectPart(projectId, "environments", () =>
+        api.get<Environment[]>(`/projects/${projectId}/environments`),
+      ),
     enabled: !!projectId,
   });
 }

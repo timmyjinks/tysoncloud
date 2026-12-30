@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { loadResourceList } from "./overview";
 import { api, environmentQuery } from "./client";
 import { refetchWhileUnsettled } from "./status";
 import type {
@@ -19,7 +20,10 @@ export const databaseKeys = {
 export function useDatabases(projectId: string, env?: string) {
   return useQuery({
     queryKey: databaseKeys.byEnvironment(projectId, env),
-    queryFn: () => api.get<Database[]>(`/projects/${projectId}/databases${environmentQuery(env)}`),
+    queryFn: () =>
+      loadResourceList(projectId, env, "databases", () =>
+        api.get<Database[]>(`/projects/${projectId}/databases${environmentQuery(env)}`),
+      ),
     enabled: !!projectId,
     refetchInterval: refetchWhileUnsettled,
   });

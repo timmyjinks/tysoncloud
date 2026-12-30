@@ -11,12 +11,15 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
+import { Route as SettingsRouteRouteImport } from './routes/settings/route'
 import { Route as SignInRouteRouteImport } from './routes/sign-in/route'
 import { Route as SignUpRouteRouteImport } from './routes/sign-up/route'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardNewRouteImport } from './routes/dashboard/new'
 import { Route as GithubCallbackRouteImport } from './routes/github/callback'
 import { Route as ProjectsProjectIdRouteRouteImport } from './routes/projects/$projectId/route'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as SettingsSplatRouteImport } from './routes/settings/$'
 import { Route as SignInIndexRouteImport } from './routes/sign-in/index'
 import { Route as SignInSplatRouteImport } from './routes/sign-in/$'
 import { Route as SignUpIndexRouteImport } from './routes/sign-up/index'
@@ -44,6 +47,11 @@ const IndexRoute = IndexRouteImport.update({
 const DashboardRouteRoute = DashboardRouteRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRouteRoute = SettingsRouteRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRouteRoute = SignInRouteRouteImport.update({
@@ -75,6 +83,16 @@ const ProjectsProjectIdRouteRoute = ProjectsProjectIdRouteRouteImport.update({
   id: '/projects/$projectId',
   path: '/projects/$projectId',
   getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
+const SettingsSplatRoute = SettingsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => SettingsRouteRoute,
 } as any)
 const SignInIndexRoute = SignInIndexRouteImport.update({
   id: '/',
@@ -181,14 +199,17 @@ const ProjectsProjectIdServicesServiceIdEditRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
+  '/settings': typeof SettingsRouteRouteWithChildren
   '/sign-in': typeof SignInRouteRouteWithChildren
   '/sign-up': typeof SignUpRouteRouteWithChildren
   '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
   '/dashboard/new': typeof DashboardNewRoute
   '/github/callback': typeof GithubCallbackRoute
+  '/settings/$': typeof SettingsSplatRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/sign-in/': typeof SignInIndexRoute
   '/sign-up/': typeof SignUpIndexRoute
   '/projects/$projectId/config': typeof ProjectsProjectIdConfigRoute
@@ -210,9 +231,11 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard/new': typeof DashboardNewRoute
   '/github/callback': typeof GithubCallbackRoute
+  '/settings/$': typeof SettingsSplatRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/dashboard': typeof DashboardIndexRoute
+  '/settings': typeof SettingsIndexRoute
   '/sign-in': typeof SignInIndexRoute
   '/sign-up': typeof SignUpIndexRoute
   '/projects/$projectId/config': typeof ProjectsProjectIdConfigRoute
@@ -234,14 +257,17 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
+  '/settings': typeof SettingsRouteRouteWithChildren
   '/sign-in': typeof SignInRouteRouteWithChildren
   '/sign-up': typeof SignUpRouteRouteWithChildren
   '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
   '/dashboard/new': typeof DashboardNewRoute
   '/github/callback': typeof GithubCallbackRoute
+  '/settings/$': typeof SettingsSplatRoute
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/dashboard/': typeof DashboardIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/sign-in/': typeof SignInIndexRoute
   '/sign-up/': typeof SignUpIndexRoute
   '/projects/$projectId/config': typeof ProjectsProjectIdConfigRoute
@@ -264,14 +290,17 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/dashboard'
+    | '/settings'
     | '/sign-in'
     | '/sign-up'
     | '/projects/$projectId'
     | '/dashboard/new'
     | '/github/callback'
+    | '/settings/$'
     | '/sign-in/$'
     | '/sign-up/$'
     | '/dashboard/'
+    | '/settings/'
     | '/sign-in/'
     | '/sign-up/'
     | '/projects/$projectId/config'
@@ -293,9 +322,11 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard/new'
     | '/github/callback'
+    | '/settings/$'
     | '/sign-in/$'
     | '/sign-up/$'
     | '/dashboard'
+    | '/settings'
     | '/sign-in'
     | '/sign-up'
     | '/projects/$projectId/config'
@@ -316,14 +347,17 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/dashboard'
+    | '/settings'
     | '/sign-in'
     | '/sign-up'
     | '/projects/$projectId'
     | '/dashboard/new'
     | '/github/callback'
+    | '/settings/$'
     | '/sign-in/$'
     | '/sign-up/$'
     | '/dashboard/'
+    | '/settings/'
     | '/sign-in/'
     | '/sign-up/'
     | '/projects/$projectId/config'
@@ -345,6 +379,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRouteRoute: typeof DashboardRouteRouteWithChildren
+  SettingsRouteRoute: typeof SettingsRouteRouteWithChildren
   SignInRouteRoute: typeof SignInRouteRouteWithChildren
   SignUpRouteRoute: typeof SignUpRouteRouteWithChildren
   ProjectsProjectIdRouteRoute: typeof ProjectsProjectIdRouteRouteWithChildren
@@ -365,6 +400,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -408,6 +450,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/projects/$projectId'
       preLoaderRoute: typeof ProjectsProjectIdRouteRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/settings/': {
+      id: '/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
+    '/settings/$': {
+      id: '/settings/$'
+      path: '/$'
+      fullPath: '/settings/$'
+      preLoaderRoute: typeof SettingsSplatRouteImport
+      parentRoute: typeof SettingsRouteRoute
     }
     '/sign-in/': {
       id: '/sign-in/'
@@ -552,6 +608,20 @@ const DashboardRouteRouteWithChildren = DashboardRouteRoute._addFileChildren(
   DashboardRouteRouteChildren,
 )
 
+interface SettingsRouteRouteChildren {
+  SettingsSplatRoute: typeof SettingsSplatRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
+}
+
+const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
+  SettingsSplatRoute: SettingsSplatRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+}
+
+const SettingsRouteRouteWithChildren = SettingsRouteRoute._addFileChildren(
+  SettingsRouteRouteChildren,
+)
+
 interface SignInRouteRouteChildren {
   SignInSplatRoute: typeof SignInSplatRoute
   SignInIndexRoute: typeof SignInIndexRoute
@@ -632,6 +702,7 @@ const ProjectsProjectIdRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRouteRoute: DashboardRouteRouteWithChildren,
+  SettingsRouteRoute: SettingsRouteRouteWithChildren,
   SignInRouteRoute: SignInRouteRouteWithChildren,
   SignUpRouteRoute: SignUpRouteRouteWithChildren,
   ProjectsProjectIdRouteRoute: ProjectsProjectIdRouteRouteWithChildren,

@@ -61,6 +61,7 @@ function RootComponent() {
         signInFallbackRedirectUrl="/dashboard"
         signUpFallbackRedirectUrl="/dashboard"
         afterSignOutUrl="/"
+        localization={{ userButton: { action__manageAccount: "Settings" } }}
         routerPush={(to) => router.navigate({ to: to as any, replace: false })}
         routerReplace={(to) => router.navigate({ to: to as any, replace: true })}
         appearance={{

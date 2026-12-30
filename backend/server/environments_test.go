@@ -967,3 +967,63 @@ func TestGithubItem(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationContainerDatabases(t *testing.T) {
+	ts := newTestServer(t)
+	for engine, scheme := range map[string]string{"redis": "redis://default:", "mongodb": "mongodb://app:"} {
+		ts.call(t, "POST", ts.path+"/databases", `{"name":"`+engine+`","engine":"`+engine+`","storage_gb":2}`, http.StatusCreated, nil)
+		row := ts.resources(t, ts.production(t).Id)[engine]
+		deployed := func() bool {
+			_, err := ts.cs.AppsV1().Deployments(row.Namespace).Get(context.Background(), row.ResourceName, metav1.GetOptions{})
+			return err == nil
+		}
+		if !deployed() {
+			t.Fatalf("%s wasn't deployed", engine)
+		}
+
+		var database DatabaseResponse
+		ts.call(t, "GET", "/databases/"+row.Id, "", http.StatusOK, &database)
+		if database.Status != "pending" || !strings.HasPrefix(database.Env["uri"], scheme) {
+			t.Errorf("%s = %+v", engine, database)
+		}
+		if database.Env["host"] != database.InternalDomain {
+			t.Errorf("%s: host = %q, but the internal domain is %q", engine, database.Env["host"], database.InternalDomain)
+		}
+		ts.call(t, "PUT", ts.path+"/databases/"+row.Id, `{"name":"`+engine+`","engine":"`+engine+`","storage_gb":9}`, http.StatusOK, nil)
+
+		staging := ts.create(t, `{"name":"staging-`+engine+`","copy_from":"`+row.EnvironmentId+`"}`)
+		copied := ts.resources(t, staging.Id)[engine]
+		eventually(t, "the "+engine+" copy has its own credentials", func() bool {
+			password := ts.env(t, copied.Namespace, copied.ResourceName+"-app")["password"]
+			return password != "" && password != database.Env["password"]
+		})
+
+		ts.call(t, "DELETE", ts.path+"/databases/"+row.Id, "", http.StatusNoContent, nil)
+		if deployed() {
+			t.Errorf("%s still runs after it was deleted", engine)
+		}
+	}
+}
+
+func TestIntegrationPromotionBlocksAnotherEngine(t *testing.T) {
+	ts := newTestServer(t)
+	ts.call(t, "POST", ts.path+"/databases", `{"name":"main","engine":"postgres"}`, http.StatusCreated, nil)
+	staging := ts.create(t, `{"name":"staging"}`)
+	in := `,"environment_id":"` + staging.Id + `"}`
+	ts.call(t, "POST", ts.path+"/databases", `{"name":"main","engine":"redis"`+in, http.StatusCreated, nil)
+	main := ts.resources(t, staging.Id)["main"]
+	ts.call(t, "POST", ts.path+"/services", `{"name":"worker","image":"worker:1","port":9000,"env":"CACHE=`+main.PrivateDomain+`"`+in, http.StatusCreated, nil)
+
+	path := ts.path + "/environments/" + staging.Id + "/promotion"
+	var plan PromotionResponse
+	ts.call(t, "GET", path, "", http.StatusOK, &plan)
+	items := byName(plan.Items, func(i PromotionItem) string { return i.Name })
+	if got := items["main"]; got.Action != promoteBlocked || !slices.Equal(got.Changes, []PromotionChange{{"engine", "postgres", "redis"}}) {
+		t.Errorf("main = %+v", got)
+	}
+	if got := items["worker"].Requires; !slices.Equal(got, []string{"database:main"}) {
+		t.Errorf("worker requires %v", got)
+	}
+	body, _ := json.Marshal(PromotionRequest{Fingerprint: plan.Fingerprint, Items: []string{"service:worker"}})
+	ts.call(t, "POST", path, string(body), http.StatusBadRequest, nil)
+}

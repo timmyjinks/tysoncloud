@@ -263,7 +263,7 @@ func (app *Application) ConfigProject(w http.ResponseWriter, r *http.Request) {
 	for _, database := range config.Databases {
 		port, err := getPort(database.Engine)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "That database engine isn't supported. Supported engines: postgres.", nil)
+			writeError(w, http.StatusBadRequest, "That database engine isn't supported. Supported engines: postgres, redis, mongodb.", nil)
 			return
 		}
 

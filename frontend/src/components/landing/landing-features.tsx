@@ -18,7 +18,7 @@ const features = [
     icon: Database,
     title: "Managed databases",
     description:
-      "Provision Postgres in a click. Every database gets an internal hostname and storage you can scale.",
+      "Provision Postgres, Redis or MongoDB in a click. Every database gets an internal hostname and storage you can scale.",
   },
   {
     icon: HardDrive,

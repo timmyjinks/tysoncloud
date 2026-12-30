@@ -165,8 +165,10 @@ func TestToGithubServicesResponseDefaultsBranch(t *testing.T) {
 }
 
 func TestGetPort(t *testing.T) {
-	if p, err := getPort("postgres"); err != nil || p != 5432 {
-		t.Fatalf("postgres = %d, %v", p, err)
+	for engine, want := range map[string]int32{"postgres": 5432, "redis": 6379, "mongodb": 27017} {
+		if p, err := getPort(engine); err != nil || p != want {
+			t.Fatalf("%s = %d, %v", engine, p, err)
+		}
 	}
 	if _, err := getPort("mysql"); !errors.Is(err, invalidPort) {
 		t.Fatalf("mysql err = %v, want invalidPort", err)

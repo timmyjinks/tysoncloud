@@ -428,19 +428,51 @@ func TestDatabaseStatuses(t *testing.T) {
 	})
 	d := NewDeployService(kubernetes.NewKubernetesServiceWithClients("", fake.NewClientset(), gatewayfake.NewClientset(), dyn))
 
-	got := d.DatabaseStatuses(context.Background(), "proj-1", []string{"db-a"})
-	if got["db-a"] != kubernetes.MissingDatabaseStatus {
-		t.Fatalf("missing cluster = %+v", got)
+	databases := []Database{
+		{Namespace: "proj-1", Name: "db-a", Engine: EnginePostgres},
+		{Namespace: "proj-1", Name: "db-b", Engine: EngineRedis},
+	}
+	got := d.DatabaseStatuses(context.Background(), "proj-1", databases)
+	if got["db-a"] != kubernetes.MissingDatabaseStatus || got["db-b"] != kubernetes.MissingDatabaseStatus {
+		t.Fatalf("missing databases = %+v", got)
 	}
 
 	dyn.PrependReactor("*", "clusters", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("connection refused")
 	})
-	got = d.DatabaseStatuses(context.Background(), "proj-1", []string{"db-a"})
-	if got["db-a"] != unknownDatabaseStatus {
+	got = d.DatabaseStatuses(context.Background(), "proj-1", databases)
+	if got["db-a"] != unknownDatabaseStatus || got["db-b"] != kubernetes.MissingDatabaseStatus {
 		t.Fatalf("unreachable cluster = %+v", got)
 	}
-	if status := d.DatabaseStatus(context.Background(), Database{Namespace: "proj-1", Name: "db-a"}); status != unknownDatabaseStatus {
+	if status := d.DatabaseStatus(context.Background(), databases[0]); status != unknownDatabaseStatus {
 		t.Fatalf("unreachable cluster, single = %+v", status)
+	}
+}
+
+func TestContainerDatabaseLifecycle(t *testing.T) {
+	ctx := context.Background()
+	for _, engine := range []string{EngineRedis, EngineMongoDB} {
+		t.Run(engine, func(t *testing.T) {
+			d, cs, _ := newTestDeploy(t)
+			db := Database{Namespace: testNS, Name: "db-a", Engine: engine, StorageGB: 2}
+			if err := d.CreateDatabase(ctx, db); err != nil {
+				t.Fatal(err)
+			}
+			if env, err := d.GetServiceEnv(ctx, Service{Namespace: testNS, Name: "db-a-app"}); err != nil || env["password"] == "" || env["uri"] == "" {
+				t.Errorf("credentials = %v, %v", env, err)
+			}
+			if status := d.DatabaseStatus(ctx, db); status.Status != kubernetes.DatabasePending {
+				t.Errorf("status = %+v", status)
+			}
+			if _, err := d.DatabaseUsage(ctx, db); !errors.Is(err, errNoUsage) {
+				t.Errorf("usage err = %v", err)
+			}
+			if err := d.DeleteDatabase(ctx, db); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cs.AppsV1().Deployments(testNS).Get(ctx, "db-a", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+				t.Errorf("deployment left behind: %v", err)
+			}
+		})
 	}
 }

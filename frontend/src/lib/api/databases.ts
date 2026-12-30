@@ -34,11 +34,11 @@ export function useDatabase(id: string) {
   });
 }
 
-export function useDatabaseUsage(id: string) {
+export function useDatabaseUsage(id: string, { enabled }: { enabled: boolean }) {
   return useQuery({
     queryKey: [...databaseKeys.detail(id), "usage"],
     queryFn: () => api.get<DatabaseUsage>(`/databases/${id}/usage`),
-    enabled: !!id,
+    enabled: !!id && enabled,
     retry: false,
   });
 }

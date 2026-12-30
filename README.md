@@ -1,6 +1,6 @@
 # TYSONCLOUD
 
-> Push a Docker image, get a running service with a public domain + TLS, managed Postgres, and persistent volumes without managing servers.
+> Push a Docker image, get a running service with a public domain + TLS, managed Postgres, Redis and MongoDB, and persistent volumes without managing servers.
 
 TYSONCLOUD is a self-hosted deploy platform inspired by Railway and Render. Create a project, deploy containerized services and CloudNativePG-backed databases, attach volumes, and expose custom domains all through a single API and dashboard.
 
@@ -11,7 +11,7 @@ Live: **https://tysoncloud.tysonjenkins.dev**
 ## Features
 
 - **Projects & Services** - Group deployments into projects; each service is a Kubernetes `Deployment` + `Service` driven by a user-provided Docker image.
-- **Managed Postgres** - One-click databases via [CloudNativePG](https://cloudnative-pg.io/), scoped to a project.
+- **Managed databases** - One-click Postgres via [CloudNativePG](https://cloudnative-pg.io/), plus single-instance Redis and MongoDB, scoped to a project.
 - **Persistent Volumes** - Attach storage to services.
 - **Custom Domains** - Automatic TLS via [cert-manager](https://cert-manager.io/) + [NGINX Gateway Fabric](https://github.com/nginx/nginx-gateway-fabric) / Gateway API; Cloudflare DNS integration.
 - **Auth** - [Clerk](https://clerk.com/) on both frontend and backend (header-based auth via `clerk-sdk-go`).
@@ -159,17 +159,19 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 | GET | `/projects/{project_id}/services/{service_id}/shell` | WebSocket shell in the running container (also under `github_services`) |
 | GET | `/services/{service_id}/volumes` | Get volume |
 | POST/DELETE | `/projects/{project_id}/services/{service_id}/volumes` | Create / delete volume |
-| GET/POST | `/projects/{project_id}/databases` | List / create databases |
+| GET/POST | `/projects/{project_id}/databases` | List / create databases; `engine` is `postgres`, `redis` or `mongodb` |
 | GET/PUT/DELETE | `/projects/{project_id}/databases/{database_id}` | Database CRUD |
 | GET | `/projects/{project_id}/databases/{database_id}/logs` | WebSocket database logs, or why it isn't running yet |
 | GET | `/projects/{project_id}/databases/{database_id}/proxy` | WebSocket tunnel to the database (used by `tysoncloud databases proxy`) |
 | GET | `/databases/{database_id}` | Get database |
-| GET | `/databases/{database_id}/usage` | Data and WAL size in bytes, from CloudNativePG's metrics port (9187). `{"available":false}` if it can't be read. Service volumes have no usage yet |
+| GET | `/databases/{database_id}/usage` | Data and WAL size in bytes, from CloudNativePG's metrics port (9187), for Postgres only. `{"available":false}` if it can't be read. Service volumes have no usage yet |
 | DELETE | `/projects/{project_id}/databases` | Bulk delete databases |
 
 Databases are returned with a `status` read from the cluster (`running`, `pending`, `failed`, or `unknown` when the cluster can't be reached) and, unless healthy, a `status_reason`. Database logs leave out the SQL of logged statements and redact passwords.
 
 A database storage increase is saved, but its existing volume isn't resized: `local-path`, the default StorageClass, can't expand one and doesn't enforce its size.
+
+Redis and MongoDB each run as a one-replica Deployment with a volume (`backend/kubernetes/container_database.go`). They use the names CloudNativePG gives Postgres, a `<name>-rw` Service and a `<name>-app` Secret, so connection details, environment copies and tunnels work the same for every engine. MongoDB needs a CPU with AVX, and MongoDB 8.0 can crash at startup on Linux kernels from 6.19 through 7.0.13.
 
 ---
 

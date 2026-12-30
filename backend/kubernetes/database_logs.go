@@ -23,7 +23,15 @@ const (
 
 var databaseLogPollInterval = 3 * time.Second
 
+type databaseLogSource struct {
+	selector  string
+	container string
+	format    func(string) string
+	problem   func(ctx context.Context) (string, error)
+}
+
 type databaseLogStream struct {
+	databaseLogSource
 	svc      *KubernetesService
 	ctx      context.Context
 	resource Resource
@@ -33,29 +41,45 @@ type databaseLogStream struct {
 	read     map[string]bool // container runs whose logs were already written
 }
 
-// GetPostgresLogs streams a database's logs. While PostgreSQL isn't running it
-// reports why, along with the output of whatever failed, and switches to the
-// logs once it starts. It returns when the PostgreSQL container's logs end.
 func (d *KubernetesService) GetPostgresLogs(ctx context.Context, resource Resource, lines chan string) error {
+	return d.streamDatabaseLogs(ctx, resource, lines, databaseLogSource{
+		selector:  cnpgClusterLabel + "=" + resource.Name,
+		container: cnpgPostgresContainer,
+		format:    formatCNPGLine,
+		problem: func(ctx context.Context) (string, error) {
+			cluster, err := d.getPostgresCluster(ctx, resource)
+			if apierrors.IsNotFound(err) {
+				return MissingDatabaseStatus.Reason, nil
+			}
+			if err != nil || clusterStatus(cluster).Status == DatabaseRunning {
+				return "", err
+			}
+			return describeCluster(cluster), nil
+		},
+	})
+}
+
+func (d *KubernetesService) streamDatabaseLogs(ctx context.Context, resource Resource, lines chan string, source databaseLogSource) error {
 	s := &databaseLogStream{
-		svc:      d,
-		ctx:      ctx,
-		resource: resource,
-		lines:    lines,
-		noted:    map[string]bool{},
-		read:     map[string]bool{},
+		databaseLogSource: source,
+		svc:               d,
+		ctx:               ctx,
+		resource:          resource,
+		lines:             lines,
+		noted:             map[string]bool{},
+		read:              map[string]bool{},
 	}
 
 	for {
 		// The secret appears shortly after the database is created.
 		if s.password == "" {
-			if secret, err := d.GetSecret(ctx, Resource{Namespace: resource.Namespace, Name: resource.Name + "-app"}); err == nil {
+			if secret, err := d.GetSecret(ctx, Resource{Namespace: resource.Namespace, Name: databaseSecretName(resource.Name)}); err == nil {
 				s.password = secret["password"]
 			}
 		}
 
 		list, err := d.clientset.CoreV1().Pods(resource.Namespace).List(ctx, metav1.ListOptions{
-			LabelSelector: cnpgClusterLabel + "=" + resource.Name,
+			LabelSelector: s.selector,
 		})
 		if err != nil {
 			s.send("couldn't reach the cluster to read the database's logs")
@@ -94,8 +118,6 @@ func runKey(pod *corev1.Pod, container string, restarts int32) string {
 	return fmt.Sprintf("%s/%s/%d", pod.Name, container, restarts)
 }
 
-// runningContainer picks what to follow: PostgreSQL if it's running, else a
-// setup job that hasn't been followed yet.
 func (s *databaseLogStream) runningContainer(pods []corev1.Pod) (pod *corev1.Pod, container string, job bool) {
 	for i := range pods {
 		p := &pods[i]
@@ -103,7 +125,7 @@ func (s *databaseLogStream) runningContainer(pods []corev1.Pod) (pod *corev1.Pod
 			continue
 		}
 		role := p.Labels[cnpgJobRoleLabel]
-		name := cnpgPostgresContainer
+		name := s.container
 		if role != "" {
 			name = role
 		}
@@ -125,16 +147,14 @@ func (s *databaseLogStream) runningContainer(pods []corev1.Pod) (pod *corev1.Pod
 // diagnose writes why the database isn't ready. It writes nothing for one that
 // is, and repeats nothing it has already written.
 func (s *databaseLogStream) diagnose(pods []corev1.Pod) {
-	cluster, err := s.svc.getPostgresCluster(s.ctx, s.resource)
+	problem, err := s.problem(s.ctx)
 	switch {
-	case apierrors.IsNotFound(err):
-		s.note("%s", MissingDatabaseStatus.Reason)
 	case err != nil:
 		s.note("couldn't read the database's status")
-	case clusterStatus(cluster).Status == DatabaseRunning:
+	case problem == "":
 		return
 	default:
-		s.note("%s", describeCluster(cluster))
+		s.note("%s", problem)
 	}
 
 	if len(pods) == 0 {
@@ -209,7 +229,7 @@ func (s *databaseLogStream) stream(pod, container string, opts *corev1.PodLogOpt
 	scanner := bufio.NewScanner(stream)
 	scanner.Buffer(nil, 1<<20) // CNPG wraps each record in JSON, so lines get long
 	for scanner.Scan() {
-		if !s.send(formatCNPGLine(scanner.Text())) {
+		if !s.send(s.format(scanner.Text())) {
 			return s.ctx.Err()
 		}
 	}

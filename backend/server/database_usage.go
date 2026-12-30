@@ -9,7 +9,6 @@ import (
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/gorilla/mux"
-	"github.com/timmyjinks/tysoncloud/deploy"
 )
 
 const usageTimeout = 3 * time.Second
@@ -40,10 +39,7 @@ func (app *Application) GetDatabaseUsage(w http.ResponseWriter, r *http.Request)
 	defer cancel()
 
 	var response DatabaseUsageResponse
-	usage, err := app.Deploy.DatabaseUsage(ctx, deploy.Database{
-		Namespace: database.Namespace,
-		Name:      database.ResourceName,
-	})
+	usage, err := app.Deploy.DatabaseUsage(ctx, databaseToDeploy(database))
 	if err != nil {
 		slog.Warn("database usage unavailable", "database_id", database.Id, "err", err)
 	} else {

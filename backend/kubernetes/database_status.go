@@ -23,7 +23,6 @@ type DatabaseStatus struct {
 	Reason string
 }
 
-// MissingDatabaseStatus describes a database that has no CNPG Cluster.
 var MissingDatabaseStatus = DatabaseStatus{DatabaseFailed, "The database was never set up. Save it again to retry."}
 
 // failedPhases are the CNPG phases that don't recover without a change.

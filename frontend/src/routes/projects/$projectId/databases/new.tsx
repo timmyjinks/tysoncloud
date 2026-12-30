@@ -59,6 +59,8 @@ function NewDatabasePage() {
         <Label htmlFor="engine">Engine</Label>
         <Select id="engine" value={engine} onChange={(e) => setEngine(e.target.value)} className="mt-2">
           <option value="postgres">Postgres</option>
+          <option value="redis">Redis</option>
+          <option value="mongodb">MongoDB</option>
         </Select>
       </div>
 

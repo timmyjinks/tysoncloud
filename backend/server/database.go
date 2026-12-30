@@ -30,10 +30,7 @@ func (app *Application) GetDatabase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	status := app.Deploy.DatabaseStatus(r.Context(), deploy.Database{
-		Namespace: database.Namespace,
-		Name:      database.ResourceName,
-	})
+	status := app.Deploy.DatabaseStatus(r.Context(), databaseToDeploy(database))
 
 	env, err := app.Deploy.GetServiceEnv(r.Context(), deploy.Service{
 		Namespace: database.Namespace,
@@ -83,13 +80,13 @@ func (app *Application) GetDatabases(w http.ResponseWriter, r *http.Request) {
 
 	response := ToDatabasesResponse(databases)
 	if len(databases) > 0 {
-		names := make([]string, len(databases))
+		targets := make([]deploy.Database, len(databases))
 		for i, database := range databases {
-			names[i] = database.ResourceName
+			targets[i] = databaseToDeploy(database)
 		}
-		statuses := app.Deploy.DatabaseStatuses(r.Context(), environment.Namespace, names)
-		for i, name := range names {
-			response[i].Status, response[i].StatusReason = statuses[name].Status, statuses[name].Reason
+		statuses := app.Deploy.DatabaseStatuses(r.Context(), environment.Namespace, targets)
+		for i, target := range targets {
+			response[i].Status, response[i].StatusReason = statuses[target.Name].Status, statuses[target.Name].Reason
 		}
 	}
 
@@ -256,7 +253,7 @@ func (app *Application) DeleteDatabase(w http.ResponseWriter, r *http.Request) {
 	if err := app.Deploy.DeleteDatabase(r.Context(), deploy.Database{
 		Namespace: database.Namespace,
 		Name:      database.ResourceName,
-		Engine:    "postgres",
+		Engine:    database.Engine,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "Your database was deleted, but we couldn't fully clean it up.", err)
 		return
@@ -306,7 +303,7 @@ func (app *Application) DeleteDatabases(w http.ResponseWriter, r *http.Request) 
 		if err := app.Deploy.DeleteDatabase(r.Context(), deploy.Database{
 			Namespace: database.Namespace,
 			Name:      database.ResourceName,
-			Engine:    "postgres",
+			Engine:    database.Engine,
 		}); err != nil {
 			slog.Error("failed to clean up database infrastructure", "database_id", databaseId, "err", err)
 		}
@@ -340,10 +337,9 @@ func ToDatabasesResponse(databasesTable []store.DatabasesTable) []DatabaseRespon
 }
 
 func getPort(engine string) (int32, error) {
-	switch engine {
-	case "postgres":
-		return 5432, nil
-	default:
+	port, ok := deploy.DatabasePort(engine)
+	if !ok {
 		return -1, invalidPort
 	}
+	return port, nil
 }

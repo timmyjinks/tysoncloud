@@ -9,7 +9,7 @@ const steps = [
     number: "02",
     title: "Add services and databases",
     description:
-      "Pick a Docker image and a port, or provision Postgres. TYSONCLOUD does the rest.",
+      "Pick a Docker image and a port, or provision Postgres, Redis or MongoDB. TYSONCLOUD does the rest.",
   },
   {
     number: "03",

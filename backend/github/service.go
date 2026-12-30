@@ -35,6 +35,7 @@ type Service struct {
 	bk     config.Buildkit
 	logs   *BuildLogStore
 	builds chan struct{}
+	tokens tokenCache
 }
 
 func NewService(cfg config.Github, reg config.Registry) *Service {
@@ -156,6 +157,13 @@ func isInfraBuildError(err error) bool {
 }
 
 func (s *Service) GetInstallationToken(ctx context.Context, installationId string) (string, error) {
+	if token := s.tokens.get(installationId); token != "" {
+		return token, nil
+	}
+	return s.FreshInstallationToken(ctx, installationId)
+}
+
+func (s *Service) FreshInstallationToken(ctx context.Context, installationId string) (string, error) {
 	if installationId == "" {
 		return "", fmt.Errorf("installation_id is required")
 	}
@@ -165,6 +173,7 @@ func (s *Service) GetInstallationToken(ctx context.Context, installationId strin
 	if s.cfg.AppPrivateKey == "" || s.cfg.AppID == "" {
 		return "", fmt.Errorf("github app not configured: set GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY")
 	}
+	version := s.tokens.currentVersion()
 	jwtToken, err := s.generateAppJWT()
 	if err != nil {
 		return "", fmt.Errorf("generate app JWT: %w", err)
@@ -185,7 +194,8 @@ func (s *Service) GetInstallationToken(ctx context.Context, installationId strin
 		return "", fmt.Errorf("github token exchange failed %d: %s", resp.StatusCode, string(body))
 	}
 	var out struct {
-		Token string `json:"token"`
+		Token     string    `json:"token"`
+		ExpiresAt time.Time `json:"expires_at"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
 		return "", err
@@ -193,6 +203,7 @@ func (s *Service) GetInstallationToken(ctx context.Context, installationId strin
 	if out.Token == "" {
 		return "", fmt.Errorf("empty token from github")
 	}
+	s.tokens.put(installationId, installationToken{value: out.Token, expiresAt: out.ExpiresAt}, version)
 	return out.Token, nil
 }
 
@@ -480,6 +491,7 @@ func (s *Service) Build(ctx context.Context, req BuildRequest) (Build, error) {
 	emit(fmt.Sprintf("[state] building: cloning %s root_dir=%s branch=%s commit=%s", req.CloneURL, req.RootDir, req.Branch, req.Commit))
 	cloneDir, err := cloneRepoWithLogs(ctx, req.CloneURL, req.Token, req.Branch, req.Log)
 	if err != nil {
+		s.tokens.forgetToken(req.Token)
 		return fail("git clone failed", err)
 	}
 	defer os.RemoveAll(cloneDir)
@@ -560,6 +572,7 @@ func (s *Service) PostPRComment(ctx context.Context, installationToken, repoFull
 	}
 	defer resp.Body.Close()
 	respBody, _ := io.ReadAll(resp.Body)
+	s.tokens.checkRejected(installationToken, resp.StatusCode)
 	if resp.StatusCode != http.StatusCreated {
 		return 0, fmt.Errorf("github comment failed %d: %s", resp.StatusCode, string(respBody))
 	}
@@ -569,6 +582,8 @@ func (s *Service) PostPRComment(ctx context.Context, installationToken, repoFull
 	_ = json.Unmarshal(respBody, &out)
 	return out.Id, nil
 }
+
+var ErrCommentNotFound = errors.New("github comment update failed 404")
 
 func (s *Service) UpdatePRComment(ctx context.Context, installationToken, repoFullName string, commentID int64, body string) error {
 	if installationToken == "" || strings.TrimSpace(repoFullName) == "" || commentID <= 0 {
@@ -590,14 +605,16 @@ func (s *Service) UpdatePRComment(ctx context.Context, installationToken, repoFu
 	}
 	defer resp.Body.Close()
 	respBody, _ := io.ReadAll(resp.Body)
+	s.tokens.checkRejected(installationToken, resp.StatusCode)
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%w: %s", ErrCommentNotFound, string(respBody))
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("github comment update failed %d: %s", resp.StatusCode, string(respBody))
 	}
 	return nil
 }
 
-// FindPRCommentByMarker returns 0 if no comment has the marker. An error means
-// that GitHub couldn't say, so the caller must not post a new comment.
 func (s *Service) FindPRCommentByMarker(ctx context.Context, installationToken, repoFullName string, prNumber int, marker string) (int64, error) {
 	if installationToken == "" || strings.TrimSpace(repoFullName) == "" || prNumber <= 0 || marker == "" {
 		return 0, fmt.Errorf("installation token, repo, PR number and marker are required")
@@ -620,6 +637,7 @@ func (s *Service) FindPRCommentByMarker(ctx context.Context, installationToken, 
 		if err != nil {
 			return 0, err
 		}
+		s.tokens.checkRejected(installationToken, resp.StatusCode)
 		if resp.StatusCode != http.StatusOK {
 			return 0, fmt.Errorf("github comment lookup failed %d: %s", resp.StatusCode, string(body))
 		}

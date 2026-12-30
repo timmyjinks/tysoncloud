@@ -24,11 +24,11 @@ type pullRequest struct {
 	HeadCloneURL   string
 	HeadRef        string
 	HeadSHA        string
+	HeadAt         time.Time
 }
 
-// deployPreviews starts a preview in each project that sources, the
-// repository's services, belong to.
 func (app *Application) deployPreviews(sources []store.GithubServicesTable, pr pullRequest) {
+	notePreviewHead(pr)
 	byProject := map[string][]store.GithubServicesTable{}
 	for _, source := range sources {
 		byProject[source.ProjectId] = append(byProject[source.ProjectId], source)
@@ -187,7 +187,7 @@ func (app *Application) refreshPreviewComment(ctx context.Context, pr pullReques
 	if token == "" {
 		token, _ = app.Github.GetInstallationToken(ctx, strconv.FormatInt(pr.InstallationId, 10))
 	}
-	app.upsertPreviewMainComment(ctx, token, pr.Repo, pr.RepoId, pr.Number)
+	app.upsertPreviewMainComment(ctx, token, pr)
 }
 
 func (app *Application) failPreview(ctx context.Context, pr pullRequest, copyId, step string, err error) {
@@ -289,4 +289,5 @@ func (app *Application) cleanupPRPreviews(installationId string, repoId int64, r
 	if token, err := app.Github.GetInstallationToken(ctx, installationId); err == nil && token != "" && repoFullName != "" {
 		app.markPreviewTornDown(ctx, token, repoId, repoFullName, prNumber)
 	}
+	forgetPreviewComment(repoId, prNumber)
 }

@@ -34,6 +34,8 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	arrival := app.claims.arrive()
+
 	switch eventType {
 	case "ping":
 		w.Header().Set("Content-Type", "application/json")
@@ -120,31 +122,41 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		tag := payload.HeadCommitID
+		if len(tag) > 12 {
+			tag = tag[:12]
+		}
+		type pushBuild struct {
+			service store.GithubServicesTable
+			claim   *buildClaim
+		}
+		var builds []pushBuild
+		for _, svc := range services {
+			svcBranch := strings.TrimSpace(svc.Branch)
+			if svcBranch == "" {
+				svcBranch = "main"
+			}
+			if svcBranch != pushedBranch {
+				slog.Info("webhook push: ignoring branch mismatch", "service_id", svc.Id, "service_branch", svcBranch, "pushed_branch", pushedBranch, "repo_id", repoId)
+				continue
+			}
+			if svc.GithubConnectionId != conn.Id {
+				slog.Warn("skipping service not belonging to installation", "service_id", svc.Id, "installation_id", installationId)
+				continue
+			}
+			builds = append(builds, pushBuild{svc, app.claims.claim("push:"+svc.Id, arrival)})
+		}
+
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 			defer cancel()
-			for _, svc := range services {
-				svcBranch := strings.TrimSpace(svc.Branch)
-				if svcBranch == "" {
-					svcBranch = "main"
-				}
-				if svcBranch != pushedBranch {
-					slog.Info("webhook push: ignoring branch mismatch", "service_id", svc.Id, "service_branch", svcBranch, "pushed_branch", pushedBranch, "repo_id", repoId)
-					continue
-				}
-				if svc.GithubConnectionId != conn.Id {
-					slog.Warn("skipping service not belonging to installation", "service_id", svc.Id, "installation_id", installationId)
-					continue
-				}
-				tag := payload.HeadCommitID
-				if len(tag) > 12 {
-					tag = tag[:12]
-				}
-				_ = app.deployGithubService(ctx, svc, githubBuild{
+			for _, build := range builds {
+				_ = app.deployGithubService(ctx, build.service, githubBuild{
 					InstallationId: conn.InstallationId,
 					Token:          accessToken,
 					Branch:         pushedBranch,
 					Tag:            tag,
+					Claim:          build.claim,
 				})
 			}
 		}()
@@ -310,7 +322,7 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 		if repoFullName == "" {
 			repoFullName = strings.TrimSpace(payload.PullRequest.Head.Repo.FullName)
 		}
-		app.deployPreviews(servicesOfConnection(services, conn.Id), pullRequest{
+		app.deployPreviews(arrival, servicesOfConnection(services, conn.Id), pullRequest{
 			Number:         prNumber,
 			RepoId:         payload.Repository.Id,
 			Repo:           repoFullName,
@@ -418,7 +430,7 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid head repository", http.StatusBadRequest)
 			return
 		}
-		app.deployPreviews(servicesOfConnection(cservices, cconn.Id), pullRequest{
+		app.deployPreviews(arrival, servicesOfConnection(cservices, cconn.Id), pullRequest{
 			Number:         cpayload.Issue.Number,
 			RepoId:         cpayload.Repository.Id,
 			Repo:           cpayload.Repository.FullName,

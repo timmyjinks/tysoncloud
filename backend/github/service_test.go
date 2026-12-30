@@ -6,8 +6,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"os/exec"
 	"reflect"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/timmyjinks/tysoncloud/config"
 )
@@ -166,6 +170,59 @@ func TestAcquireBuildSlotLimitsConcurrency(t *testing.T) {
 		t.Fatalf("slot after release: %v", err)
 	}
 	release2()
+}
+
+func TestCancelledBuildLeavesTheQueue(t *testing.T) {
+	s := NewService(config.Github{MaxConcurrentBuilds: 1}, config.Registry{})
+	release, err := s.acquireBuildSlot(context.Background(), func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	queued := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		var once sync.Once
+		_, err := s.Build(ctx, BuildRequest{Log: func(line string) {
+			if strings.Contains(line, "queued") {
+				once.Do(func() { close(queued) })
+			}
+		}})
+		result <- err
+	}()
+	<-queued
+	cancel()
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled build err = %v, want context.Canceled", err)
+	}
+	release()
+	if len(s.builds) != 0 {
+		t.Fatalf("%d build slots are still taken", len(s.builds))
+	}
+}
+
+func TestCancelledCommandDoesNotWaitForItsChildren(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	started := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		var once sync.Once
+		_, err := runCmdWithLogs(exec.CommandContext(ctx, "sh", "-c", "sleep 120 & echo started; wait"), func(string) {
+			once.Do(func() { close(started) })
+		})
+		result <- err
+	}()
+	<-started
+	cancel()
+	select {
+	case err := <-result:
+		if err == nil {
+			t.Fatal("a cancelled command succeeded")
+		}
+	case <-time.After(60 * time.Second):
+		t.Fatal("a cancelled command still waits for its child process")
+	}
 }
 
 func TestNewSecretScrubber(t *testing.T) {

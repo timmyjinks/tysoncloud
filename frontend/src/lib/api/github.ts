@@ -77,7 +77,7 @@ export function useGithubServices(projectId: string, env?: string) {
     queryKey: githubKeys.byEnvironment(projectId, env),
     queryFn: () => api.get<GithubService[]>(`/projects/${projectId}/github_services${environmentQuery(env)}`),
     enabled: !!projectId,
-    refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
+    refetchInterval: refetchWhileUnsettled,
   });
 }
 
@@ -86,7 +86,7 @@ export function useGithubService(id: string) {
     queryKey: githubKeys.detail(id),
     queryFn: () => api.get<GithubService>(`/github_services/${id}`),
     enabled: !!id,
-    refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
+    refetchInterval: refetchWhileUnsettled,
   });
 }
 

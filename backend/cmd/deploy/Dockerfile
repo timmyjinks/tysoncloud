@@ -2,6 +2,10 @@ FROM golang:1.26 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+RUN CGO_ENABLED=0 go build -trimpath \
+    github.com/cloudnative-pg/cloudnative-pg/api/v1 \
+    github.com/jackc/pgx/v5/pgxpool \
+    sigs.k8s.io/gateway-api/pkg/client/clientset/versioned
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/deploy ./cmd/deploy
 

@@ -15,7 +15,7 @@ export function useServices(projectId: string, env?: string) {
     queryKey: serviceKeys.byEnvironment(projectId, env),
     queryFn: () => api.get<Service[]>(`/projects/${projectId}/services${environmentQuery(env)}`),
     enabled: !!projectId,
-    refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
+    refetchInterval: refetchWhileUnsettled,
   });
 }
 
@@ -24,7 +24,7 @@ export function useService(id: string) {
     queryKey: serviceKeys.detail(id),
     queryFn: () => api.get<Service>(`/services/${id}`),
     enabled: !!id,
-    refetchInterval: (query) => refetchWhileUnsettled(query.state.data),
+    refetchInterval: refetchWhileUnsettled,
   });
 }
 

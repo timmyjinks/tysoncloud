@@ -14,6 +14,42 @@ export const Route = createFileRoute("/settings")({
   component: SettingsLayout,
 });
 
+const flatProfile = {
+  layout: { unsafe_disableDevelopmentModeWarnings: true },
+  variables: { colorNeutral: "#f4ede1" },
+  elements: {
+    rootBox: { width: "100%" },
+    cardBox: {
+      width: "100%",
+      maxWidth: "none",
+      height: "auto",
+      border: "none",
+      borderRadius: 0,
+      boxShadow: "none",
+      overflow: "visible",
+    },
+    navbar: {
+      "@media (min-width: 48.01em)": {
+        background: "transparent",
+        padding: 0,
+        marginRight: "3rem",
+        gap: "2rem",
+        "& div:has(> h1)": { display: "none" },
+      },
+    },
+    navbarMobileMenuRow: { background: "transparent", padding: "0 0 1rem" },
+    scrollBox: {
+      background: "transparent",
+      border: "none",
+      borderRadius: 0,
+      boxShadow: "none",
+      overflow: "visible",
+    },
+    pageScrollBox: { padding: 0, overflow: "visible" },
+    footer: { background: "transparent" },
+  },
+};
+
 function SettingsLayout() {
   return (
     <div className="flex min-h-screen">
@@ -23,12 +59,7 @@ function SettingsLayout() {
         <UserProfile
           routing="path"
           path="/settings"
-          appearance={{
-            elements: {
-              rootBox: { width: "100%" },
-              cardBox: { width: "100%", maxWidth: "none", boxShadow: "none" },
-            },
-          }}
+          appearance={flatProfile}
         >
           <UserProfile.Page
             label="GitHub"

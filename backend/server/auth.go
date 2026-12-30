@@ -66,7 +66,19 @@ func (app *Application) verifyToken(ctx context.Context, token string) (*clerk.S
 	if isOAuthAccessToken(ctx, token) {
 		return app.verifyOAuthAccessToken(ctx, token)
 	}
-	return clerkjwt.Verify(ctx, &clerkjwt.VerifyParams{Token: token})
+	key, err := app.clerkKey(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return clerkjwt.Verify(ctx, &clerkjwt.VerifyParams{Token: token, JWK: key})
+}
+
+func (app *Application) clerkKey(ctx context.Context, token string) (*clerk.JSONWebKey, error) {
+	decoded, err := clerkjwt.Decode(ctx, &clerkjwt.DecodeParams{Token: token})
+	if err != nil {
+		return nil, err
+	}
+	return app.clerkKeys.get(ctx, decoded.KeyID)
 }
 
 func isOAuthAccessToken(ctx context.Context, token string) bool {
@@ -83,11 +95,7 @@ func (app *Application) verifyOAuthAccessToken(ctx context.Context, token string
 		return nil, errOAuthClientNotAllowed
 	}
 
-	decoded, err := clerkjwt.Decode(ctx, &clerkjwt.DecodeParams{Token: token})
-	if err != nil {
-		return nil, err
-	}
-	key, err := app.clerkKeys.get(ctx, decoded.KeyID)
+	key, err := app.clerkKey(ctx, token)
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +124,10 @@ type clerkKeyCache struct {
 }
 
 func (c *clerkKeyCache) get(ctx context.Context, kid string) (*clerk.JSONWebKey, error) {
+	if kid == "" {
+		return nil, errors.New("token has no key id")
+	}
+
 	c.mu.Lock()
 	key := c.keys[kid]
 	fresh := time.Now().Before(c.expiresAt)

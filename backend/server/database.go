@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -81,23 +82,27 @@ func (app *Application) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := ToDatabasesResponse(databases)
-	if len(databases) > 0 {
-		names := make([]string, len(databases))
-		for i, database := range databases {
-			names[i] = database.ResourceName
-		}
-		statuses := app.Deploy.DatabaseStatuses(r.Context(), environment.Namespace, names)
-		for i, name := range names {
-			response[i].Status, response[i].StatusReason = statuses[name].Status, statuses[name].Reason
-		}
-	}
-
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(response); err != nil {
+	if err := json.NewEncoder(w).Encode(app.databasesWithStatus(r.Context(), environment.Namespace, databases)); err != nil {
 		writeError(w, http.StatusInternalServerError, msgServerError, err)
 		return
 	}
+}
+
+func (app *Application) databasesWithStatus(ctx context.Context, namespace string, databases []store.DatabasesTable) []DatabaseResponse {
+	response := ToDatabasesResponse(databases)
+	if len(databases) == 0 {
+		return response
+	}
+	names := make([]string, len(databases))
+	for i, database := range databases {
+		names[i] = database.ResourceName
+	}
+	statuses := app.Deploy.DatabaseStatuses(ctx, namespace, names)
+	for i, name := range names {
+		response[i].Status, response[i].StatusReason = statuses[name].Status, statuses[name].Reason
+	}
+	return response
 }
 
 func (app *Application) CreateDatabase(w http.ResponseWriter, r *http.Request) {

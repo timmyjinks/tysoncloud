@@ -214,6 +214,14 @@ type ProjectResponse struct {
 	PreviewBaseEnvironmentId string `json:"preview_base_environment_id"`
 }
 
+type ProjectOverviewResponse struct {
+	Project        ProjectResponse         `json:"project"`
+	Environments   []EnvironmentResponse   `json:"environments"`
+	Services       []ServiceResponse       `json:"services"`
+	GithubServices []GithubServiceResponse `json:"github_services"`
+	Databases      []DatabaseResponse      `json:"databases"`
+}
+
 type ProjectCreateRequest struct {
 	Name string `json:"name"`
 }

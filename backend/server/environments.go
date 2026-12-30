@@ -63,6 +63,14 @@ func toEnvironmentResponse(env store.EnvironmentsTable, resources int) Environme
 	}
 }
 
+func toEnvironmentsResponse(envs []store.EnvironmentsTable, resources map[string]int) []EnvironmentResponse {
+	out := make([]EnvironmentResponse, 0, len(envs))
+	for _, env := range envs {
+		out = append(out, toEnvironmentResponse(env, resources[env.Id]))
+	}
+	return out
+}
+
 // environmentNameProblem returns what is wrong with a name, or "".
 func environmentNameProblem(name string) string {
 	switch {
@@ -126,11 +134,7 @@ func (app *Application) GetEnvironments(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "Couldn't load the project's environments.", err)
 		return
 	}
-	out := make([]EnvironmentResponse, 0, len(envs))
-	for _, env := range envs {
-		out = append(out, toEnvironmentResponse(env, counts[env.Id]))
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, toEnvironmentsResponse(envs, counts))
 }
 
 func (app *Application) GetEnvironment(w http.ResponseWriter, r *http.Request) {

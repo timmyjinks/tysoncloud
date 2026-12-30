@@ -8,6 +8,7 @@ import (
 	"errors"
 	"math/big"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -164,6 +165,9 @@ func TestIntegrationServicesAndVolumes(t *testing.T) {
 	if got, err := s.PromoteService(custom.Id, "nginx:3", 81); err != nil || got.Image != "nginx:3" || got.Port != 81 || got.PublicDomain != custom.PublicDomain {
 		t.Errorf("PromoteService = %+v, %v; want the domain kept", got, err)
 	}
+	if images, err := s.GetServiceImages(); err != nil || !slices.Contains(images, "nginx:2") || !slices.Contains(images, "nginx:3") {
+		t.Errorf("GetServiceImages = %v, %v; want nginx:2 and nginx:3", images, err)
+	}
 	if prt, err := s.UpdateServicePortById(svc.Id, 9090); err != nil || prt.Port != 9090 {
 		t.Errorf("UpdateServicePortById = %+v, %v", prt, err)
 	}
@@ -254,6 +258,9 @@ func TestIntegrationGithub(t *testing.T) {
 	}
 	if g.GithubConnectionId != conn.Id || g.PrivateDomain != "svc-"+g.Id+".proj-"+p.Id+".svc.cluster.local" {
 		t.Errorf("unexpected github service row: %+v", g)
+	}
+	if names, err := s.GetGithubServiceResourceNames(); err != nil || !slices.Contains(names, g.ResourceName) {
+		t.Errorf("GetGithubServiceResourceNames = %v, %v; want %s", names, err, g.ResourceName)
 	}
 
 	if st, err := s.UpdateGithubServiceStatus(g.Id, user, "building"); err != nil || st.Status != "building" {

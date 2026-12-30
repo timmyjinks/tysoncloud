@@ -7,7 +7,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
     github.com/jackc/pgx/v5/pgxpool \
     sigs.k8s.io/gateway-api/pkg/client/clientset/versioned
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/deploy ./cmd/deploy
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/deploy ./cmd/registry-cleanup
 
 FROM debian:bookworm-slim AS tools
 ARG RAILPACK_VERSION=0.40.1
@@ -26,7 +26,7 @@ RUN apt-get update \
 RUN groupadd -r appuser && useradd -r -m -g appuser appuser
 COPY --from=tools /usr/local/bin/railpack /usr/local/bin/railpack
 COPY --from=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c /usr/bin/buildctl /usr/local/bin/buildctl
-COPY --from=build /out/deploy /usr/local/bin/deploy
+COPY --from=build /out/deploy /out/registry-cleanup /usr/local/bin/
 USER appuser
 EXPOSE 8080
 ENTRYPOINT ["deploy"]

@@ -142,3 +142,65 @@ spec:
                   key: GITHUB_APP_CLIENT_SECRET
                   name: tysoncloud-backend
                   optional: true
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: registry-cleanup
+  labels:
+    app: registry-cleanup
+  namespace: tc-system
+spec:
+  schedule: "0 10 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            app: registry-cleanup
+        spec:
+          serviceAccountName: registry-cleanup
+          enableServiceLinks: false
+          restartPolicy: Never
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: registry-data
+          containers:
+            - name: registry-cleanup
+              image: ghcr.io/timmyjinks/tysoncloud-backend:sha-8c8b04e5779e03ec3ce6376482f8107cd388b717
+              command: ["registry-cleanup"]
+              env:
+                - name: REGISTRY_CLEANUP_DELETE
+                  value: "false"
+                - name: REGISTRY_ROOT
+                  value: /var/lib/registry
+                - name: DATABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      key: DATABASE_URL
+                      name: tysoncloud-backend
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/registry
+              securityContext:
+                runAsUser: 0
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+                seccompProfile:
+                  type: RuntimeDefault
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi

@@ -32,9 +32,9 @@ import (
 )
 
 const (
-	servicesQuery       = "from services s"
-	githubServicesQuery = "from github_services g"
-	databasesQuery      = "from databases d"
+	servicesQuery       = "join docker_services d"
+	githubServicesQuery = "join github_services g"
+	databasesQuery      = "join databases d"
 )
 
 type queryTracer struct {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"math/big"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -379,16 +380,23 @@ func TestIntegrationEnvironmentsAreSeparate(t *testing.T) {
 		t.Errorf("another project's environment: err = %v, want ErrNoRows", err)
 	}
 
-	domainId := ""
-	if err := s.db.QueryRow(ctx(), `select domain_id::text from services where environment_id = $1`, staging.Id).Scan(&domainId); err != nil {
+	if _, err := s.CreateDatabase(user, p.Id, staging.Id, "main", "postgres", 5432, 1); err != nil {
 		t.Fatal(err)
+	}
+	stagingWeb, err := s.GetServices(staging.Id)
+	if err != nil || len(stagingWeb) != 1 {
+		t.Fatalf("services in staging = %v, %v", stagingWeb, err)
 	}
 	if err := s.DeleteEnvironment(p.Id, staging.Id); err != nil {
 		t.Fatal(err)
 	}
 	var left int
-	if err := s.db.QueryRow(ctx(), `select count(*) from public_domains where id = $1`, domainId).Scan(&left); err != nil || left != 0 {
-		t.Errorf("domains left after deleting the environment = %d, %v", left, err)
+	if err := s.db.QueryRow(ctx(), `
+		select (select count(*) from services where environment_id = $1)
+		     + (select count(*) from docker_services where service_id = $2)
+		     + (select count(*) from databases d where not exists (select 1 from services s where s.id = d.service_id))`,
+		staging.Id, stagingWeb[0].Id).Scan(&left); err != nil || left != 0 {
+		t.Errorf("rows left after deleting the environment = %d, %v", left, err)
 	}
 	if list, err := s.GetServices(prod.Id); err != nil || len(list) != 1 {
 		t.Errorf("production after deleting staging = %v, %v", list, err)
@@ -603,5 +611,97 @@ func TestIntegrationVisibility(t *testing.T) {
 	}
 	if g, err = s.UpdateGithubService(g.Id, user, "worker", nil, 3000, nil, &public); err != nil || !g.Public {
 		t.Errorf("made public = %+v, %v", g, err)
+	}
+}
+
+func TestIntegrationKindsShareServices(t *testing.T) {
+	s := testStore(t)
+	suffix := randSuffix(t)
+	user := "user_" + suffix
+	p := newProject(t, s, user)
+	installation := randInt64(t)
+	if err := s.CreateGithubConnection(user, installation); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.DeleteGithubConnectionByInstallationId(strconv.FormatInt(installation, 10)) })
+	connection, err := s.GetGithubConnection(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := connection.Id
+	domain := "shared-" + suffix
+
+	docker, err := s.CreateService(user, p.Id, "", "web", "nginx", &domain, 80, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	github, err := s.CreateGithubService(user, p.Id, "", "web", conn, "me/app", 1, "/", "main", nil, 3000, false)
+	if err != nil {
+		t.Fatalf("a GitHub service with a Docker service's name: %v", err)
+	}
+	database, err := s.CreateDatabase(user, p.Id, "", "web", "postgres", 5432, 3)
+	if err != nil {
+		t.Fatalf("a database with a Docker service's name: %v", err)
+	}
+	if database.ResourceName != "db-"+database.Id || !strings.HasPrefix(database.InternalDomain, "db-"+database.Id+"-rw.proj-") || database.StorageGB != 3 {
+		t.Errorf("database = %+v", database)
+	}
+	if github.ResourceName != "svc-"+github.Id || github.Public || github.Port != 3000 {
+		t.Errorf("GitHub service = %+v", github)
+	}
+	if _, err := s.CreateDatabase(user, p.Id, "", "web", "postgres", 5432, 1); err == nil {
+		t.Error("two databases have the same name")
+	}
+
+	if _, err := s.CreateGithubService(user, p.Id, "", "other", conn, "me/app", 1, "/", "main", &domain, 3000, true); err == nil || !strings.Contains(err.Error(), "duplicate key") {
+		t.Errorf("a GitHub service took a Docker service's hostname: %v", err)
+	}
+	if list, err := s.GetGithubServices(github.EnvironmentId); err != nil || len(list) != 1 {
+		t.Errorf("GitHub services after a failed create = %+v, %v", list, err)
+	}
+
+	if _, err := s.GetService(github.Id, user); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("a GitHub service is listed as a Docker service: %v", err)
+	}
+	if _, err := s.GetGithubService(database.Id, user); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("a database is listed as a GitHub service: %v", err)
+	}
+	for _, id := range []string{github.Id, database.Id} {
+		if _, err := s.CreateVolume(id, user, "/data", 1); err == nil {
+			t.Error("attached a volume to something other than a Docker service")
+		}
+		if err := s.DeleteService(id, user); err == nil {
+			t.Error("deleted something else as a Docker service")
+		}
+		if _, err := s.UpdateService(id, user, "x", "nginx", nil, 80, nil); err == nil {
+			t.Error("edited something else as a Docker service")
+		}
+	}
+	for name, err := range map[string]error{
+		"service":        s.DeleteService(docker.Id, "someone else"),
+		"GitHub service": s.DeleteGithubService(github.Id, "someone else"),
+		"database":       s.DeleteDatabase(database.Id, "someone else"),
+	} {
+		if err == nil {
+			t.Errorf("deleted another user's %s", name)
+		}
+	}
+
+	if err := s.DeleteService(docker.Id, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateGithubService(github.Id, user, "web", &domain, 3000, nil, nil); err != nil {
+		t.Errorf("a deleted service still holds its hostname: %v", err)
+	}
+	if err := errors.Join(s.DeleteGithubService(github.Id, user), s.DeleteDatabase(database.Id, user)); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := s.db.QueryRow(ctx(), `
+		select (select count(*) from docker_services where service_id = $1)
+		     + (select count(*) from github_services where service_id = $2)
+		     + (select count(*) from databases where service_id = $3)`,
+		docker.Id, github.Id, database.Id).Scan(&left); err != nil || left != 0 {
+		t.Errorf("rows left after deleting = %d, %v", left, err)
 	}
 }

@@ -51,6 +51,16 @@ func (s *Store) GetProjectServices(projectId, environment string) ([]ServicesTab
 		projectId, environment)
 }
 
+func (s *Store) GetUserServices(userId, environment string) ([]ServicesTable, error) {
+	return queryAll[ServicesTable](s, `
+		select `+serviceColumns+` from services s
+		join environments e on e.id = s.environment_id
+		join projects p on p.id = e.project_id
+		where p.user_id = $1 and ($2 = '' or e.name = $2 or e.id::text = $2)
+		order by s.created_at desc`,
+		userId, environment)
+}
+
 // CreateService creates it in production when environmentId is empty.
 func (s *Store) CreateService(userId, projectId, environmentId, name, image string, domain *string, port int32, public bool) (ServicesTable, error) {
 	serviceId, err := s.writeService("services", &public, `

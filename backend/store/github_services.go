@@ -51,6 +51,16 @@ func (s *Store) GetProjectGithubServices(projectId, environment string) ([]Githu
 		projectId, environment)
 }
 
+func (s *Store) GetUserGithubServices(userId, environment string) ([]GithubServicesTable, error) {
+	return queryAll[GithubServicesTable](s, `
+		select `+githubServiceColumns+` from github_services g
+		join environments e on e.id = g.environment_id
+		join projects p on p.id = e.project_id
+		where p.user_id = $1 and ($2 = '' or e.name = $2 or e.id::text = $2)
+		order by g.created_at desc`,
+		userId, environment)
+}
+
 // GetPushServicesByRepoId returns the services that a push to the repository can
 // deploy, which are all but the ones in previews.
 func (s *Store) GetPushServicesByRepoId(repoId int64) ([]GithubServicesTable, error) {

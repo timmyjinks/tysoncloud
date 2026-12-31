@@ -220,6 +220,11 @@ type ProjectIncludeResponse struct {
 	Services     []any                 `json:"services,omitzero"`
 }
 
+type EnvironmentItem struct {
+	EnvironmentResponse
+	ProjectName string `json:"project_name"`
+}
+
 type DockerServiceItem struct {
 	Kind            string `json:"kind"`
 	ProjectName     string `json:"project_name"`

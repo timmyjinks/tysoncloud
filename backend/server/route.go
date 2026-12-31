@@ -34,6 +34,9 @@ func (s *Application) registerRoutes(
 
 	r.Handle("/features", authed(s.GetFeatures)).Methods("GET")
 
+	r.Handle("/services", authed(s.GetAllServices)).Methods("GET")
+	r.Handle("/environments", authed(s.GetAllEnvironments)).Methods("GET")
+
 	r.Handle("/projects/{project_id}", projectOwned(s.GetProject)).Methods("GET")
 	r.Handle("/projects", authed(s.GetProjects)).Methods("GET")
 	r.Handle("/projects", authed(s.CreateProject)).Methods("POST")

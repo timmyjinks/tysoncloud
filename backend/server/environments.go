@@ -3,11 +3,13 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
@@ -129,6 +131,41 @@ func (app *Application) GetEnvironments(w http.ResponseWriter, r *http.Request) 
 	out := make([]EnvironmentResponse, 0, len(envs))
 	for _, env := range envs {
 		out = append(out, toEnvironmentResponse(env, counts[env.Id]))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (app *Application) GetAllEnvironments(w http.ResponseWriter, r *http.Request) {
+	claims, ok := clerk.SessionClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, msgUnauthorized, nil)
+		return
+	}
+
+	var wg sync.WaitGroup
+	var environments []store.UserEnvironmentsTable
+	var counts map[string]int
+	var environmentsErr, countsErr error
+
+	wg.Go(func() {
+		environments, environmentsErr = app.Store.GetUserEnvironments(claims.Subject)
+	})
+	wg.Go(func() {
+		counts, countsErr = app.Store.CountUserEnvironmentResources(claims.Subject)
+	})
+	wg.Wait()
+
+	if err := errors.Join(environmentsErr, countsErr); err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't load your environments.", err)
+		return
+	}
+
+	out := make([]EnvironmentItem, 0, len(environments))
+	for _, env := range environments {
+		out = append(out, EnvironmentItem{
+			EnvironmentResponse: toEnvironmentResponse(env.EnvironmentsTable, counts[env.Id]),
+			ProjectName:         env.ProjectName,
+		})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

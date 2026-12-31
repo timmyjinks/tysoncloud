@@ -24,11 +24,9 @@ type pullRequest struct {
 	HeadCloneURL   string
 	HeadRef        string
 	HeadSHA        string
-	HeadAt         time.Time
 }
 
 func (app *Application) deployPreviews(sources []store.GithubServicesTable, pr pullRequest) {
-	notePreviewHead(pr)
 	byProject := map[string][]store.GithubServicesTable{}
 	for _, source := range sources {
 		byProject[source.ProjectId] = append(byProject[source.ProjectId], source)
@@ -289,5 +287,7 @@ func (app *Application) cleanupPRPreviews(installationId string, repoId int64, r
 	if token, err := app.Github.GetInstallationToken(ctx, installationId); err == nil && token != "" && repoFullName != "" {
 		app.markPreviewTornDown(ctx, token, repoId, repoFullName, prNumber)
 	}
-	forgetPreviewComment(repoId, prNumber)
+	if err := app.Store.DeletePreviewComment(repoId, prNumber); err != nil {
+		slog.Warn("preview: failed to forget comment", "repo_id", repoId, "pr", prNumber, "err", err)
+	}
 }

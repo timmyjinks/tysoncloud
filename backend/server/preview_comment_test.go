@@ -11,9 +11,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/timmyjinks/tysoncloud/config"
 	gh "github.com/timmyjinks/tysoncloud/github"
@@ -30,13 +28,6 @@ func githubApp(t *testing.T) *gh.Service {
 	return gh.NewService(config.Github{AppID: "1", AppPrivateKey: string(pemKey), WebhookSecret: "whsec"}, config.Registry{URL: "registry:5000"})
 }
 
-func previewCommentTracked(repoId int64, prNumber int) bool {
-	previewCommentMu.Lock()
-	defer previewCommentMu.Unlock()
-	_, ok := previewComments[fmt.Sprintf("%d:%d", repoId, prNumber)]
-	return ok
-}
-
 func wantCalls(t *testing.T, what, repo string, want ...string) {
 	t.Helper()
 	if got := githubAPI.takeCalls(repo); !reflect.DeepEqual(got, want) {
@@ -44,16 +35,15 @@ func wantCalls(t *testing.T, what, repo string, want ...string) {
 	}
 }
 
-func TestPreviewCommentIsWrittenWithoutLookups(t *testing.T) {
-	const repoId, pr = int64(990010), 7
-	repo := fmt.Sprintf("me/comment-writes-%d", time.Now().UnixNano())
-	t.Cleanup(func() { forgetPreviewComment(repoId, pr) })
-	app := &Application{Github: gh.NewService(config.Github{}, config.Registry{})}
+func TestIntegrationPreviewCommentIsWrittenWithoutLookups(t *testing.T) {
+	ts := newTestServer(t)
+	repoId, pr := ts.number, 7
+	repo := "me/comment-writes-" + ts.suffix
+	t.Cleanup(func() { _ = ts.store.DeletePreviewComment(repoId, pr) })
+	app := &Application{Github: gh.NewService(config.Github{}, config.Registry{}), Store: ts.store}
 	marker := previewMarker(repoId, pr)
 	write := func(text string) {
-		comment := lockPreviewComment(repoId, pr)
-		defer comment.Unlock()
-		app.patchPreviewMainComment(context.Background(), "token", repo, pr, comment, marker, marker+text)
+		app.patchPreviewMainComment(context.Background(), "token", repo, repoId, pr, marker, marker+text)
 	}
 	find, post, patch := "GET issues/7", "POST issues/7", "PATCH issues/comments"
 
@@ -70,78 +60,19 @@ func TestPreviewCommentIsWrittenWithoutLookups(t *testing.T) {
 	if got := githubAPI.posted(repo); !reflect.DeepEqual(got, []string{"", marker + "four"}) {
 		t.Errorf("comments = %q", got)
 	}
+	if id, err := ts.store.GetPreviewCommentID(repoId, pr); err != nil || id != 2 {
+		t.Errorf("stored comment id = %d, %v, want 2", id, err)
+	}
 
-	forgetPreviewComment(repoId, pr)
-	write("five")
-	wantCalls(t, "after a restart", repo, find, patch)
+	restarted := &Application{Github: gh.NewService(config.Github{}, config.Registry{}), Store: ts.store}
+	restarted.patchPreviewMainComment(context.Background(), "token", repo, repoId, pr, marker, marker+"five")
+	wantCalls(t, "after a restart", repo, patch)
 
 	app.markPreviewTornDown(context.Background(), "token", repoId, repo, pr)
 	wantCalls(t, "tear-down", repo, patch)
 	githubAPI.deleteComment(repo, 2)
 	app.markPreviewTornDown(context.Background(), "token", repoId, repo, pr)
 	wantCalls(t, "tear-down of a deleted comment", repo, patch, find)
-}
-
-func TestPreviewCommentShowsTheNewestHead(t *testing.T) {
-	const repoId, number = int64(990011), 7
-	t.Cleanup(func() { forgetPreviewComment(repoId, number) })
-	at := func(sha string, minute int) pullRequest {
-		return pullRequest{RepoId: repoId, Number: number, HeadSHA: sha, HeadAt: time.Date(2026, 1, 1, 0, minute, 0, 0, time.UTC)}
-	}
-	want := func(what string, pr pullRequest, sha string) {
-		t.Helper()
-		comment := lockPreviewComment(repoId, number)
-		defer comment.Unlock()
-		if got := comment.newestHead(pr); got != sha {
-			t.Errorf("%s: head = %q, want %q", what, got, sha)
-		}
-	}
-	notePreviewHead(at("old", 1))
-	notePreviewHead(at("new", 2))
-	want("older deploy finishing late", at("old", 1), "new")
-	notePreviewHead(at("old", 1))
-	want("webhooks out of order", at("old", 1), "new")
-	notePreviewHead(at("same-second", 2))
-	want("pushes in the same second", at("new", 2), "same-second")
-
-	forgetPreviewComment(repoId, number)
-	want("unknown head", at("old", 1), "old")
-	want("newer deploy", at("new", 2), "new")
-	want("older deploy again", at("old", 1), "new")
-}
-
-func TestPreviewCommentLock(t *testing.T) {
-	const repoId = int64(990012)
-	other := lockPreviewComment(repoId, 2)
-	defer func() {
-		other.forget()
-		other.Unlock()
-	}()
-	holders, total := 0, 0
-	var wg sync.WaitGroup
-	for i := range 50 {
-		wg.Go(func() {
-			comment := lockPreviewComment(repoId, 1)
-			defer comment.Unlock()
-			holders++
-			if holders != 1 {
-				t.Errorf("%d holders of one pull request's lock", holders)
-			}
-			total++
-			holders--
-			if i%3 == 0 {
-				comment.forget()
-			}
-		})
-	}
-	wg.Wait()
-	if total != 50 {
-		t.Errorf("total = %d, want 50", total)
-	}
-	forgetPreviewComment(repoId, 1)
-	if previewCommentTracked(repoId, 1) {
-		t.Error("the pull request is still tracked")
-	}
 }
 
 func TestInstallationWebhooksForgetTheToken(t *testing.T) {
@@ -217,10 +148,6 @@ func TestIntegrationPullRequestGithubCalls(t *testing.T) {
 	refresh := func(sha string) {
 		ts.app.refreshPreviewComment(context.Background(), pullRequest{Number: 7, RepoId: ts.number, Repo: repo, InstallationId: ts.number, HeadSHA: sha})
 	}
-	refresh("sha1")
-	if got := githubAPI.posted(repo); len(got) != 1 || !strings.Contains(got[0], "`sha2`") || strings.Contains(got[0], "sha1") {
-		t.Errorf("after an older deploy finished late: comments = %q, want sha2", got)
-	}
 	githubAPI.deleteComment(repo, 1)
 	refresh("sha2")
 	if got := githubAPI.posted(repo); len(got) != 2 || !strings.Contains(got[1], "`sha2`") {
@@ -232,13 +159,16 @@ func TestIntegrationPullRequestGithubCalls(t *testing.T) {
 	wantCalls(t, "repository picker", installation, token)
 
 	push("closed", "sha2")
-	eventually(t, "the pull request is forgotten", func() bool { return !previewCommentTracked(ts.number, 7) })
+	eventually(t, "the comment is forgotten", func() bool {
+		id, err := ts.store.GetPreviewCommentID(ts.number, 7)
+		return err == nil && id == 0
+	})
 	if got := githubAPI.posted(repo); len(got) != 2 || !strings.Contains(got[1], "torn down") {
 		t.Errorf("after closing: comments = %q, want torn down", got)
 	}
 	refresh("sha2")
-	if previewCommentTracked(ts.number, 7) {
-		t.Error("a late deploy tracks the closed pull request again")
+	if id, _ := ts.store.GetPreviewCommentID(ts.number, 7); id != 0 {
+		t.Error("a late deploy saved the closed pull request's comment again")
 	}
 	if got := githubAPI.posted(repo); !strings.Contains(got[1], "torn down") {
 		t.Errorf("a late deploy replaced the comment with %q", got[1])

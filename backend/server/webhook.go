@@ -189,8 +189,7 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			Action      string `json:"action"`
 			Number      int    `json:"number"`
 			PullRequest struct {
-				UpdatedAt time.Time `json:"updated_at"`
-				Head      struct {
+				Head struct {
 					Ref  string `json:"ref"`
 					Sha  string `json:"sha"`
 					Repo struct {
@@ -320,7 +319,6 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			HeadCloneURL:   headCloneURL,
 			HeadRef:        headRef,
 			HeadSHA:        headSHA,
-			HeadAt:         payload.PullRequest.UpdatedAt,
 		})
 		w.WriteHeader(http.StatusOK)
 		return
@@ -408,7 +406,7 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		cheadSHA, cheadRef, cheadRepo, cheadAt := app.fetchPRHead(r.Context(), ctoken, cpayload.Repository.FullName, cpayload.Issue.Number)
+		cheadSHA, cheadRef, cheadRepo := app.fetchPRHead(r.Context(), ctoken, cpayload.Repository.FullName, cpayload.Issue.Number)
 		if util.IsForkPR(cheadRepo, cpayload.Repository.FullName) {
 			slog.Warn("preview retry: skipping fork or unknown-head PR", "repo_id", cpayload.Repository.Id, "head_repo", cheadRepo, "pr", cpayload.Issue.Number)
 			w.WriteHeader(http.StatusOK)
@@ -429,7 +427,6 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 			HeadCloneURL:   cheadCloneURL,
 			HeadRef:        cheadRef,
 			HeadSHA:        cheadSHA,
-			HeadAt:         cheadAt,
 		})
 		w.WriteHeader(http.StatusOK)
 		return
@@ -487,6 +484,23 @@ func snapshotPreviewErrors(repoId int64, prNumber int, services []store.GithubSe
 		}
 	}
 	return out
+}
+
+var (
+	previewCommentMu    sync.Mutex
+	previewCommentLocks = map[string]*sync.Mutex{}
+)
+
+func previewCommentLock(repoId int64, prNumber int) *sync.Mutex {
+	key := strconv.FormatInt(repoId, 10) + ":" + strconv.Itoa(prNumber)
+	previewCommentMu.Lock()
+	defer previewCommentMu.Unlock()
+	if m, ok := previewCommentLocks[key]; ok {
+		return m
+	}
+	m := &sync.Mutex{}
+	previewCommentLocks[key] = m
+	return m
 }
 
 func previewMarker(repoId int64, prNumber int) string {
@@ -578,15 +592,15 @@ func (app *Application) upsertPreviewMainComment(ctx context.Context, token stri
 	if token == "" || repoFullName == "" {
 		return
 	}
-	comment := lockPreviewComment(repoId, prNumber)
-	defer comment.Unlock()
+	lock := previewCommentLock(repoId, prNumber)
+	lock.Lock()
+	defer lock.Unlock()
 	services, err := app.Store.GetPreviewServicesByRepoPR(repoId, prNumber)
 	if err != nil {
 		slog.Warn("preview comment: services lookup failed", "repo", repoFullName, "pr", prNumber, "err", err)
 		return
 	}
 	if len(services) == 0 {
-		comment.forget()
 		return
 	}
 	lines := make([]previewCommentLine, 0, len(services))
@@ -598,14 +612,17 @@ func (app *Application) upsertPreviewMainComment(ctx context.Context, token stri
 		lines = append(lines, line)
 	}
 	marker := previewMarker(repoId, prNumber)
-	body := renderPreviewMainComment(marker, repoFullName, prNumber, comment.newestHead(pr), lines, snapshotPreviewErrors(repoId, prNumber, services))
-	app.patchPreviewMainComment(ctx, token, repoFullName, prNumber, comment, marker, body)
+	body := renderPreviewMainComment(marker, repoFullName, prNumber, pr.HeadSHA, lines, snapshotPreviewErrors(repoId, prNumber, services))
+	app.patchPreviewMainComment(ctx, token, repoFullName, repoId, prNumber, marker, body)
 }
 
-func (app *Application) patchPreviewMainComment(ctx context.Context, token, repoFullName string, prNumber int, comment *previewComment, marker, body string) {
-	found, err := app.updatePreviewComment(ctx, token, repoFullName, prNumber, comment, marker, body)
+func (app *Application) patchPreviewMainComment(ctx context.Context, token, repoFullName string, repoId int64, prNumber int, marker, body string) {
+	found, err := app.updatePreviewComment(ctx, token, repoFullName, repoId, prNumber, marker, body)
 	if err == nil && !found {
-		comment.id, err = app.Github.PostPRComment(ctx, token, repoFullName, prNumber, body)
+		var id int64
+		if id, err = app.Github.PostPRComment(ctx, token, repoFullName, prNumber, body); err == nil {
+			app.savePreviewCommentID(repoId, prNumber, id)
+		}
 	}
 	if err != nil {
 		slog.Warn("preview: failed to write live comment", "repo", repoFullName, "pr", prNumber, "err", err)
@@ -628,43 +645,45 @@ func (app *Application) postPreviewNotice(ctx context.Context, token, repoFullNa
 	if token == "" || repoFullName == "" {
 		return
 	}
-	comment := lockPreviewComment(repoId, prNumber)
-	defer comment.Unlock()
+	lock := previewCommentLock(repoId, prNumber)
+	lock.Lock()
+	defer lock.Unlock()
 	marker := previewMarker(repoId, prNumber)
 	id, err := app.Github.FindPRCommentByMarker(ctx, token, repoFullName, prNumber, marker)
 	if err != nil {
 		slog.Warn("preview: comment lookup failed", "repo", repoFullName, "pr", prNumber, "err", err)
 		return
 	}
-	comment.id = id
-	if id != 0 {
-		return
+	if id == 0 {
+		if id, err = app.Github.PostPRComment(ctx, token, repoFullName, prNumber, render(marker)); err != nil {
+			slog.Warn("preview: failed to post "+kind+" notice", "repo", repoFullName, "pr", prNumber, "err", err)
+			return
+		}
 	}
-	if comment.id, err = app.Github.PostPRComment(ctx, token, repoFullName, prNumber, render(marker)); err != nil {
-		slog.Warn("preview: failed to post "+kind+" notice", "repo", repoFullName, "pr", prNumber, "err", err)
-	}
+	app.savePreviewCommentID(repoId, prNumber, id)
 }
 
 func (app *Application) markPreviewTornDown(ctx context.Context, token string, repoId int64, repoFullName string, prNumber int) {
 	if token == "" || repoFullName == "" {
 		return
 	}
-	comment := lockPreviewComment(repoId, prNumber)
-	defer comment.Unlock()
+	lock := previewCommentLock(repoId, prNumber)
+	lock.Lock()
+	defer lock.Unlock()
 	marker := previewMarker(repoId, prNumber)
-	if _, err := app.updatePreviewComment(ctx, token, repoFullName, prNumber, comment, marker, renderPreviewTornDownComment(marker, prNumber)); err != nil {
+	if _, err := app.updatePreviewComment(ctx, token, repoFullName, repoId, prNumber, marker, renderPreviewTornDownComment(marker, prNumber)); err != nil {
 		slog.Warn("preview: failed to update torn-down comment", "repo", repoFullName, "pr", prNumber, "err", err)
 	}
 }
 
-func (app *Application) fetchPRHead(ctx context.Context, installationToken, repoFullName string, prNumber int) (sha, ref, headRepo string, updatedAt time.Time) {
+func (app *Application) fetchPRHead(ctx context.Context, installationToken, repoFullName string, prNumber int) (sha, ref, headRepo string) {
 	if installationToken == "" || strings.TrimSpace(repoFullName) == "" || prNumber <= 0 {
-		return "", "", "", time.Time{}
+		return "", "", ""
 	}
 	url := fmt.Sprintf("https://api.github.com/repos/%s/pulls/%d", strings.TrimSpace(repoFullName), prNumber)
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return "", "", "", time.Time{}
+		return "", "", ""
 	}
 	req.Header.Set("Authorization", "Bearer "+installationToken)
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -672,17 +691,16 @@ func (app *Application) fetchPRHead(ctx context.Context, installationToken, repo
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		slog.Warn("preview retry: failed to fetch PR head", "repo", repoFullName, "pr", prNumber, "err", err)
-		return "", "", "", time.Time{}
+		return "", "", ""
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
 		slog.Warn("preview retry: PR head lookup failed", "repo", repoFullName, "pr", prNumber, "status", resp.StatusCode, "body", string(body))
-		return "", "", "", time.Time{}
+		return "", "", ""
 	}
 	var out struct {
-		UpdatedAt time.Time `json:"updated_at"`
-		Head      struct {
+		Head struct {
 			Ref  string `json:"ref"`
 			Sha  string `json:"sha"`
 			Repo struct {
@@ -691,7 +709,7 @@ func (app *Application) fetchPRHead(ctx context.Context, installationToken, repo
 		} `json:"head"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		return "", "", "", time.Time{}
+		return "", "", ""
 	}
-	return strings.TrimSpace(out.Head.Sha), strings.TrimSpace(out.Head.Ref), strings.TrimSpace(out.Head.Repo.FullName), out.UpdatedAt
+	return strings.TrimSpace(out.Head.Sha), strings.TrimSpace(out.Head.Ref), strings.TrimSpace(out.Head.Repo.FullName)
 }

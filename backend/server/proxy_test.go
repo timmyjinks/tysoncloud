@@ -144,7 +144,7 @@ func TestSocketsRequireAuth(t *testing.T) {
 		"bad token":       "bearer, nope",
 		"other oauth app": "bearer, " + f.token(t, "at+jwt", jwt.MapClaims{"client_id": "other"}),
 	} {
-		for _, target := range []string{"databases/d1/proxy", "services/s1/proxy", "services/s1/shell", "github_services/s1/proxy", "github_services/s1/shell"} {
+		for _, target := range []string{"databases/d1/proxy", "services/s1/proxy", "services/s1/shell", "docker_services/s1/proxy", "docker_services/s1/shell", "github_services/s1/proxy", "github_services/s1/shell"} {
 			req := httptest.NewRequest(http.MethodGet, "/projects/p1/"+target, nil)
 			if protocol != "" {
 				req.Header.Set("Sec-WebSocket-Protocol", protocol)
@@ -220,7 +220,7 @@ func TestIntegrationProxy(t *testing.T) {
 	}
 
 	const missing = "00000000-0000-4000-8000-000000000000"
-	database, web := "databases/"+d.Id+"/proxy", "services/"+svc.Id
+	database, web, oldWeb := "databases/"+d.Id+"/proxy", "docker_services/"+svc.Id, "services/"+svc.Id
 	for name, args := range map[string][3]string{
 		"another user's database":        {"someone-else", p.Id, database},
 		"database in another project":    {user, other.Id, database},
@@ -229,6 +229,12 @@ func TestIntegrationProxy(t *testing.T) {
 		"service in another project":     {user, other.Id, web + "/proxy"},
 		"shell in another user's":        {"someone-else", p.Id, web + "/shell"},
 		"shell in another project":       {user, other.Id, web + "/shell"},
+		"another user's, old path":       {"someone-else", p.Id, oldWeb + "/proxy"},
+		"another project, old path":      {user, other.Id, oldWeb + "/proxy"},
+		"another user's shell, old path": {"someone-else", p.Id, oldWeb + "/shell"},
+		"another project's, old path":    {user, other.Id, oldWeb + "/shell"},
+		"logs of another user's":         {"someone-else", p.Id, web + "/logs"},
+		"logs of another's, old path":    {"someone-else", p.Id, oldWeb + "/logs"},
 		"missing github service":         {user, p.Id, "github_services/" + missing + "/proxy"},
 		"shell in missing github one":    {user, p.Id, "github_services/" + missing + "/shell"},
 		"service id as a github service": {user, p.Id, "github_services/" + svc.Id + "/shell"},
@@ -247,7 +253,7 @@ func TestIntegrationProxy(t *testing.T) {
 	}
 	dialErr = nil
 
-	for target, want := range map[string]string{database: d.InternalDomain + ":5432", web + "/proxy": svc.PrivateDomain + ":8080"} {
+	for target, want := range map[string]string{database: d.InternalDomain + ":5432", web + "/proxy": svc.PrivateDomain + ":8080", oldWeb + "/proxy": svc.PrivateDomain + ":8080"} {
 		ws, code := connect(user, p.Id, target)
 		if code != http.StatusSwitchingProtocols {
 			t.Fatalf("%s: status = %d, want 101", target, code)

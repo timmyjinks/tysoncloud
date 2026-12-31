@@ -1,14 +1,23 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sync"
+	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/gorilla/mux"
 	"github.com/timmyjinks/tysoncloud/deploy"
+	"github.com/timmyjinks/tysoncloud/kubernetes"
 	"github.com/timmyjinks/tysoncloud/store"
+)
+
+const (
+	databaseStatusTimeout = time.Second
+	maxStatusReads        = 16
 )
 
 func (app *Application) GetDatabase(w http.ResponseWriter, r *http.Request) {
@@ -319,6 +328,42 @@ func (app *Application) DeleteDatabases(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, msgServerError, err)
 		return
 	}
+}
+
+func (app *Application) databasesWithStatus(ctx context.Context, databases []store.DatabasesTable) []DatabaseResponse {
+	ctx, cancel := context.WithTimeout(ctx, databaseStatusTimeout)
+	defer cancel()
+
+	namesByNamespace := map[string][]string{}
+	for _, database := range databases {
+		namesByNamespace[database.Namespace] = append(namesByNamespace[database.Namespace], database.ResourceName)
+	}
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	statuses := map[string]kubernetes.DatabaseStatus{}
+	slots := make(chan struct{}, maxStatusReads)
+	for namespace, names := range namesByNamespace {
+		wg.Go(func() {
+			slots <- struct{}{}
+			found := app.Deploy.DatabaseStatuses(ctx, namespace, names)
+			<-slots
+
+			mu.Lock()
+			for name, status := range found {
+				statuses[name] = status
+			}
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+
+	response := ToDatabasesResponse(databases)
+	for i, database := range databases {
+		response[i].Status = statuses[database.ResourceName].Status
+		response[i].StatusReason = statuses[database.ResourceName].Reason
+	}
+	return response
 }
 
 func ToDatabasesResponse(databasesTable []store.DatabasesTable) []DatabaseResponse {

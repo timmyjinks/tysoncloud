@@ -48,6 +48,16 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/environments/{environment_id}/promotion", projectOwned(s.GetPromotion)).Methods("GET")
 	r.Handle("/projects/{project_id}/environments/{environment_id}/promotion", projectOwnedBuild(s.Promote)).Methods("POST")
 
+	r.Handle("/docker_services/{service_id}", authed(s.GetService)).Methods("GET")
+	r.Handle("/projects/{project_id}/docker_services", projectOwned(s.GetServices)).Methods("GET")
+	r.Handle("/projects/{project_id}/docker_services", projectOwned(s.DeleteServices)).Methods("DELETE")
+	r.HandleFunc("/projects/{project_id}/docker_services/{service_id}/logs", s.GetServiceLogs).Methods("GET")
+	r.Handle("/projects/{project_id}/docker_services", projectOwned(s.CreateService)).Methods("POST")
+	r.Handle("/projects/{project_id}/docker_services/{service_id}", projectOwned(s.UpdateService)).Methods("PUT")
+	r.Handle("/projects/{project_id}/docker_services/{service_id}", projectOwned(s.DeleteService)).Methods("DELETE")
+	r.Handle("/projects/{project_id}/docker_services/{service_id}/proxy", projectSocket(s.ProxyService)).Methods("GET")
+	r.Handle("/projects/{project_id}/docker_services/{service_id}/shell", projectSocket(s.ServiceShell)).Methods("GET")
+
 	r.Handle("/services/{service_id}", authed(s.GetService)).Methods("GET")
 	r.Handle("/projects/{project_id}/services", projectOwned(s.GetServices)).Methods("GET")
 	r.Handle("/projects/{project_id}/services", projectOwned(s.DeleteServices)).Methods("DELETE")
@@ -74,6 +84,10 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/preview_environments/{preview_environment_id}/services/{source_service_id}", projectOwned(s.UpdatePreviewEnvironmentService)).Methods("PUT")
 	r.Handle("/projects/{project_id}/preview_environments/{preview_environment_id}/services/{source_service_id}", projectOwned(s.DeletePreviewEnvironmentService)).Methods("DELETE")
 	r.HandleFunc("/projects/{project_id}/preview_environments/{preview_environment_id}/services/{source_service_id}/logs", s.GetPreviewEnvironmentServiceLogs).Methods("GET")
+
+	r.Handle("/docker_services/{service_id}/volumes", authed(s.GetVolume)).Methods("GET")
+	r.Handle("/projects/{project_id}/docker_services/{service_id}/volumes", projectOwned(s.CreateVolume)).Methods("POST")
+	r.Handle("/projects/{project_id}/docker_services/{service_id}/volumes", projectOwned(s.DeleteVolume)).Methods("DELETE")
 
 	r.Handle("/services/{service_id}/volumes", authed(s.GetVolume)).Methods("GET")
 	r.Handle("/projects/{project_id}/services/{service_id}/volumes", projectOwned(s.CreateVolume)).Methods("POST")

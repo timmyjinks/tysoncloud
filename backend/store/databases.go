@@ -35,6 +35,15 @@ func (s *Store) GetDatabases(environmentId string) ([]DatabasesTable, error) {
 		environmentId)
 }
 
+func (s *Store) GetProjectDatabases(projectId, environment string) ([]DatabasesTable, error) {
+	return queryAll[DatabasesTable](s, `
+		select `+databaseColumns+` from databases d
+		join environments e on e.id = d.environment_id
+		where e.project_id = $1 and ($2 = '' or e.name = $2 or e.id::text = $2)
+		order by d.created_at desc`,
+		projectId, environment)
+}
+
 // CreateDatabase creates it in production when environmentId is empty.
 func (s *Store) CreateDatabase(userId, projectId, environmentId, name, engine string, port, storageGB int32) (DatabasesTable, error) {
 	res, err := queryOne[DatabasesTable](s, `

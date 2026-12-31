@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/BurntSushi/toml"
@@ -22,29 +24,121 @@ import (
 )
 
 func (app *Application) GetProject(w http.ResponseWriter, r *http.Request) {
-	projectId := mux.Vars(r)["project_id"]
-	if projectId == "" {
-		writeError(w, http.StatusBadRequest, "A project ID is required.", nil)
-		return
-	}
-
-	claims, ok := clerk.SessionClaimsFromContext(r.Context())
+	project, ok := ownedProject(r.Context())
 	if !ok {
-		writeError(w, http.StatusUnauthorized, msgUnauthorized, nil)
+		writeError(w, http.StatusInternalServerError, msgServerError, nil)
 		return
 	}
 
-	project, err := app.Store.GetProject(projectId, claims.Subject)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "We couldn't find that project.", err)
+	includeEnvironments := false
+	includeServices := false
+	for _, include := range strings.Split(r.URL.Query().Get("include"), ",") {
+		switch include {
+		case "":
+		case "environments":
+			includeEnvironments = true
+		case "services":
+			includeServices = true
+		default:
+			writeError(w, http.StatusBadRequest, "A project can only include environments and services.", nil)
+			return
+		}
+	}
+	if !includeEnvironments && !includeServices {
+		writeJSON(w, http.StatusOK, toProjectResponse(project))
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(toProjectResponse(project)); err != nil {
-		writeError(w, http.StatusInternalServerError, msgServerError, err)
+	environment := r.URL.Query().Get("environment")
+
+	var wg sync.WaitGroup
+	var environments []store.EnvironmentsTable
+	var counts map[string]int
+	var services []store.ServicesTable
+	var githubServices []store.GithubServicesTable
+	var databases []store.DatabasesTable
+	var environmentsErr, countsErr, servicesErr, githubServicesErr, databasesErr error
+
+	wg.Go(func() {
+		environments, environmentsErr = app.Store.GetEnvironments(project.Id)
+	})
+	if includeEnvironments {
+		wg.Go(func() {
+			counts, countsErr = app.Store.CountEnvironmentResources(project.Id)
+		})
+	}
+	if includeServices {
+		wg.Go(func() {
+			services, servicesErr = app.Store.GetProjectServices(project.Id, environment)
+		})
+		wg.Go(func() {
+			githubServices, githubServicesErr = app.Store.GetProjectGithubServices(project.Id, environment)
+		})
+		wg.Go(func() {
+			databases, databasesErr = app.Store.GetProjectDatabases(project.Id, environment)
+		})
+	}
+	wg.Wait()
+
+	if err := errors.Join(environmentsErr, countsErr); err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't load the project's environments.", err)
 		return
 	}
+	if environment != "" {
+		found := false
+		for _, env := range environments {
+			if env.Id == environment || env.Name == environment {
+				found = true
+			}
+		}
+		if !found {
+			writeError(w, http.StatusNotFound, msgEnvironmentNotFound, nil)
+			return
+		}
+	}
+	if err := errors.Join(servicesErr, githubServicesErr, databasesErr); err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't load the project's services.", err)
+		return
+	}
+
+	response := ProjectIncludeResponse{ProjectResponse: toProjectResponse(project)}
+	if includeEnvironments {
+		response.Environments = []EnvironmentResponse{}
+		for _, env := range environments {
+			response.Environments = append(response.Environments, toEnvironmentResponse(env, counts[env.Id]))
+		}
+	}
+	if includeServices {
+		serviceResponses := ToServicesResponse(services)
+		githubServiceResponses := ToGithubServicesResponse(githubServices)
+		databaseResponses := app.databasesWithStatus(r.Context(), databases)
+
+		response.Services = []any{}
+		for _, env := range environments {
+			response.Services = append(response.Services, toServiceItems(project.Name, env, serviceResponses, githubServiceResponses, databaseResponses)...)
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func toServiceItems(projectName string, env store.EnvironmentsTable, services []ServiceResponse, githubServices []GithubServiceResponse, databases []DatabaseResponse) []any {
+	items := []any{}
+	for _, service := range services {
+		if service.EnvironmentId == env.Id {
+			items = append(items, DockerServiceItem{Kind: "docker", ProjectName: projectName, EnvironmentName: env.Name, ServiceResponse: service})
+		}
+	}
+	for _, service := range githubServices {
+		if service.EnvironmentId == env.Id {
+			items = append(items, GithubServiceItem{Kind: "github", ProjectName: projectName, EnvironmentName: env.Name, GithubServiceResponse: service})
+		}
+	}
+	for _, database := range databases {
+		if database.EnvironmentId == env.Id {
+			items = append(items, DatabaseItem{Kind: "database", ProjectName: projectName, EnvironmentName: env.Name, DatabaseResponse: database})
+		}
+	}
+	return items
 }
 
 func (app *Application) GetProjects(w http.ResponseWriter, r *http.Request) {

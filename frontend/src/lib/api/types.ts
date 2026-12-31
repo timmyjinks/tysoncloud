@@ -4,6 +4,15 @@ export type Project = {
   preview_base_environment_id?: string; // empty when previews copy production
 };
 
+export type ProjectResources = Project & {
+  environments: Environment[];
+  services: (
+    | (Service & { kind: "docker" })
+    | (GithubService & { kind: "github" })
+    | (Database & { kind: "database" })
+  )[];
+};
+
 export type ProjectCreateRequest = {
   name: string;
 };

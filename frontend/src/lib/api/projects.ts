@@ -1,11 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
-import { loadProjectPart } from "./project-include";
-import type { Project, ProjectCreateRequest, ProjectUpdateRequest } from "./types";
+import { refetchWhileUnsettled } from "./status";
+import type {
+  Project,
+  ProjectCreateRequest,
+  ProjectResources,
+  ProjectUpdateRequest,
+} from "./types";
 
 export const projectKeys = {
   all: ["projects"] as const,
   detail: (id: string) => ["projects", id] as const,
+  resources: (id: string) => ["projects", id, "resources"] as const,
+  resourcesByEnvironment: (id: string, env?: string) =>
+    ["projects", id, "resources", env ?? "production"] as const,
 };
 
 export function useProjects() {
@@ -18,8 +26,21 @@ export function useProjects() {
 export function useProject(id: string) {
   return useQuery({
     queryKey: projectKeys.detail(id),
-    queryFn: () => loadProjectPart(id, "project", () => api.get<Project>(`/projects/${id}`)),
+    queryFn: () => api.get<Project>(`/projects/${id}`),
     enabled: !!id,
+  });
+}
+
+export function useProjectResources(id: string, env?: string) {
+  return useQuery({
+    queryKey: projectKeys.resourcesByEnvironment(id, env),
+    queryFn: () =>
+      api.get<ProjectResources>(
+        `/projects/${id}?include=environments,services&environment=${encodeURIComponent(env ?? "production")}`,
+      ),
+    enabled: !!id,
+    placeholderData: (previous) => (previous?.id === id ? previous : undefined),
+    refetchInterval: (query) => refetchWhileUnsettled(query, query.state.data?.services),
   });
 }
 

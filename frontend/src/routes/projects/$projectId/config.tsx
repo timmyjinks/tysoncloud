@@ -2,8 +2,7 @@ import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useApplyProjectConfig } from "@/lib/api/project-config";
-import { serviceKeys } from "@/lib/api/services";
-import { databaseKeys } from "@/lib/api/databases";
+import { projectKeys } from "@/lib/api/projects";
 import { useCurrentEnvironment } from "@/lib/api/environments";
 import { ApiRequestError, getErrorMessage } from "@/lib/api/client";
 import { FormShell } from "@/components/form-shell";
@@ -63,8 +62,7 @@ function ProjectConfigPage() {
           { environment_id: search.env, content },
           {
             onSuccess: () => {
-              qc.invalidateQueries({ queryKey: serviceKeys.byProject(projectId) });
-              qc.invalidateQueries({ queryKey: databaseKeys.byProject(projectId) });
+              qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) });
               navigate({ to: "/projects/$projectId", params: { projectId }, search });
             },
           },

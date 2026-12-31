@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, environmentQuery } from "./client";
-import { loadServiceList } from "./project-include";
+import { projectKeys } from "./projects";
 import { refetchWhileUnsettled } from "./status";
 import type {
   BulkDeleteResponse,
@@ -76,10 +76,7 @@ export function useGithubRepos(installationId: string) {
 export function useGithubServices(projectId: string, env?: string) {
   return useQuery({
     queryKey: githubKeys.byEnvironment(projectId, env),
-    queryFn: () =>
-      loadServiceList(projectId, env, "github", () =>
-        api.get<GithubService[]>(`/projects/${projectId}/github_services${environmentQuery(env)}`),
-      ),
+    queryFn: () => api.get<GithubService[]>(`/projects/${projectId}/github_services${environmentQuery(env)}`),
     enabled: !!projectId,
     refetchInterval: refetchWhileUnsettled,
   });
@@ -99,7 +96,11 @@ export function useCreateGithubService(projectId: string) {
   return useMutation({
     mutationFn: (body: GithubServiceCreateRequest) =>
       api.post<GithubService>(`/projects/${projectId}/github_services`, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: githubKeys.byProject(projectId) }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: githubKeys.byProject(projectId) }),
+        qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }),
+      ]),
   });
 }
 
@@ -110,6 +111,7 @@ export function useUpdateGithubService(projectId: string, githubServiceId: strin
       api.put<GithubService>(`/projects/${projectId}/github_services/${githubServiceId}`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: githubKeys.byProject(projectId) });
+      qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) });
       qc.invalidateQueries({ queryKey: githubKeys.detail(githubServiceId) });
     },
   });
@@ -120,7 +122,11 @@ export function useDeleteGithubService(projectId: string) {
   return useMutation({
     mutationFn: (githubServiceId: string) =>
       api.delete<void>(`/projects/${projectId}/github_services/${githubServiceId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: githubKeys.byProject(projectId) }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: githubKeys.byProject(projectId) }),
+        qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }),
+      ]),
   });
 }
 
@@ -131,6 +137,7 @@ export function useRedeployGithubService(projectId: string, githubServiceId: str
       api.post<GithubService>(`/projects/${projectId}/github_services/${githubServiceId}/redeploy`, {}),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: githubKeys.byProject(projectId) });
+      qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) });
       qc.invalidateQueries({ queryKey: githubKeys.detail(githubServiceId) });
     },
   });
@@ -141,6 +148,10 @@ export function useDeleteGithubServices(projectId: string) {
   return useMutation({
     mutationFn: (ids: string[]) =>
       api.delete<BulkDeleteResponse>(`/projects/${projectId}/github_services`, { ids }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: githubKeys.byProject(projectId) }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: githubKeys.byProject(projectId) }),
+        qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }),
+      ]),
   });
 }

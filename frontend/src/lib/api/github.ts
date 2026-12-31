@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, environmentQuery } from "./client";
-import { loadResourceList } from "./overview";
+import { loadServiceList } from "./project-include";
 import { refetchWhileUnsettled } from "./status";
 import type {
   BulkDeleteResponse,
@@ -77,7 +77,7 @@ export function useGithubServices(projectId: string, env?: string) {
   return useQuery({
     queryKey: githubKeys.byEnvironment(projectId, env),
     queryFn: () =>
-      loadResourceList(projectId, env, "github_services", () =>
+      loadServiceList(projectId, env, "github", () =>
         api.get<GithubService[]>(`/projects/${projectId}/github_services${environmentQuery(env)}`),
       ),
     enabled: !!projectId,

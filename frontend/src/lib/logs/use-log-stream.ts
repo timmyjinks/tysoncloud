@@ -94,7 +94,7 @@ function useGenericLogStream(wsPath: string, enabled: boolean, deps: unknown[]) 
 }
 
 export function useLogStream(projectId: string, serviceId: string, enabled: boolean) {
-  const wsPath = `/projects/${projectId}/services/${serviceId}/logs`;
+  const wsPath = `/projects/${projectId}/docker_services/${serviceId}/logs`;
   return useGenericLogStream(wsPath, enabled, [projectId, serviceId]);
 }
 

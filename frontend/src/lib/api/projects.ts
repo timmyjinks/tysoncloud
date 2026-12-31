@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
-import { loadProjectPart } from "./overview";
+import { loadProjectPart } from "./project-include";
 import type { Project, ProjectCreateRequest, ProjectUpdateRequest } from "./types";
 
 export const projectKeys = {

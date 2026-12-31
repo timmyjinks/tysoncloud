@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { api } from "./client";
-import { loadProjectPart } from "./overview";
+import { loadProjectPart } from "./project-include";
 import { projectKeys } from "./projects";
 import type {
   Environment,

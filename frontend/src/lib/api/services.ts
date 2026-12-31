@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, environmentQuery } from "./client";
-import { loadResourceList } from "./overview";
+import { loadServiceList } from "./project-include";
 import { refetchWhileUnsettled } from "./status";
 import type { BulkDeleteResponse, Service, ServiceCreateRequest, ServiceUpdateRequest } from "./types";
 
@@ -15,8 +15,8 @@ export function useServices(projectId: string, env?: string) {
   return useQuery({
     queryKey: serviceKeys.byEnvironment(projectId, env),
     queryFn: () =>
-      loadResourceList(projectId, env, "services", () =>
-        api.get<Service[]>(`/projects/${projectId}/services${environmentQuery(env)}`),
+      loadServiceList(projectId, env, "docker", () =>
+        api.get<Service[]>(`/projects/${projectId}/docker_services${environmentQuery(env)}`),
       ),
     enabled: !!projectId,
     refetchInterval: refetchWhileUnsettled,
@@ -26,7 +26,7 @@ export function useServices(projectId: string, env?: string) {
 export function useService(id: string) {
   return useQuery({
     queryKey: serviceKeys.detail(id),
-    queryFn: () => api.get<Service>(`/services/${id}`),
+    queryFn: () => api.get<Service>(`/docker_services/${id}`),
     enabled: !!id,
     refetchInterval: refetchWhileUnsettled,
   });
@@ -36,7 +36,7 @@ export function useCreateService(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: ServiceCreateRequest) =>
-      api.post<void>(`/projects/${projectId}/services`, body),
+      api.post<void>(`/projects/${projectId}/docker_services`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: serviceKeys.byProject(projectId) }),
   });
 }
@@ -45,7 +45,7 @@ export function useUpdateService(projectId: string, serviceId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: ServiceUpdateRequest) =>
-      api.put<void>(`/projects/${projectId}/services/${serviceId}`, body),
+      api.put<void>(`/projects/${projectId}/docker_services/${serviceId}`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: serviceKeys.byProject(projectId) });
       qc.invalidateQueries({ queryKey: serviceKeys.detail(serviceId) });
@@ -57,7 +57,7 @@ export function useDeleteService(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (serviceId: string) =>
-      api.delete<void>(`/projects/${projectId}/services/${serviceId}`),
+      api.delete<void>(`/projects/${projectId}/docker_services/${serviceId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: serviceKeys.byProject(projectId) }),
   });
 }
@@ -66,7 +66,7 @@ export function useDeleteServices(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (serviceIds: string[]) =>
-      api.delete<BulkDeleteResponse>(`/projects/${projectId}/services`, { ids: serviceIds }),
+      api.delete<BulkDeleteResponse>(`/projects/${projectId}/docker_services`, { ids: serviceIds }),
     onSuccess: () => qc.invalidateQueries({ queryKey: serviceKeys.byProject(projectId) }),
   });
 }

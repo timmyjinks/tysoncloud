@@ -171,7 +171,7 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 
 `/docker_services` was `/services` before. Every Docker service route still answers under the old path for older clients, but that path is deprecated.
 
-Databases are returned with a `status` read from the cluster (`running`, `pending`, `failed`, or `unknown` when the cluster can't be reached) and, unless healthy, a `status_reason`. Database logs leave out the SQL of logged statements and redact passwords.
+Databases are returned with a `status` read from the cluster (`running`, `pending`, `failed`, or `unknown` when the cluster can't be reached). Database logs leave out the SQL of logged statements and redact passwords.
 
 A database storage increase is saved, but its existing volume isn't resized: `local-path`, the default StorageClass, can't expand one and doesn't enforce its size.
 

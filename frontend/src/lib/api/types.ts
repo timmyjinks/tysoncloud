@@ -107,7 +107,6 @@ export type Database = {
   internal_domain: string;
   env: Record<string, string>;
   status?: string; // missing from older APIs
-  status_reason?: string;
   created_at: string;
 };
 

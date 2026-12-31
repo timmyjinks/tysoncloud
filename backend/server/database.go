@@ -11,7 +11,6 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/gorilla/mux"
 	"github.com/timmyjinks/tysoncloud/deploy"
-	"github.com/timmyjinks/tysoncloud/kubernetes"
 	"github.com/timmyjinks/tysoncloud/store"
 )
 
@@ -64,8 +63,7 @@ func (app *Application) GetDatabase(w http.ResponseWriter, r *http.Request) {
 		Storage:        database.StorageGB,
 		InternalDomain: database.InternalDomain,
 		Env:            env,
-		Status:         status.Status,
-		StatusReason:   status.Reason,
+		Status:         status,
 		CreatedAt:      database.CreatedAt,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, msgServerError, err)
@@ -98,7 +96,7 @@ func (app *Application) GetDatabases(w http.ResponseWriter, r *http.Request) {
 		}
 		statuses := app.Deploy.DatabaseStatuses(r.Context(), environment.Namespace, names)
 		for i, name := range names {
-			response[i].Status, response[i].StatusReason = statuses[name].Status, statuses[name].Reason
+			response[i].Status = statuses[name]
 		}
 	}
 
@@ -341,7 +339,7 @@ func (app *Application) databasesWithStatus(ctx context.Context, databases []sto
 
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	statuses := map[string]kubernetes.DatabaseStatus{}
+	statuses := map[string]string{}
 	slots := make(chan struct{}, maxStatusReads)
 	for namespace, names := range namesByNamespace {
 		wg.Go(func() {
@@ -360,8 +358,7 @@ func (app *Application) databasesWithStatus(ctx context.Context, databases []sto
 
 	response := ToDatabasesResponse(databases)
 	for i, database := range databases {
-		response[i].Status = statuses[database.ResourceName].Status
-		response[i].StatusReason = statuses[database.ResourceName].Reason
+		response[i].Status = statuses[database.ResourceName]
 	}
 	return response
 }

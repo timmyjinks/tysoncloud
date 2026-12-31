@@ -429,7 +429,7 @@ func TestDatabaseStatuses(t *testing.T) {
 	d := NewDeployService(kubernetes.NewKubernetesServiceWithClients("", fake.NewClientset(), gatewayfake.NewClientset(), dyn))
 
 	got := d.DatabaseStatuses(context.Background(), "proj-1", []string{"db-a"})
-	if got["db-a"] != kubernetes.MissingDatabaseStatus {
+	if got["db-a"] != kubernetes.DatabaseFailed {
 		t.Fatalf("missing cluster = %+v", got)
 	}
 
@@ -437,10 +437,10 @@ func TestDatabaseStatuses(t *testing.T) {
 		return true, nil, errors.New("connection refused")
 	})
 	got = d.DatabaseStatuses(context.Background(), "proj-1", []string{"db-a"})
-	if got["db-a"] != unknownDatabaseStatus {
+	if got["db-a"] != kubernetes.DatabaseUnknown {
 		t.Fatalf("unreachable cluster = %+v", got)
 	}
-	if status := d.DatabaseStatus(context.Background(), Database{Namespace: "proj-1", Name: "db-a"}); status != unknownDatabaseStatus {
-		t.Fatalf("unreachable cluster, single = %+v", status)
+	if status := d.DatabaseStatus(context.Background(), Database{Namespace: "proj-1", Name: "db-a"}); status != kubernetes.DatabaseUnknown {
+		t.Fatalf("unreachable cluster, single = %q", status)
 	}
 }

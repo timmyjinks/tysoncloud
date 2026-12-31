@@ -36,14 +36,14 @@ func TestPostgresStatus(t *testing.T) {
 		name  string
 		phase string
 		ready int
-		want  DatabaseStatus
+		want  string
 	}{
-		{"new", "", 0, DatabaseStatus{DatabasePending, "Waiting for the database to be set up"}},
-		{"setting-up", cnpgv1.PhaseFirstPrimary, 0, DatabaseStatus{DatabasePending, cnpgv1.PhaseFirstPrimary}},
-		{"healthy", cnpgv1.PhaseHealthy, 1, DatabaseStatus{DatabaseRunning, ""}},
-		{"busy", cnpgv1.PhaseApplyingConfiguration, 1, DatabaseStatus{DatabaseRunning, cnpgv1.PhaseApplyingConfiguration}},
-		{"lost", cnpgv1.PhaseHealthy, 0, DatabaseStatus{DatabasePending, "No instance is ready"}},
-		{"broken", cnpgv1.PhaseUnrecoverable, 0, DatabaseStatus{DatabaseFailed, cnpgv1.PhaseUnrecoverable}},
+		{"new", "", 0, DatabasePending},
+		{"setting-up", cnpgv1.PhaseFirstPrimary, 0, DatabasePending},
+		{"healthy", cnpgv1.PhaseHealthy, 1, DatabaseRunning},
+		{"busy", cnpgv1.PhaseApplyingConfiguration, 1, DatabaseRunning},
+		{"lost", cnpgv1.PhaseHealthy, 0, DatabasePending},
+		{"broken", cnpgv1.PhaseUnrecoverable, 0, DatabaseFailed},
 	}
 	svc, _, _, dyn := newTestService(t)
 	for _, tt := range tests {
@@ -57,13 +57,13 @@ func TestPostgresStatus(t *testing.T) {
 	for _, tt := range tests {
 		got, err := svc.GetPostgresStatus(context.Background(), Resource{Namespace: testNS, Name: tt.name})
 		if err != nil || got != tt.want || listed[tt.name] != tt.want {
-			t.Errorf("%s: get = %+v (%v), list = %+v, want %+v", tt.name, got, err, listed[tt.name], tt.want)
+			t.Errorf("%s: get = %q (%v), list = %q, want %q", tt.name, got, err, listed[tt.name], tt.want)
 		}
 	}
 
 	got, err := svc.GetPostgresStatus(context.Background(), Resource{Namespace: testNS, Name: "gone"})
-	if err != nil || got != MissingDatabaseStatus {
-		t.Errorf("missing cluster = %+v, %v", got, err)
+	if err != nil || got != DatabaseFailed {
+		t.Errorf("missing cluster = %q, %v", got, err)
 	}
 }
 

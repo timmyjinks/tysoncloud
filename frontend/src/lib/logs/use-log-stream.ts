@@ -5,6 +5,7 @@ import { getEnv } from "../env";
 const MAX_LINES = 5000;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
+const STABLE_AFTER_MS = 15000;
 
 
 export type LogStreamStatus = "connecting" | "open" | "closed" | "error";
@@ -22,8 +23,6 @@ function useGenericLogStream(wsPath: string, enabled: boolean, deps: unknown[]) 
   const [status, setStatus] = useState<LogStreamStatus>("connecting");
   const remainderRef = useRef("");
   const wsRef = useRef<WebSocket | null>(null);
-  const attemptRef = useRef(0);
-  const stoppedRef = useRef(false);
 
   const clear = useCallback(() => {
     setLines([]);
@@ -34,20 +33,25 @@ function useGenericLogStream(wsPath: string, enabled: boolean, deps: unknown[]) 
   useEffect(() => {
     if (!enabled || !wsPath) return;
 
-    stoppedRef.current = false;
-    let reconnectTimer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    let attempt = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let stableTimer: ReturnType<typeof setTimeout> | undefined;
 
     async function connect() {
       setStatus("connecting");
       const token = await (window as any).Clerk?.session?.getToken();
+      if (stopped) return;
       // Token travels in Sec-WebSocket-Protocol, not the URL, so it never
       // lands in proxy access logs or browser history.
       const ws = new WebSocket(wsUrl(wsPath), token ? ["bearer", token] : undefined);
       wsRef.current = ws;
 
       ws.onopen = () => {
-        attemptRef.current = 0;
         setStatus("open");
+        stableTimer = setTimeout(() => {
+          attempt = 0;
+        }, STABLE_AFTER_MS);
       };
 
       ws.onmessage = (event) => {
@@ -71,10 +75,11 @@ function useGenericLogStream(wsPath: string, enabled: boolean, deps: unknown[]) 
       ws.onerror = () => setStatus("error");
 
       ws.onclose = () => {
-        if (stoppedRef.current) return;
+        clearTimeout(stableTimer);
+        if (stopped) return;
         setStatus("closed");
-        const delay = Math.min(RECONNECT_BASE_MS * 2 ** attemptRef.current, RECONNECT_MAX_MS);
-        attemptRef.current += 1;
+        const delay = Math.min(RECONNECT_BASE_MS * 2 ** attempt, RECONNECT_MAX_MS);
+        attempt += 1;
         reconnectTimer = setTimeout(connect, delay);
       };
     }
@@ -82,8 +87,9 @@ function useGenericLogStream(wsPath: string, enabled: boolean, deps: unknown[]) 
     connect();
 
     return () => {
-      stoppedRef.current = true;
+      stopped = true;
       clearTimeout(reconnectTimer);
+      clearTimeout(stableTimer);
       wsRef.current?.close();
       wsRef.current = null;
     };

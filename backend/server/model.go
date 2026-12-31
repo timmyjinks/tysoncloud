@@ -220,24 +220,24 @@ type ProjectIncludeResponse struct {
 	Services     []any                 `json:"services,omitzero"`
 }
 
-type ServicePlace struct {
+type DockerServiceItem struct {
 	Kind            string `json:"kind"`
 	ProjectName     string `json:"project_name"`
 	EnvironmentName string `json:"environment_name"`
-}
-
-type DockerServiceItem struct {
-	ServicePlace
 	ServiceResponse
 }
 
 type GithubServiceItem struct {
-	ServicePlace
+	Kind            string `json:"kind"`
+	ProjectName     string `json:"project_name"`
+	EnvironmentName string `json:"environment_name"`
 	GithubServiceResponse
 }
 
 type DatabaseItem struct {
-	ServicePlace
+	Kind            string `json:"kind"`
+	ProjectName     string `json:"project_name"`
+	EnvironmentName string `json:"environment_name"`
 	DatabaseResponse
 }
 

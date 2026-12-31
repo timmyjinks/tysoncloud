@@ -326,11 +326,11 @@ func TestIntegrationProjectIncludeFails(t *testing.T) {
 	ts := newTestServer(t)
 	tracer := ts.trace(t, 6)
 	for query, message := range map[string]string{
-		"as project_name":       "Couldn't load the project's environments.",
-		"count(*) as resources": "Couldn't load the project's environments.",
-		servicesQuery:           "Couldn't load the project's services.",
-		githubServicesQuery:     "Couldn't load the project's services.",
-		databasesQuery:          "Couldn't load the project's services.",
+		"order by e.name = 'production' desc": "Couldn't load the project's environments.",
+		"count(*) as resources":               "Couldn't load the project's environments.",
+		servicesQuery:                         "Couldn't load the project's services.",
+		githubServicesQuery:                   "Couldn't load the project's services.",
+		databasesQuery:                        "Couldn't load the project's services.",
 	} {
 		tracer.mu.Lock()
 		tracer.fail = query

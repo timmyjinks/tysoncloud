@@ -241,6 +241,14 @@ type DatabaseItem struct {
 	DatabaseResponse
 }
 
+type OverviewResponse struct {
+	Projects       []ProjectResponse       `json:"projects"`
+	Environments   []EnvironmentResponse   `json:"environments"`
+	Services       []ServiceResponse       `json:"services"`
+	GithubServices []GithubServiceResponse `json:"github_services"`
+	Databases      []DatabaseResponse      `json:"databases"`
+}
+
 type ProjectCreateRequest struct {
 	Name string `json:"name"`
 }

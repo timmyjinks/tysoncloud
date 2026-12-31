@@ -26,6 +26,7 @@ func NewKubernetesService(kubeconfigPath string, clusterIp string) (*KubernetesS
 	if err != nil {
 		return nil, err
 	}
+	config.QPS = -1
 
 	clientset := kubernetes.NewForConfigOrDie(config)
 	gatewayClient := gatewayclient.NewForConfigOrDie(config)

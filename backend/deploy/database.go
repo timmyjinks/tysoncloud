@@ -12,14 +12,9 @@ import (
 // statusTimeout keeps an unreachable cluster from hanging the database pages.
 const statusTimeout = 5 * time.Second
 
-var unknownDatabaseStatus = kubernetes.DatabaseStatus{
-	Status: kubernetes.DatabaseUnknown,
-	Reason: "Couldn't reach the cluster to check the database.",
-}
-
 // DatabaseStatus reads a database's status from the cluster. It doesn't fail:
 // if the cluster can't be read the status is unknown.
-func (d *DeployService) DatabaseStatus(ctx context.Context, database Database) kubernetes.DatabaseStatus {
+func (d *DeployService) DatabaseStatus(ctx context.Context, database Database) string {
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
 
@@ -29,14 +24,14 @@ func (d *DeployService) DatabaseStatus(ctx context.Context, database Database) k
 	})
 	if err != nil {
 		slog.Error("couldn't read database status", "namespace", database.Namespace, "name", database.Name, "err", err)
-		return unknownDatabaseStatus
+		return kubernetes.DatabaseUnknown
 	}
 	return status
 }
 
 // DatabaseStatuses is DatabaseStatus for several databases in one namespace,
 // with one request to the cluster.
-func (d *DeployService) DatabaseStatuses(ctx context.Context, namespace string, names []string) map[string]kubernetes.DatabaseStatus {
+func (d *DeployService) DatabaseStatuses(ctx context.Context, namespace string, names []string) map[string]string {
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
 
@@ -45,14 +40,14 @@ func (d *DeployService) DatabaseStatuses(ctx context.Context, namespace string, 
 		slog.Error("couldn't list database statuses", "namespace", namespace, "err", err)
 	}
 
-	statuses := make(map[string]kubernetes.DatabaseStatus, len(names))
+	statuses := make(map[string]string, len(names))
 	for _, name := range names {
 		status, ok := found[name]
 		switch {
 		case err != nil:
-			status = unknownDatabaseStatus
+			status = kubernetes.DatabaseUnknown
 		case !ok:
-			status = kubernetes.MissingDatabaseStatus
+			status = kubernetes.DatabaseFailed
 		}
 		statuses[name] = status
 	}

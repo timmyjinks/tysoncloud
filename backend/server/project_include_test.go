@@ -351,8 +351,8 @@ func (ts *testServer) checkUnknownDatabases(t *testing.T) {
 			continue
 		}
 		databases++
-		if svc["status"] != kubernetes.DatabaseUnknown || svc["status_reason"] == nil {
-			t.Errorf("%s = %s %q, want unknown with a reason", svc["name"], svc["status"], svc["status_reason"])
+		if svc["status"] != kubernetes.DatabaseUnknown {
+			t.Errorf("%s = %s, want unknown", svc["name"], svc["status"])
 		}
 	}
 	if databases != 4 || len(project.Services) != 10 {

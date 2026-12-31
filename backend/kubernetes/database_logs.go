@@ -128,10 +128,10 @@ func (s *databaseLogStream) diagnose(pods []corev1.Pod) {
 	cluster, err := s.svc.getPostgresCluster(s.ctx, s.resource)
 	switch {
 	case apierrors.IsNotFound(err):
-		s.note("%s", MissingDatabaseStatus.Reason)
+		s.note("The database was never set up. Save it again to retry.")
 	case err != nil:
 		s.note("couldn't read the database's status")
-	case clusterStatus(cluster).Status == DatabaseRunning:
+	case clusterStatus(cluster) == DatabaseRunning:
 		return
 	default:
 		s.note("%s", describeCluster(cluster))

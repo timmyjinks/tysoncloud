@@ -17,15 +17,6 @@ const (
 	DatabaseUnknown = "unknown"
 )
 
-type DatabaseStatus struct {
-	Status string
-	// Reason is empty for a healthy database.
-	Reason string
-}
-
-// MissingDatabaseStatus describes a database that has no CNPG Cluster.
-var MissingDatabaseStatus = DatabaseStatus{DatabaseFailed, "The database was never set up. Save it again to retry."}
-
 // failedPhases are the CNPG phases that don't recover without a change.
 var failedPhases = map[string]bool{
 	cnpgv1.PhaseUnrecoverable:              true,
@@ -40,22 +31,14 @@ var failedPhases = map[string]bool{
 
 // clusterStatus goes by ready instances first: a database that accepts
 // connections is running whatever the operator is doing to it.
-func clusterStatus(cluster cnpgv1.Cluster) DatabaseStatus {
-	phase := cluster.Status.Phase
+func clusterStatus(cluster cnpgv1.Cluster) string {
 	switch {
 	case cluster.Status.ReadyInstances > 0:
-		if phase == cnpgv1.PhaseHealthy {
-			phase = ""
-		}
-		return DatabaseStatus{DatabaseRunning, phase}
-	case failedPhases[phase]:
-		return DatabaseStatus{DatabaseFailed, phase}
-	case phase == "":
-		return DatabaseStatus{DatabasePending, "Waiting for the database to be set up"}
-	case phase == cnpgv1.PhaseHealthy:
-		return DatabaseStatus{DatabasePending, "No instance is ready"}
+		return DatabaseRunning
+	case failedPhases[cluster.Status.Phase]:
+		return DatabaseFailed
 	}
-	return DatabaseStatus{DatabasePending, phase}
+	return DatabasePending
 }
 
 func toCluster(obj *unstructured.Unstructured) (cnpgv1.Cluster, error) {
@@ -72,25 +55,25 @@ func (d *KubernetesService) getPostgresCluster(ctx context.Context, resource Res
 	return toCluster(obj)
 }
 
-func (d *KubernetesService) GetPostgresStatus(ctx context.Context, resource Resource) (DatabaseStatus, error) {
+func (d *KubernetesService) GetPostgresStatus(ctx context.Context, resource Resource) (string, error) {
 	cluster, err := d.getPostgresCluster(ctx, resource)
 	if apierrors.IsNotFound(err) {
-		return MissingDatabaseStatus, nil
+		return DatabaseFailed, nil
 	}
 	if err != nil {
-		return DatabaseStatus{}, err
+		return "", err
 	}
 	return clusterStatus(cluster), nil
 }
 
 // ListPostgresStatuses returns the status of every database in a namespace, by
 // resource name, in one request.
-func (d *KubernetesService) ListPostgresStatuses(ctx context.Context, namespace string) (map[string]DatabaseStatus, error) {
+func (d *KubernetesService) ListPostgresStatuses(ctx context.Context, namespace string) (map[string]string, error) {
 	list, err := d.dynamicClient.Resource(clusterResource).Namespace(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, err
 	}
-	statuses := make(map[string]DatabaseStatus, len(list.Items))
+	statuses := make(map[string]string, len(list.Items))
 	for i := range list.Items {
 		cluster, err := toCluster(&list.Items[i])
 		if err != nil {

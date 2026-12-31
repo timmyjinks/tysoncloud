@@ -460,7 +460,6 @@ function ProjectDetail() {
                   name={resource.data.name}
                   status={resource.data.status}
                   runtime={resource.data.engine}
-                  subtitle={resource.data.status === "running" ? undefined : resource.data.status_reason}
                   size={`${resource.data.storage} GB`}
                   domain={resource.data.internal_domain || "internal"}
                   detailHref={`/projects/${projectId}/databases/${resource.data.id}`}

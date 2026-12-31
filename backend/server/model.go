@@ -34,7 +34,6 @@ type DatabaseResponse struct {
 	InternalDomain string            `json:"internal_domain"`
 	Env            map[string]string `json:"env"`
 	Status         string            `json:"status"`
-	StatusReason   string            `json:"status_reason,omitempty"`
 	CreatedAt      time.Time         `json:"created_at"`
 }
 

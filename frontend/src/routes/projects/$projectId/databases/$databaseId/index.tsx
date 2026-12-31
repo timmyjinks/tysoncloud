@@ -110,7 +110,6 @@ function DatabaseDetail() {
         <ResourceMetaCard
           meta={[
             ...(database.status ? [{ label: "Status", value: database.status, status: true }] : []),
-            ...(database.status_reason ? [{ label: "Status detail", value: database.status_reason }] : []),
             ...(environment ? [{ label: "Environment", value: environment.name, mono: true }] : []),
             { label: "Database ID", value: database.id, mono: true },
             { label: "Engine", value: database.engine, mono: true },

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
@@ -86,6 +87,65 @@ func (app *Application) GetServices(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, msgServerError, err)
 		return
 	}
+}
+
+func (app *Application) GetAllServices(w http.ResponseWriter, r *http.Request) {
+	claims, ok := clerk.SessionClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, msgUnauthorized, nil)
+		return
+	}
+
+	kind := r.URL.Query().Get("kind")
+	switch kind {
+	case "", "docker", "github", "database":
+	default:
+		writeError(w, http.StatusBadRequest, "A service's kind is docker, github or database.", nil)
+		return
+	}
+	environment := r.URL.Query().Get("environment")
+
+	var wg sync.WaitGroup
+	var environments []store.UserEnvironmentsTable
+	var services []store.ServicesTable
+	var githubServices []store.GithubServicesTable
+	var databases []store.DatabasesTable
+	var environmentsErr, servicesErr, githubServicesErr, databasesErr error
+
+	wg.Go(func() {
+		environments, environmentsErr = app.Store.GetUserEnvironments(claims.Subject)
+	})
+	if kind == "" || kind == "docker" {
+		wg.Go(func() {
+			services, servicesErr = app.Store.GetUserServices(claims.Subject, environment)
+		})
+	}
+	if kind == "" || kind == "github" {
+		wg.Go(func() {
+			githubServices, githubServicesErr = app.Store.GetUserGithubServices(claims.Subject, environment)
+		})
+	}
+	if kind == "" || kind == "database" {
+		wg.Go(func() {
+			databases, databasesErr = app.Store.GetUserDatabases(claims.Subject, environment)
+		})
+	}
+	wg.Wait()
+
+	if err := errors.Join(environmentsErr, servicesErr, githubServicesErr, databasesErr); err != nil {
+		writeError(w, http.StatusInternalServerError, "Couldn't load your services.", err)
+		return
+	}
+
+	serviceResponses := ToServicesResponse(services)
+	githubServiceResponses := ToGithubServicesResponse(githubServices)
+	databaseResponses := app.databasesWithStatus(r.Context(), databases)
+
+	items := []any{}
+	for _, env := range environments {
+		items = append(items, toServiceItems(env.ProjectName, env.EnvironmentsTable, serviceResponses, githubServiceResponses, databaseResponses)...)
+	}
+	writeJSON(w, http.StatusOK, items)
 }
 
 func (app *Application) GetServiceLogs(w http.ResponseWriter, r *http.Request) {

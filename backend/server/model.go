@@ -220,6 +220,11 @@ type ProjectIncludeResponse struct {
 	Services     []any                 `json:"services,omitzero"`
 }
 
+type EnvironmentItem struct {
+	EnvironmentResponse
+	ProjectName string `json:"project_name"`
+}
+
 type DockerServiceItem struct {
 	Kind            string `json:"kind"`
 	ProjectName     string `json:"project_name"`
@@ -239,14 +244,6 @@ type DatabaseItem struct {
 	ProjectName     string `json:"project_name"`
 	EnvironmentName string `json:"environment_name"`
 	DatabaseResponse
-}
-
-type OverviewResponse struct {
-	Projects       []ProjectResponse       `json:"projects"`
-	Environments   []EnvironmentResponse   `json:"environments"`
-	Services       []ServiceResponse       `json:"services"`
-	GithubServices []GithubServiceResponse `json:"github_services"`
-	Databases      []DatabaseResponse      `json:"databases"`
 }
 
 type ProjectCreateRequest struct {

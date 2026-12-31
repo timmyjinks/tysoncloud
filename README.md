@@ -147,8 +147,9 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/features` | Options this API supports, for clients to check before using one |
-| GET | `/overview` | Every project you own, with their environments, services, GitHub services and databases, in one request. `?project=<name or id>` and `?environment=<name or id>` leave out everything else, so a name that matches nothing gives empty lists |
 | GET/POST | `/projects` | List / create projects |
+| GET | `/services` | Every Docker service, GitHub service and database you own, in one list, each with its `kind`, project and environment. `?kind=docker`, `github` or `database` and `?environment=<name or id>` narrow it |
+| GET | `/environments` | Every environment you own, previews included, each with its project |
 | GET/PUT/DELETE | `/projects/{project_id}` | Read / update / delete project. `GET` with `?include=environments,services` adds either list to the project; `services` has the Docker services, GitHub services and databases of every environment, told apart by `kind`, or of one with `?environment=<name or id>` |
 | POST | `/projects/{project_id}/config` | Create the services, volumes and databases in a TOML config (creates only; services take `env`, `domain` and `public`) |
 | GET/POST | `/projects/{project_id}/docker_services` | List / create Docker services; `"public": false` leaves out the public domain |

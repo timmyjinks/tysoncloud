@@ -37,6 +37,20 @@ func (s *Store) GetEnvironments(projectId string) ([]EnvironmentsTable, error) {
 		projectId)
 }
 
+type UserEnvironmentsTable struct {
+	EnvironmentsTable
+	ProjectName string `db:"project_name"`
+}
+
+func (s *Store) GetUserEnvironments(userId string) ([]UserEnvironmentsTable, error) {
+	return queryAll[UserEnvironmentsTable](s, `
+		select `+environmentColumns+`, p.name as project_name from environments e
+		join projects p on p.id = e.project_id
+		where p.user_id = $1
+		order by p.created_at desc, p.id, e.name = 'production' desc, e.pr is not null, e.pr desc, e.created_at`,
+		userId)
+}
+
 func (s *Store) GetEnvironment(projectId, id string) (EnvironmentsTable, error) {
 	return queryOne[EnvironmentsTable](s, `
 		select `+environmentColumns+` from environments e
@@ -112,6 +126,31 @@ func (s *Store) CountEnvironmentResources(projectId string) (map[string]int, err
 		where environment_id in (select id from environments where project_id = $1)
 		group by environment_id`,
 		projectId)
+	counts := make(map[string]int, len(rows))
+	for _, row := range rows {
+		counts[row.EnvironmentId] = row.Resources
+	}
+	return counts, err
+}
+
+func (s *Store) CountUserEnvironmentResources(userId string) (map[string]int, error) {
+	type count struct {
+		EnvironmentId string `db:"environment_id"`
+		Resources     int    `db:"resources"`
+	}
+	rows, err := queryAll[count](s, `
+		select environment_id, count(*) as resources from (
+			select environment_id from services
+			union all
+			select environment_id from github_services
+			union all
+			select environment_id from databases
+		) resources
+		join environments e on e.id = environment_id
+		join projects p on p.id = e.project_id
+		where p.user_id = $1
+		group by environment_id`,
+		userId)
 	counts := make(map[string]int, len(rows))
 	for _, row := range rows {
 		counts[row.EnvironmentId] = row.Resources

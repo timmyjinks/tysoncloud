@@ -1,6 +1,10 @@
 package store
 
-import "time"
+import (
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
 
 type ServicesTable struct {
 	Id            string    `json:"id" db:"id"`
@@ -19,11 +23,12 @@ type ServicesTable struct {
 	CreatedAt     time.Time `json:"created_at" db:"created_at"`
 }
 
-const serviceColumns = "s.id, (select project_id from environments where id = s.environment_id) as project_id, s.environment_id, s.namespace, s.name, s.kubernetes_name, s.status, s.public_domain, s.private_domain, s.is_public, s.port, s.image, s.created_at"
+const serviceColumns = "s.id, (select project_id from environments where id = s.environment_id) as project_id, s.environment_id, s.namespace, s.name, s.kubernetes_name, s.status, s.public_domain, s.private_domain, s.is_public, s.port, d.image, s.created_at"
 
 func (s *Store) GetService(id, userId string) (ServicesTable, error) {
 	return queryOne[ServicesTable](s, `
 		select `+serviceColumns+` from services s
+		join docker_services d on d.service_id = s.id
 		join environments e on e.id = s.environment_id
 		join projects p on p.id = e.project_id
 		where s.id = $1 and p.user_id = $2`,
@@ -31,12 +36,17 @@ func (s *Store) GetService(id, userId string) (ServicesTable, error) {
 }
 
 func (s *Store) GetServiceById(id string) (ServicesTable, error) {
-	return queryOne[ServicesTable](s, `select `+serviceColumns+` from services s where s.id = $1`, id)
+	return queryOne[ServicesTable](s, `
+		select `+serviceColumns+` from services s
+		join docker_services d on d.service_id = s.id
+		where s.id = $1`,
+		id)
 }
 
 func (s *Store) GetServices(environmentId string) ([]ServicesTable, error) {
 	return queryAll[ServicesTable](s, `
 		select `+serviceColumns+` from services s
+		join docker_services d on d.service_id = s.id
 		where s.environment_id = $1
 		order by s.created_at desc`,
 		environmentId)
@@ -45,6 +55,7 @@ func (s *Store) GetServices(environmentId string) ([]ServicesTable, error) {
 func (s *Store) GetProjectServices(projectId, environment string) ([]ServicesTable, error) {
 	return queryAll[ServicesTable](s, `
 		select `+serviceColumns+` from services s
+		join docker_services d on d.service_id = s.id
 		join environments e on e.id = s.environment_id
 		where e.project_id = $1 and ($2 = '' or e.name = $2 or e.id::text = $2)
 		order by s.created_at desc`,
@@ -54,6 +65,7 @@ func (s *Store) GetProjectServices(projectId, environment string) ([]ServicesTab
 func (s *Store) GetUserServices(userId, environment string) ([]ServicesTable, error) {
 	return queryAll[ServicesTable](s, `
 		select `+serviceColumns+` from services s
+		join docker_services d on d.service_id = s.id
 		join environments e on e.id = s.environment_id
 		join projects p on p.id = e.project_id
 		where p.user_id = $1 and ($2 = '' or e.name = $2 or e.id::text = $2)
@@ -63,8 +75,8 @@ func (s *Store) GetUserServices(userId, environment string) ([]ServicesTable, er
 
 // CreateService creates it in production when environmentId is empty.
 func (s *Store) CreateService(userId, projectId, environmentId, name, image string, domain *string, port int32, public bool) (ServicesTable, error) {
-	serviceId, err := s.writeService("services", &public, `
-		select id from create_service(
+	serviceId, err := s.writeService(&public, `
+		select create_service(
 			p_project_id => $1, p_user_id => $2, p_name => $3, p_image => $4, p_port => $5, p_domain => $6,
 			p_environment_id => $7
 		)`,
@@ -77,8 +89,8 @@ func (s *Store) CreateService(userId, projectId, environmentId, name, image stri
 
 // UpdateService keeps the current visibility when public is nil.
 func (s *Store) UpdateService(id, userId, name, image string, domain *string, port int32, public *bool) (ServicesTable, error) {
-	serviceId, err := s.writeService("services", public, `
-		select id from update_service(
+	serviceId, err := s.writeService(public, `
+		select update_service(
 			p_id => $1, p_user_id => $2, p_name => $3, p_image => $4, p_port => $5, p_domain => $6
 		)`,
 		id, userId, name, image, port, domain)
@@ -90,7 +102,10 @@ func (s *Store) UpdateService(id, userId, name, image string, domain *string, po
 
 func (s *Store) UpdateServiceStatus(id, userId, status string) (ServicesTable, error) {
 	res, err := queryOne[ServicesTable](s, `
-		select `+serviceColumns+` from update_service_status(p_id => $1, p_user_id => $2, p_status => $3) s`,
+		update services s set status = $3
+		from docker_services d, environments e, projects p
+		where s.id = $1 and d.service_id = s.id and e.id = s.environment_id and p.id = e.project_id and p.user_id = $2
+		returning `+serviceColumns,
 		id, userId, status)
 	if err != nil {
 		return ServicesTable{}, rpcError("update_service_status", err)
@@ -99,22 +114,42 @@ func (s *Store) UpdateServiceStatus(id, userId, status string) (ServicesTable, e
 }
 
 func (s *Store) DeleteService(id, userId string) error {
-	if err := exec(s, `select delete_service(p_id => $1, p_user_id => $2)`, id, userId); err != nil {
+	if err := exec(s, `select delete_service(p_id => $1, p_user_id => $2, p_kind => 'docker')`, id, userId); err != nil {
 		return rpcError("delete_service", err)
 	}
 	return nil
 }
 
 func (s *Store) UpdateServiceStatusById(id, status string) (ServicesTable, error) {
-	return queryOne[ServicesTable](s, `update services s set status = $2 where s.id = $1 returning `+serviceColumns, id, status)
+	return queryOne[ServicesTable](s, `
+		update services s set status = $2
+		from docker_services d
+		where s.id = $1 and d.service_id = s.id
+		returning `+serviceColumns,
+		id, status)
 }
 
 // PromoteService changes only what a promotion does, unlike UpdateService, which
 // also sets the domain.
 func (s *Store) PromoteService(id, image string, port int32) (ServicesTable, error) {
-	return queryOne[ServicesTable](s, `update services s set image = $2, port = $3 where s.id = $1 returning `+serviceColumns, id, image, port)
+	err := pgx.BeginFunc(ctx(), s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx(), `update docker_services set image = $2 where service_id = $1`, id, image); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx(), `update services set port = $2 where id = $1 and kind = 'docker'`, id, port)
+		return err
+	})
+	if err != nil {
+		return ServicesTable{}, err
+	}
+	return s.GetServiceById(id)
 }
 
 func (s *Store) UpdateServicePortById(id string, port int32) (ServicesTable, error) {
-	return queryOne[ServicesTable](s, `update services s set port = $2 where s.id = $1 returning `+serviceColumns, id, port)
+	return queryOne[ServicesTable](s, `
+		update services s set port = $2
+		from docker_services d
+		where s.id = $1 and d.service_id = s.id
+		returning `+serviceColumns,
+		id, port)
 }

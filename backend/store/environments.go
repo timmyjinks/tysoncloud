@@ -116,13 +116,7 @@ func (s *Store) CountEnvironmentResources(projectId string) (map[string]int, err
 		Resources     int    `db:"resources"`
 	}
 	rows, err := queryAll[count](s, `
-		select environment_id, count(*) as resources from (
-			select environment_id from services
-			union all
-			select environment_id from github_services
-			union all
-			select environment_id from databases
-		) resources
+		select environment_id, count(*) as resources from services
 		where environment_id in (select id from environments where project_id = $1)
 		group by environment_id`,
 		projectId)
@@ -139,17 +133,11 @@ func (s *Store) CountUserEnvironmentResources(userId string) (map[string]int, er
 		Resources     int    `db:"resources"`
 	}
 	rows, err := queryAll[count](s, `
-		select environment_id, count(*) as resources from (
-			select environment_id from services
-			union all
-			select environment_id from github_services
-			union all
-			select environment_id from databases
-		) resources
-		join environments e on e.id = environment_id
+		select s.environment_id, count(*) as resources from services s
+		join environments e on e.id = s.environment_id
 		join projects p on p.id = e.project_id
 		where p.user_id = $1
-		group by environment_id`,
+		group by s.environment_id`,
 		userId)
 	counts := make(map[string]int, len(rows))
 	for _, row := range rows {
@@ -181,8 +169,9 @@ func (s *Store) GetPreviewsByRepoPR(repoId int64, pr int) ([]EnvironmentsTable, 
 		join projects p on p.id = e.project_id
 		where e.pr = $2
 		  and exists (
-			select 1 from github_services g
-			join environments base on base.id = g.environment_id
+			select 1 from services s
+			join github_services g on g.service_id = s.id
+			join environments base on base.id = s.environment_id
 			where g.repo_id = $1
 			  and base.project_id = p.id
 			  and (base.id = e.id or `+isPreviewBase("base")+`)
@@ -305,11 +294,22 @@ func (s *Store) GetEnvironmentResources(environmentId string) ([]EnvironmentReso
 // visibility, but keeps its own port.
 func (s *Store) EnsureServiceCopy(ownerId string, src ServicesTable, environmentId string) (ServicesTable, error) {
 	find := func() (ServicesTable, error) {
-		return queryOne[ServicesTable](s, `
-			update services s set is_public = $3, image = $4
-			where s.environment_id = $1 and s.name = $2
-			returning `+serviceColumns,
-			environmentId, src.Name, src.Public, src.Image)
+		var id string
+		err := pgx.BeginFunc(ctx(), s.db, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx(), `
+				update services set is_public = $3
+				where environment_id = $1 and name = $2 and kind = 'docker'
+				returning id`,
+				environmentId, src.Name, src.Public).Scan(&id); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx(), `update docker_services set image = $2 where service_id = $1`, id, src.Image)
+			return err
+		})
+		if err != nil {
+			return ServicesTable{}, err
+		}
+		return s.GetServiceById(id)
 	}
 	if copy, err := find(); !errors.Is(err, pgx.ErrNoRows) {
 		return copy, err
@@ -331,8 +331,9 @@ func (s *Store) EnsureGithubServiceCopy(ownerId string, src GithubServicesTable,
 	}
 	find := func() (GithubServicesTable, error) {
 		return queryOne[GithubServicesTable](s, `
-			update github_services g set is_public = $3
-			where g.environment_id = $1 and g.name = $2
+			update services s set is_public = $3
+			from github_services g
+			where s.environment_id = $1 and s.name = $2 and g.service_id = s.id
 			returning `+githubServiceColumns,
 			environmentId, src.Name, src.Public)
 	}
@@ -353,8 +354,9 @@ func (s *Store) EnsureGithubServiceCopy(ownerId string, src GithubServicesTable,
 func (s *Store) EnsureDatabaseCopy(ownerId string, src DatabasesTable, environmentId string) (DatabasesTable, error) {
 	find := func() (DatabasesTable, error) {
 		return queryOne[DatabasesTable](s, `
-			select `+databaseColumns+` from databases d
-			where d.environment_id = $1 and d.name = $2`,
+			select `+databaseColumns+` from services s
+			join databases d on d.service_id = s.id
+			where s.environment_id = $1 and s.name = $2`,
 			environmentId, src.Name)
 	}
 	if copy, err := find(); !errors.Is(err, pgx.ErrNoRows) {

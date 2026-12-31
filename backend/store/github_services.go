@@ -23,41 +23,45 @@ type GithubServicesTable struct {
 	CreatedAt          time.Time `json:"created_at" db:"created_at"`
 }
 
-const githubServiceColumns = "g.id, (select project_id from environments where id = g.environment_id) as project_id, g.environment_id, g.namespace, coalesce(g.github_connection_id::text, '') as github_connection_id, g.repo_id, g.repo_name, g.name, g.kubernetes_name, g.status, g.public_domain, g.private_domain, g.is_public, g.port, g.root_dir, g.branch, coalesce(g.commit_sha, '') as commit_sha, g.created_at"
+const githubServiceColumns = "s.id, (select project_id from environments where id = s.environment_id) as project_id, s.environment_id, s.namespace, coalesce(g.github_connection_id::text, '') as github_connection_id, g.repo_id, g.repo_name, s.name, s.kubernetes_name, s.status, s.public_domain, s.private_domain, s.is_public, s.port, g.root_dir, g.branch, coalesce(g.commit_sha, '') as commit_sha, s.created_at"
 
 func (s *Store) GetGithubService(id, userId string) (GithubServicesTable, error) {
 	return queryOne[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from github_services g
-		join environments e on e.id = g.environment_id
+		select `+githubServiceColumns+` from services s
+		join github_services g on g.service_id = s.id
+		join environments e on e.id = s.environment_id
 		join projects p on p.id = e.project_id
-		where g.id = $1 and p.user_id = $2`,
+		where s.id = $1 and p.user_id = $2`,
 		id, userId)
 }
 
 func (s *Store) GetGithubServices(environmentId string) ([]GithubServicesTable, error) {
 	return queryAll[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from github_services g
-		where g.environment_id = $1
-		order by g.created_at desc`,
+		select `+githubServiceColumns+` from services s
+		join github_services g on g.service_id = s.id
+		where s.environment_id = $1
+		order by s.created_at desc`,
 		environmentId)
 }
 
 func (s *Store) GetProjectGithubServices(projectId, environment string) ([]GithubServicesTable, error) {
 	return queryAll[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from github_services g
-		join environments e on e.id = g.environment_id
+		select `+githubServiceColumns+` from services s
+		join github_services g on g.service_id = s.id
+		join environments e on e.id = s.environment_id
 		where e.project_id = $1 and ($2 = '' or e.name = $2 or e.id::text = $2)
-		order by g.created_at desc`,
+		order by s.created_at desc`,
 		projectId, environment)
 }
 
 func (s *Store) GetUserGithubServices(userId, environment string) ([]GithubServicesTable, error) {
 	return queryAll[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from github_services g
-		join environments e on e.id = g.environment_id
+		select `+githubServiceColumns+` from services s
+		join github_services g on g.service_id = s.id
+		join environments e on e.id = s.environment_id
 		join projects p on p.id = e.project_id
 		where p.user_id = $1 and ($2 = '' or e.name = $2 or e.id::text = $2)
-		order by g.created_at desc`,
+		order by s.created_at desc`,
 		userId, environment)
 }
 
@@ -65,8 +69,9 @@ func (s *Store) GetUserGithubServices(userId, environment string) ([]GithubServi
 // deploy, which are all but the ones in previews.
 func (s *Store) GetPushServicesByRepoId(repoId int64) ([]GithubServicesTable, error) {
 	return queryAll[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from github_services g
-		join environments e on e.id = g.environment_id
+		select `+githubServiceColumns+` from services s
+		join github_services g on g.service_id = s.id
+		join environments e on e.id = s.environment_id
 		where g.repo_id = $1 and e.pr is null`,
 		repoId)
 }
@@ -76,8 +81,9 @@ func (s *Store) GetPushServicesByRepoId(repoId int64) ([]GithubServicesTable, er
 // previews copy.
 func (s *Store) GetPreviewSourcesByRepoId(repoId int64) ([]GithubServicesTable, error) {
 	return queryAll[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from github_services g
-		join environments e on e.id = g.environment_id
+		select `+githubServiceColumns+` from services s
+		join github_services g on g.service_id = s.id
+		join environments e on e.id = s.environment_id
 		join projects p on p.id = e.project_id
 		where g.repo_id = $1 and `+isPreviewBase("e"),
 		repoId)
@@ -87,17 +93,18 @@ func (s *Store) GetPreviewSourcesByRepoId(repoId int64) ([]GithubServicesTable, 
 // of a pull request.
 func (s *Store) GetPreviewServicesByRepoPR(repoId int64, pr int) ([]GithubServicesTable, error) {
 	return queryAll[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from github_services g
-		join environments e on e.id = g.environment_id
+		select `+githubServiceColumns+` from services s
+		join github_services g on g.service_id = s.id
+		join environments e on e.id = s.environment_id
 		where g.repo_id = $1 and e.pr = $2
-		order by g.created_at`,
+		order by s.created_at`,
 		repoId, pr)
 }
 
 // CreateGithubService creates it in production when environmentId is empty.
 func (s *Store) CreateGithubService(userId, projectId, environmentId, name, githubConnectionId, repo string, repoId int64, rootDir string, branch string, domain *string, port int32, public bool) (GithubServicesTable, error) {
-	serviceId, err := s.writeService("github_services", &public, `
-		select id from create_github_service(
+	serviceId, err := s.writeService(&public, `
+		select create_github_service(
 			p_project_id => $1, p_github_connection_id => $2, p_repo_id => $3, p_user_id => $4, p_repo_name => $5,
 			p_name => $6, p_root_dir => $7, p_branch => $8, p_domain => $9, p_port => $10,
 			p_environment_id => $11
@@ -111,8 +118,8 @@ func (s *Store) CreateGithubService(userId, projectId, environmentId, name, gith
 
 // UpdateGithubService keeps the current visibility when public is nil.
 func (s *Store) UpdateGithubService(id, userId, name string, domain *string, port int32, branch *string, public *bool) (GithubServicesTable, error) {
-	serviceId, err := s.writeService("github_services", public, `
-		select id from update_github_service(
+	serviceId, err := s.writeService(public, `
+		select update_github_service(
 			p_id => $1, p_user_id => $2, p_name => $3, p_port => $4, p_public_domain => $5, p_branch => $6
 		)`,
 		id, userId, name, port, domain, branch)
@@ -124,10 +131,9 @@ func (s *Store) UpdateGithubService(id, userId, name string, domain *string, por
 
 func (s *Store) UpdateGithubServiceStatus(id, userId, status string) (GithubServicesTable, error) {
 	res, err := queryOne[GithubServicesTable](s, `
-		update github_services g set status = $3
-		from environments e
-		join projects p on p.id = e.project_id
-		where g.id = $1 and e.id = g.environment_id and p.user_id = $2
+		update services s set status = $3
+		from github_services g, environments e, projects p
+		where s.id = $1 and g.service_id = s.id and e.id = s.environment_id and p.id = e.project_id and p.user_id = $2
 		returning `+githubServiceColumns,
 		id, userId, status)
 	if err != nil {
@@ -138,7 +144,10 @@ func (s *Store) UpdateGithubServiceStatus(id, userId, status string) (GithubServ
 
 func (s *Store) UpdateGithubServiceStatusById(id, status string) (GithubServicesTable, error) {
 	res, err := queryOne[GithubServicesTable](s, `
-		select `+githubServiceColumns+` from update_github_service_status(p_id => $1, p_status => $2) g`,
+		update services s set status = $2
+		from github_services g
+		where s.id = $1 and g.service_id = s.id
+		returning `+githubServiceColumns,
 		id, status)
 	if err != nil {
 		return GithubServicesTable{}, rpcError("update_github_service_status", err)
@@ -150,8 +159,9 @@ func (s *Store) RelinkGithubServices(userId, connectionId string) error {
 	return exec(s, `
 		update github_services set github_connection_id = $2
 		where github_connection_id is null
-		  and environment_id in (
-			select e.id from environments e
+		  and service_id in (
+			select s.id from services s
+			join environments e on e.id = s.environment_id
 			join projects p on p.id = e.project_id
 			where p.user_id = $1
 		  )`,
@@ -159,21 +169,30 @@ func (s *Store) RelinkGithubServices(userId, connectionId string) error {
 }
 
 func (s *Store) DeleteGithubService(id, userId string) error {
-	if err := exec(s, `select delete_github_service(p_id => $1, p_user_id => $2)`, id, userId); err != nil {
-		return rpcError("delete_github_service", err)
+	if err := exec(s, `select delete_service(p_id => $1, p_user_id => $2, p_kind => 'github')`, id, userId); err != nil {
+		return rpcError("delete_service", err)
 	}
 	return nil
 }
 
 func (s *Store) GetGithubServiceById(id string) (GithubServicesTable, error) {
-	return queryOne[GithubServicesTable](s, `select `+githubServiceColumns+` from github_services g where g.id = $1`, id)
+	return queryOne[GithubServicesTable](s, `
+		select `+githubServiceColumns+` from services s
+		join github_services g on g.service_id = s.id
+		where s.id = $1`,
+		id)
 }
 
 func (s *Store) UpdateGithubServicePortById(id string, port int32) (GithubServicesTable, error) {
-	return queryOne[GithubServicesTable](s, `update github_services g set port = $2 where g.id = $1 returning `+githubServiceColumns, id, port)
+	return queryOne[GithubServicesTable](s, `
+		update services s set port = $2
+		from github_services g
+		where s.id = $1 and g.service_id = s.id
+		returning `+githubServiceColumns,
+		id, port)
 }
 
 // SetGithubServiceCommit records what a deploy put in place.
 func (s *Store) SetGithubServiceCommit(id, commit string) error {
-	return exec(s, `update github_services set commit_sha = $2 where id = $1`, id, nullable(commit))
+	return exec(s, `update github_services set commit_sha = $2 where service_id = $1`, id, nullable(commit))
 }

@@ -40,8 +40,6 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}", projectOwned(s.UpdateProject)).Methods("PUT")
 	r.Handle("/projects/{project_id}", projectOwned(s.DeleteProject)).Methods("DELETE")
 
-	r.Handle("/projects/{project_id}/overview", projectOwned(s.GetProjectOverview)).Methods("GET")
-
 	r.Handle("/projects/{project_id}/environments", projectOwned(s.GetEnvironments)).Methods("GET")
 	r.Handle("/projects/{project_id}/environments", projectOwnedBuild(s.CreateEnvironment)).Methods("POST")
 	r.Handle("/projects/{project_id}/environments/{environment_id}", projectOwned(s.GetEnvironment)).Methods("GET")

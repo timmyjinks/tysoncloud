@@ -148,8 +148,7 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 |--------|------|-------------|
 | GET | `/features` | Options this API supports, for clients to check before using one |
 | GET/POST | `/projects` | List / create projects |
-| GET/PUT/DELETE | `/projects/{project_id}` | Read / update / delete project |
-| GET | `/projects/{project_id}/overview` | The project, its environments, and the services, GitHub services and databases of one environment (`?environment=<id>`, production by default), each as its own endpoint returns it |
+| GET/PUT/DELETE | `/projects/{project_id}` | Read / update / delete project. `GET` with `?include=environments,services` adds either list to the project; `services` has the Docker services, GitHub services and databases of every environment, told apart by `kind`, or of one with `?environment=<name or id>` |
 | POST | `/projects/{project_id}/config` | Create the services, volumes and databases in a TOML config (creates only; services take `env`, `domain` and `public`) |
 | GET/POST | `/projects/{project_id}/services` | List / create services; `"public": false` leaves out the public domain |
 | GET/PUT/DELETE | `/projects/{project_id}/services/{service_id}` | Service CRUD |

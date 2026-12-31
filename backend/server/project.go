@@ -21,32 +21,6 @@ import (
 	"github.com/timmyjinks/tysoncloud/util"
 )
 
-func (app *Application) GetProject(w http.ResponseWriter, r *http.Request) {
-	projectId := mux.Vars(r)["project_id"]
-	if projectId == "" {
-		writeError(w, http.StatusBadRequest, "A project ID is required.", nil)
-		return
-	}
-
-	claims, ok := clerk.SessionClaimsFromContext(r.Context())
-	if !ok {
-		writeError(w, http.StatusUnauthorized, msgUnauthorized, nil)
-		return
-	}
-
-	project, err := app.Store.GetProject(projectId, claims.Subject)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "We couldn't find that project.", err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(toProjectResponse(project)); err != nil {
-		writeError(w, http.StatusInternalServerError, msgServerError, err)
-		return
-	}
-}
-
 func (app *Application) GetProjects(w http.ResponseWriter, r *http.Request) {
 	claims, ok := clerk.SessionClaimsFromContext(r.Context())
 	if !ok {

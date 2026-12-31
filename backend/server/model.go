@@ -214,12 +214,31 @@ type ProjectResponse struct {
 	PreviewBaseEnvironmentId string `json:"preview_base_environment_id"`
 }
 
-type ProjectOverviewResponse struct {
-	Project        ProjectResponse         `json:"project"`
-	Environments   []EnvironmentResponse   `json:"environments"`
-	Services       []ServiceResponse       `json:"services"`
-	GithubServices []GithubServiceResponse `json:"github_services"`
-	Databases      []DatabaseResponse      `json:"databases"`
+type ProjectIncludeResponse struct {
+	ProjectResponse
+	Environments []EnvironmentResponse `json:"environments,omitzero"`
+	Services     []any                 `json:"services,omitzero"`
+}
+
+type ServicePlace struct {
+	Kind            string `json:"kind"`
+	ProjectName     string `json:"project_name"`
+	EnvironmentName string `json:"environment_name"`
+}
+
+type DockerServiceItem struct {
+	ServicePlace
+	ServiceResponse
+}
+
+type GithubServiceItem struct {
+	ServicePlace
+	GithubServiceResponse
+}
+
+type DatabaseItem struct {
+	ServicePlace
+	DatabaseResponse
 }
 
 type ProjectCreateRequest struct {

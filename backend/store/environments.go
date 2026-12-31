@@ -23,6 +23,8 @@ type EnvironmentsTable struct {
 
 const environmentColumns = "e.id, e.project_id, e.name, e.namespace, e.pr, e.created_at"
 
+const environmentOrder = "e.name = 'production' desc, e.pr is not null, e.pr desc, e.created_at"
+
 func (e EnvironmentsTable) IsProduction() bool { return e.Name == ProductionEnvironment }
 
 func (e EnvironmentsTable) IsPreview() bool { return e.Pr != nil }
@@ -33,7 +35,7 @@ func (s *Store) GetEnvironments(projectId string) ([]EnvironmentsTable, error) {
 	return queryAll[EnvironmentsTable](s, `
 		select `+environmentColumns+` from environments e
 		where e.project_id = $1
-		order by e.name = 'production' desc, e.pr is not null, e.pr desc, e.created_at`,
+		order by `+environmentOrder,
 		projectId)
 }
 

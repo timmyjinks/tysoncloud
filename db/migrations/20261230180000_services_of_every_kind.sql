@@ -45,7 +45,6 @@ drop function public.delete_database(uuid, text);
 alter table public.services
   add column kind text not null default 'docker',
   add column public_domain text,
-  add column status_reason text not null default '',
   drop constraint services_environment_id_name_key,
   drop constraint services_status_check,
   drop column resource_name;

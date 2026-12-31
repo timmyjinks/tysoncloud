@@ -60,7 +60,11 @@ export function useCreateEnvironment(projectId: string) {
   return useMutation({
     mutationFn: (body: EnvironmentCreateRequest) =>
       api.post<Environment>(`/projects/${projectId}/environments`, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: environmentKeys.byProject(projectId) }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: environmentKeys.byProject(projectId) }),
+        qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }),
+      ]),
   });
 }
 
@@ -69,7 +73,11 @@ export function useRenameEnvironment(projectId: string) {
   return useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) =>
       api.put<Environment>(`/projects/${projectId}/environments/${id}`, { name }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: environmentKeys.byProject(projectId) }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: environmentKeys.byProject(projectId) }),
+        qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }),
+      ]),
   });
 }
 
@@ -103,10 +111,13 @@ export function usePromote(projectId: string, environmentId: string) {
       ),
     onSuccess: () =>
       Promise.all(
-        ["services", "github_services", "databases"].flatMap((type) => [
-          qc.invalidateQueries({ queryKey: ["projects", projectId, type] }),
-          qc.invalidateQueries({ queryKey: [type] }),
-        ]),
+        [
+          projectKeys.resources(projectId),
+          ["projects", projectId, "github_services"],
+          ["services"],
+          ["github_services"],
+          ["databases"],
+        ].map((queryKey) => qc.invalidateQueries({ queryKey })),
       ),
   });
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, environmentQuery } from "./client";
+import { api } from "./client";
+import { projectKeys } from "./projects";
 import { refetchWhileUnsettled } from "./status";
 import type {
   BulkDeleteResponse,
@@ -10,20 +11,8 @@ import type {
 } from "./types";
 
 export const databaseKeys = {
-  byProject: (projectId: string) => ["projects", projectId, "databases"] as const,
-  byEnvironment: (projectId: string, env?: string) =>
-    ["projects", projectId, "databases", env ?? "production"] as const,
   detail: (id: string) => ["databases", id] as const,
 };
-
-export function useDatabases(projectId: string, env?: string) {
-  return useQuery({
-    queryKey: databaseKeys.byEnvironment(projectId, env),
-    queryFn: () => api.get<Database[]>(`/projects/${projectId}/databases${environmentQuery(env)}`),
-    enabled: !!projectId,
-    refetchInterval: refetchWhileUnsettled,
-  });
-}
 
 export function useDatabase(id: string) {
   return useQuery({
@@ -48,7 +37,7 @@ export function useCreateDatabase(projectId: string) {
   return useMutation({
     mutationFn: (body: DatabaseCreateRequest) =>
       api.post<void>(`/projects/${projectId}/databases`, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: databaseKeys.byProject(projectId) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }),
   });
 }
 
@@ -58,7 +47,7 @@ export function useUpdateDatabase(projectId: string, databaseId: string) {
     mutationFn: (body: DatabaseUpdateRequest) =>
       api.put<void>(`/projects/${projectId}/databases/${databaseId}`, body),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: databaseKeys.byProject(projectId) });
+      qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) });
       qc.invalidateQueries({ queryKey: databaseKeys.detail(databaseId) });
     },
   });
@@ -69,7 +58,7 @@ export function useDeleteDatabase(projectId: string) {
   return useMutation({
     mutationFn: (databaseId: string) =>
       api.delete<void>(`/projects/${projectId}/databases/${databaseId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: databaseKeys.byProject(projectId) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }),
   });
 }
 
@@ -78,6 +67,6 @@ export function useDeleteDatabases(projectId: string) {
   return useMutation({
     mutationFn: (databaseIds: string[]) =>
       api.delete<BulkDeleteResponse>(`/projects/${projectId}/databases`, { ids: databaseIds }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: databaseKeys.byProject(projectId) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: projectKeys.resources(projectId) }),
   });
 }

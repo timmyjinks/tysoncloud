@@ -18,8 +18,11 @@ const SLOW_AFTER = 2 * 60_000;
 
 const waitingSinceByQuery = new WeakMap<StatusQuery, Map<string, number>>();
 
-export function refetchWhileUnsettled(query: StatusQuery): number | false {
-  const { data, dataUpdatedAt, isInvalidated, status } = query.state;
+export function refetchWhileUnsettled(
+  query: StatusQuery,
+  data = query.state.data,
+): number | false {
+  const { dataUpdatedAt, isInvalidated, status } = query.state;
   const items = Array.isArray(data) ? data : data ? [data] : [];
 
   const changedByUser = isInvalidated && status !== "error";

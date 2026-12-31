@@ -12,16 +12,12 @@ import {
   Server,
   Trash2,
 } from "lucide-react";
-import { useProject } from "@/lib/api/projects";
-import { useDeleteService, useDeleteServices, useServices } from "@/lib/api/services";
-import { useDatabases, useDeleteDatabase, useDeleteDatabases } from "@/lib/api/databases";
-import {
-  useDeleteGithubService,
-  useDeleteGithubServices,
-  useGithubServices,
-} from "@/lib/api/github";
-import { environmentSearch, isPreview, isProduction, useCurrentEnvironment } from "@/lib/api/environments";
-import { getErrorMessage } from "@/lib/api/client";
+import { useProjectResources } from "@/lib/api/projects";
+import { useDeleteService, useDeleteServices } from "@/lib/api/services";
+import { useDeleteDatabase, useDeleteDatabases } from "@/lib/api/databases";
+import { useDeleteGithubService, useDeleteGithubServices } from "@/lib/api/github";
+import { environmentSearch, isPreview, isProduction } from "@/lib/api/environments";
+import { ApiRequestError, getErrorMessage } from "@/lib/api/client";
 import { NewEnvironmentDialog } from "@/components/new-environment-dialog";
 import { ResourceRow } from "@/components/resource-row";
 import { ResourceStatusBar } from "@/components/resource-status-bar";
@@ -49,36 +45,19 @@ type Resource =
 function ProjectDetail() {
   const { projectId } = Route.useParams();
   const navigate = useNavigate();
-  const { data: project } = useProject(projectId);
-  const {
-    data: environments,
-    env,
-    environment,
-    error: environmentsError,
-    refetch: refetchEnvironments,
-  } = useCurrentEnvironment(projectId);
+  const { env } = Route.useSearch();
+  const { data: project, isPending, isPlaceholderData, error, refetch } = useProjectResources(projectId, env);
   const search = { env };
+  const environments = project?.environments;
+  const environment = environments?.find((e) => (env ? e.id === env : isProduction(e)));
   const preview = isPreview(environment);
   // Such as a preview whose pull request was closed.
-  const isGone = !!environments && !environment;
-  const {
-    data: services,
-    isLoading: servicesLoading,
-    error: servicesError,
-    refetch: refetchServices,
-  } = useServices(projectId, env);
-  const {
-    data: databases,
-    isLoading: databasesLoading,
-    error: databasesError,
-    refetch: refetchDatabases,
-  } = useDatabases(projectId, env);
-  const {
-    data: githubServices,
-    isLoading: githubServicesLoading,
-    error: githubServicesError,
-    refetch: refetchGithubServices,
-  } = useGithubServices(projectId, env);
+  const isGone = !!env && error instanceof ApiRequestError && error.status === 404;
+  const isLoading = isPending || isPlaceholderData;
+  const items = isPlaceholderData ? undefined : project?.services;
+  const services = useMemo(() => items?.filter((s) => s.kind === "docker"), [items]);
+  const databases = useMemo(() => items?.filter((s) => s.kind === "database"), [items]);
+  const githubServices = useMemo(() => items?.filter((s) => s.kind === "github"), [items]);
 
   const deleteService = useDeleteService(projectId);
   const deleteDatabase = useDeleteDatabase(projectId);
@@ -94,8 +73,6 @@ function ProjectDetail() {
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [creatingEnvironment, setCreatingEnvironment] = useState(false);
   useEffect(() => setSelectedIds(new Set()), [env]);
-
-  const isLoading = servicesLoading || databasesLoading || githubServicesLoading;
 
   const resources = useMemo<Resource[]>(() => {
     const items: Resource[] = [
@@ -358,11 +335,11 @@ function ProjectDetail() {
         </div>
       </div>
 
-      {environmentsError && (
+      {error && !isGone && (
         <ErrorBanner
           className="mb-4"
-          message={getErrorMessage(environmentsError)}
-          onRetry={() => refetchEnvironments()}
+          message={getErrorMessage(error)}
+          onRetry={() => refetch()}
           retryLabel="Retry"
         />
       )}
@@ -400,38 +377,11 @@ function ProjectDetail() {
         </div>
       )}
 
-      {!isGone && isLoading && (
+      {isLoading && (
         <p className="text-base text-[var(--color-text-faint)]">loading resources…</p>
       )}
 
-      {!isGone && servicesError && (
-        <ErrorBanner
-          className="mb-4"
-          message={getErrorMessage(servicesError)}
-          onRetry={() => refetchServices()}
-          retryLabel="Retry"
-        />
-      )}
-
-      {!isGone && databasesError && (
-        <ErrorBanner
-          className="mb-4"
-          message={getErrorMessage(databasesError)}
-          onRetry={() => refetchDatabases()}
-          retryLabel="Retry"
-        />
-      )}
-
-      {!isGone && githubServicesError && (
-        <ErrorBanner
-          className="mb-4"
-          message={getErrorMessage(githubServicesError)}
-          onRetry={() => refetchGithubServices()}
-          retryLabel="Retry"
-        />
-      )}
-
-      {!isGone && !isLoading && !servicesError && !databasesError && !githubServicesError && resources.length === 0 && (
+      {!isLoading && !error && resources.length === 0 && (
         <div className="rounded-lg border border-dashed border-[var(--color-border-strong)] p-16 text-center text-base text-[var(--color-text-muted)]">
           Nothing deployed yet — spin up a service or provision a database to get started.
         </div>

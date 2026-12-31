@@ -48,15 +48,22 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/environments/{environment_id}/promotion", projectOwned(s.GetPromotion)).Methods("GET")
 	r.Handle("/projects/{project_id}/environments/{environment_id}/promotion", projectOwnedBuild(s.Promote)).Methods("POST")
 
-	r.Handle("/services/{service_id}", authed(s.GetService)).Methods("GET")
-	r.Handle("/projects/{project_id}/services", projectOwned(s.GetServices)).Methods("GET")
-	r.Handle("/projects/{project_id}/services", projectOwned(s.DeleteServices)).Methods("DELETE")
-	r.HandleFunc("/projects/{project_id}/services/{service_id}/logs", s.GetServiceLogs).Methods("GET")
-	r.Handle("/projects/{project_id}/services", projectOwned(s.CreateService)).Methods("POST")
-	r.Handle("/projects/{project_id}/services/{service_id}", projectOwned(s.UpdateService)).Methods("PUT")
-	r.Handle("/projects/{project_id}/services/{service_id}", projectOwned(s.DeleteService)).Methods("DELETE")
-	r.Handle("/projects/{project_id}/services/{service_id}/proxy", projectSocket(s.ProxyService)).Methods("GET")
-	r.Handle("/projects/{project_id}/services/{service_id}/shell", projectSocket(s.ServiceShell)).Methods("GET")
+	for _, docker := range []string{"docker_services", "services"} {
+		r.Handle("/"+docker+"/{service_id}", authed(s.GetService)).Methods("GET")
+		r.Handle("/"+docker+"/{service_id}/volumes", authed(s.GetVolume)).Methods("GET")
+
+		inProject := "/projects/{project_id}/" + docker
+		r.Handle(inProject, projectOwned(s.GetServices)).Methods("GET")
+		r.Handle(inProject, projectOwned(s.CreateService)).Methods("POST")
+		r.Handle(inProject, projectOwned(s.DeleteServices)).Methods("DELETE")
+		r.Handle(inProject+"/{service_id}", projectOwned(s.UpdateService)).Methods("PUT")
+		r.Handle(inProject+"/{service_id}", projectOwned(s.DeleteService)).Methods("DELETE")
+		r.HandleFunc(inProject+"/{service_id}/logs", s.GetServiceLogs).Methods("GET")
+		r.Handle(inProject+"/{service_id}/proxy", projectSocket(s.ProxyService)).Methods("GET")
+		r.Handle(inProject+"/{service_id}/shell", projectSocket(s.ServiceShell)).Methods("GET")
+		r.Handle(inProject+"/{service_id}/volumes", projectOwned(s.CreateVolume)).Methods("POST")
+		r.Handle(inProject+"/{service_id}/volumes", projectOwned(s.DeleteVolume)).Methods("DELETE")
+	}
 
 	r.Handle("/github_services/{github_service_id}", authed(s.GetGithubService)).Methods("GET")
 	r.Handle("/projects/{project_id}/github_services", projectOwned(s.GetGithubServices)).Methods("GET")
@@ -74,10 +81,6 @@ func (s *Application) registerRoutes(
 	r.Handle("/projects/{project_id}/preview_environments/{preview_environment_id}/services/{source_service_id}", projectOwned(s.UpdatePreviewEnvironmentService)).Methods("PUT")
 	r.Handle("/projects/{project_id}/preview_environments/{preview_environment_id}/services/{source_service_id}", projectOwned(s.DeletePreviewEnvironmentService)).Methods("DELETE")
 	r.HandleFunc("/projects/{project_id}/preview_environments/{preview_environment_id}/services/{source_service_id}/logs", s.GetPreviewEnvironmentServiceLogs).Methods("GET")
-
-	r.Handle("/services/{service_id}/volumes", authed(s.GetVolume)).Methods("GET")
-	r.Handle("/projects/{project_id}/services/{service_id}/volumes", projectOwned(s.CreateVolume)).Methods("POST")
-	r.Handle("/projects/{project_id}/services/{service_id}/volumes", projectOwned(s.DeleteVolume)).Methods("DELETE")
 
 	r.Handle("/databases/{database_id}", authed(s.GetDatabase)).Methods("GET")
 	r.Handle("/databases/{database_id}/usage", authed(s.GetDatabaseUsage)).Methods("GET")

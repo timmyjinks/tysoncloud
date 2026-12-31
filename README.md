@@ -150,15 +150,15 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 | GET/POST | `/projects` | List / create projects |
 | GET/PUT/DELETE | `/projects/{project_id}` | Read / update / delete project. `GET` with `?include=environments,services` adds either list to the project; `services` has the Docker services, GitHub services and databases of every environment, told apart by `kind`, or of one with `?environment=<name or id>` |
 | POST | `/projects/{project_id}/config` | Create the services, volumes and databases in a TOML config (creates only; services take `env`, `domain` and `public`) |
-| GET/POST | `/projects/{project_id}/services` | List / create services; `"public": false` leaves out the public domain |
-| GET/PUT/DELETE | `/projects/{project_id}/services/{service_id}` | Service CRUD |
-| GET | `/services/{service_id}` | Get service |
-| DELETE | `/projects/{project_id}/services` | Bulk delete services |
-| GET | `/projects/{project_id}/services/{service_id}/logs` | WebSocket build or container logs, with the reason when the container is down (also under `github_services` and preview environment services); `?previous=true` sends the output from before the last stop |
-| GET | `/projects/{project_id}/services/{service_id}/proxy` | WebSocket tunnel to the service's port (also under `github_services`) |
-| GET | `/projects/{project_id}/services/{service_id}/shell` | WebSocket shell in the running container (also under `github_services`) |
-| GET | `/services/{service_id}/volumes` | Get volume |
-| POST/DELETE | `/projects/{project_id}/services/{service_id}/volumes` | Create / delete volume |
+| GET/POST | `/projects/{project_id}/docker_services` | List / create Docker services; `"public": false` leaves out the public domain |
+| PUT/DELETE | `/projects/{project_id}/docker_services/{service_id}` | Update / delete Docker service |
+| GET | `/docker_services/{service_id}` | Get Docker service |
+| DELETE | `/projects/{project_id}/docker_services` | Bulk delete Docker services |
+| GET | `/projects/{project_id}/docker_services/{service_id}/logs` | WebSocket build or container logs, with the reason when the container is down (also under `github_services` and preview environment services); `?previous=true` sends the output from before the last stop |
+| GET | `/projects/{project_id}/docker_services/{service_id}/proxy` | WebSocket tunnel to the service's port (also under `github_services`) |
+| GET | `/projects/{project_id}/docker_services/{service_id}/shell` | WebSocket shell in the running container (also under `github_services`) |
+| GET | `/docker_services/{service_id}/volumes` | Get volume |
+| POST/DELETE | `/projects/{project_id}/docker_services/{service_id}/volumes` | Create / delete volume |
 | GET/POST | `/projects/{project_id}/databases` | List / create databases |
 | GET/PUT/DELETE | `/projects/{project_id}/databases/{database_id}` | Database CRUD |
 | GET | `/projects/{project_id}/databases/{database_id}/logs` | WebSocket database logs, or why it isn't running yet |
@@ -166,6 +166,8 @@ All routes except the WebSockets (`.../logs`, `.../proxy` and `.../shell`) requi
 | GET | `/databases/{database_id}` | Get database |
 | GET | `/databases/{database_id}/usage` | Data and WAL size in bytes, from CloudNativePG's metrics port (9187). `{"available":false}` if it can't be read. Service volumes have no usage yet |
 | DELETE | `/projects/{project_id}/databases` | Bulk delete databases |
+
+`/docker_services` was `/services` before. Every Docker service route still answers under the old path for older clients, but that path is deprecated.
 
 Databases are returned with a `status` read from the cluster (`running`, `pending`, `failed`, or `unknown` when the cluster can't be reached) and, unless healthy, a `status_reason`. Database logs leave out the SQL of logged statements and redact passwords.
 

@@ -128,6 +128,7 @@ func TestLogRoutesRejectOtherOAuthApps(t *testing.T) {
 	router := Mount(&Application{Config: config.Config{Server: config.Server{ClerkOAuthClientID: testOAuthClient}}})
 	for _, path := range []string{
 		"/projects/p1/services/s1/logs",
+		"/projects/p1/docker_services/s1/logs",
 		"/projects/p1/github_services/s1/logs",
 		"/projects/p1/preview_environments/e1/services/s1/logs",
 	} {

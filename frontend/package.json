@@ -13,7 +13,7 @@
     "@clerk/clerk-react": "^5.19.0",
     "@tanstack/react-query": "^5.62.0",
     "@tanstack/react-router": "^1.172.1",
-    "@tanstack/react-start": "^1.168.60",
+    "@tanstack/react-start": "^1.170.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.469.0",

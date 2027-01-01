@@ -35,6 +35,16 @@ spec:
       containers:
         - name: registry
           image: registry:2.8@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          command:
+            - sh
+            - -c
+            - |
+              if [ -e /var/lib/registry/gc-requested ]; then
+                rm /var/lib/registry/gc-requested &&
+                  timeout 600 registry garbage-collect /etc/docker/registry/config.yml ||
+                  echo "garbage collection did not finish, starting the registry anyway"
+              fi
+              exec registry serve /etc/docker/registry/config.yml
           ports:
             - containerPort: 5000
               name: registry
@@ -56,11 +66,19 @@ spec:
             - name: htpasswd
               mountPath: /auth
               readOnly: true
-          livenessProbe:
+          startupProbe:
             tcpSocket:
               port: 5000
-            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 150
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - test ! -e /var/lib/registry/gc-requested && nc -z 127.0.0.1 5000
             periodSeconds: 10
+            timeoutSeconds: 5
           readinessProbe:
             tcpSocket:
               port: 5000

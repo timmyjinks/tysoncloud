@@ -10,8 +10,8 @@ COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/deploy ./cmd/deploy
 
 FROM debian:bookworm-slim AS tools
-ARG RAILPACK_VERSION=0.40.1
-ARG RAILPACK_SHA256=2842de93e68713af9037e0bc0a398d7da78f3b96aa4804303a638db2bc69bd30
+ARG RAILPACK_VERSION=0.46.2
+ARG RAILPACK_SHA256=95342c705a29a0bed31108d03726dbdfb9d4e128464926e13430ce2cf3ebca6c
 ADD --checksum=sha256:${RAILPACK_SHA256} \
     https://github.com/railwayapp/railpack/releases/download/v${RAILPACK_VERSION}/railpack-v${RAILPACK_VERSION}-x86_64-unknown-linux-musl.tar.gz \
     /tmp/railpack.tar.gz

@@ -38,14 +38,14 @@ func (app *Application) GithubRepos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := app.Github.GetInstallationToken(r.Context(), installationId)
+	token, err := app.Github.FreshInstallationToken(r.Context(), installationId)
 	if err != nil {
-		slog.Error("GetInstallationToken failed", "installation_id", installationId, "err", err)
+		slog.Error("FreshInstallationToken failed", "installation_id", installationId, "err", err)
 		writeError(w, http.StatusInternalServerError, "GitHub installation token not configured.", err)
 		return
 	}
 	if token == "" {
-		slog.Error("GetInstallationToken empty", "installation_id", installationId)
+		slog.Error("FreshInstallationToken empty", "installation_id", installationId)
 		writeError(w, http.StatusInternalServerError, "GitHub App not configured.", nil)
 		return
 	}

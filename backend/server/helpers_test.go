@@ -312,13 +312,3 @@ func TestPreviewErrorRegistry(t *testing.T) {
 	}
 	clearPreviewError(repo, pr+1, "b")
 }
-
-func TestPreviewCommentLockIsPerPR(t *testing.T) {
-	a := previewCommentLock(990002, 1)
-	if previewCommentLock(990002, 1) != a {
-		t.Fatalf("same repo/pr returned different locks")
-	}
-	if previewCommentLock(990002, 2) == a {
-		t.Fatalf("different PRs share a lock")
-	}
-}

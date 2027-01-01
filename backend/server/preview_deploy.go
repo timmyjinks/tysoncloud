@@ -26,8 +26,6 @@ type pullRequest struct {
 	HeadSHA        string
 }
 
-// deployPreviews starts a preview in each project that sources, the
-// repository's services, belong to.
 func (app *Application) deployPreviews(sources []store.GithubServicesTable, pr pullRequest) {
 	byProject := map[string][]store.GithubServicesTable{}
 	for _, source := range sources {
@@ -187,7 +185,7 @@ func (app *Application) refreshPreviewComment(ctx context.Context, pr pullReques
 	if token == "" {
 		token, _ = app.Github.GetInstallationToken(ctx, strconv.FormatInt(pr.InstallationId, 10))
 	}
-	app.upsertPreviewMainComment(ctx, token, pr.Repo, pr.RepoId, pr.Number)
+	app.upsertPreviewMainComment(ctx, token, pr)
 }
 
 func (app *Application) failPreview(ctx context.Context, pr pullRequest, copyId, step string, err error) {
@@ -288,5 +286,8 @@ func (app *Application) cleanupPRPreviews(installationId string, repoId int64, r
 	}
 	if token, err := app.Github.GetInstallationToken(ctx, installationId); err == nil && token != "" && repoFullName != "" {
 		app.markPreviewTornDown(ctx, token, repoId, repoFullName, prNumber)
+	}
+	if err := app.Store.DeletePreviewComment(repoId, prNumber); err != nil {
+		slog.Warn("preview: failed to forget comment", "repo_id", repoId, "pr", prNumber, "err", err)
 	}
 }

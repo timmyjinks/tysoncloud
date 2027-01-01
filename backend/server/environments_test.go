@@ -48,12 +48,13 @@ func TestMain(m *testing.M) {
 }
 
 // githubAPI answers for api.github.com, so that no test talks to GitHub.
-var githubAPI = &fakeGithubAPI{comments: map[string][]string{}, down: map[string]bool{}}
+var githubAPI = &fakeGithubAPI{comments: map[string][]string{}, down: map[string]bool{}, calls: map[string][]string{}}
 
 type fakeGithubAPI struct {
 	mu       sync.Mutex
 	comments map[string][]string // by repository, across pull requests
 	down     map[string]bool
+	calls    map[string][]string // by repository, or "installations/" and an ID
 }
 
 func (g *fakeGithubAPI) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -67,6 +68,9 @@ func (g *fakeGithubAPI) RoundTrip(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(raw))), Request: r}, nil
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	if r.URL.Path == "/installation/repositories" {
+		return reply(http.StatusOK, map[string]any{"repositories": []any{}})
+	}
 	if len(parts) < 4 {
 		return reply(http.StatusNotFound, nil)
 	}
@@ -75,13 +79,19 @@ func (g *fakeGithubAPI) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&in)
 	}
+	g.calls[repo] = append(g.calls[repo], r.Method+" "+strings.Join(parts[3:min(len(parts), 5)], "/"))
 	switch {
+	case parts[len(parts)-1] == "access_tokens":
+		return reply(http.StatusCreated, map[string]any{"token": fmt.Sprint("token-", len(g.calls[repo])), "expires_at": time.Now().Add(time.Hour)})
 	case r.Method == http.MethodPost:
 		g.comments[repo] = append(g.comments[repo], in.Body)
 		return reply(http.StatusCreated, map[string]int{"id": len(g.comments[repo])})
 	case r.Method == http.MethodPatch:
 		var id int
 		_, _ = fmt.Sscan(parts[len(parts)-1], &id)
+		if g.comments[repo][id-1] == "" {
+			return reply(http.StatusNotFound, nil)
+		}
 		g.comments[repo][id-1] = in.Body
 		return reply(http.StatusOK, nil)
 	case strings.HasSuffix(r.URL.Path, "/comments"):
@@ -90,6 +100,9 @@ func (g *fakeGithubAPI) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		out := []map[string]any{}
 		for i, body := range g.comments[repo] {
+			if body == "" {
+				continue
+			}
 			out = append(out, map[string]any{"id": i + 1, "body": body})
 		}
 		return reply(http.StatusOK, out)
@@ -101,6 +114,20 @@ func (g *fakeGithubAPI) posted(repo string) []string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return slices.Clone(g.comments[repo])
+}
+
+func (g *fakeGithubAPI) deleteComment(repo string, id int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.comments[repo][id-1] = ""
+}
+
+func (g *fakeGithubAPI) takeCalls(repo string) []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	calls := g.calls[repo]
+	delete(g.calls, repo)
+	return calls
 }
 
 func (g *fakeGithubAPI) setDown(repo string, down bool) {

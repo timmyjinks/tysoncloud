@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"github.com/timmyjinks/tysoncloud/buildclaim"
 	"net"
 	"net/http"
 	"sync"
@@ -25,7 +26,7 @@ type Application struct {
 	clerkKeys clerkKeyCache
 	proxies   tunnelCounter
 	promoting sync.Map // project id to *sync.Mutex
-	claims    buildClaims
+	claims    buildclaim.Claims
 	shells    tunnelCounter
 	dial      func(ctx context.Context, network, addr string) (net.Conn, error)
 	build     func(ctx context.Context, req gh.BuildRequest) (gh.Build, error)

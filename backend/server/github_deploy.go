@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/timmyjinks/tysoncloud/buildclaim"
 	"log/slog"
 	"strconv"
 	"time"
@@ -26,7 +27,7 @@ type githubBuild struct {
 	Tag            string            // "latest" when empty
 	Env            map[string][]byte // the service's current variables when nil
 	Port           int32             // changed along with the image unless 0
-	Claim          *buildClaim
+	Claim          *buildclaim.Claim
 }
 
 func (app *Application) buildImage(ctx context.Context, req github.BuildRequest) (github.Build, error) {
@@ -58,17 +59,17 @@ func (app *Application) deployGithubService(ctx context.Context, svc store.Githu
 	superseded := func() error {
 		slog.Info("github deploy: superseded", "service_id", svc.Id, "tag", build.Tag)
 		logFn(`[state] superseded: a newer commit replaced the build of ` + build.Tag)
-		return errBuildSuperseded
+		return buildclaim.ErrSuperseded
 	}
 
-	defer build.Claim.release()
-	if !build.Claim.ifCurrent(func() { setState("building", "building") }) {
+	defer build.Claim.Release()
+	if !build.Claim.IfCurrent(func() { setState("building", "building") }) {
 		return superseded()
 	}
-	buildCtx, cancel := build.Claim.buildContext(ctx)
+	buildCtx, cancel := build.Claim.BuildContext(ctx)
 	defer cancel()
 	built, env, err := app.buildGithubService(buildCtx, svc, build, func(line string) {
-		if !build.Claim.superseded() {
+		if !build.Claim.Superseded() {
 			logFn(line)
 		}
 	})
@@ -109,7 +110,7 @@ func (app *Application) deployGithubService(ctx context.Context, svc store.Githu
 		return nil
 	}
 	var deployErr error
-	if !build.Claim.ifCurrent(func() { deployErr = rollOut() }) {
+	if !build.Claim.IfCurrent(func() { deployErr = rollOut() }) {
 		return superseded()
 	}
 	return deployErr

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"github.com/timmyjinks/tysoncloud/buildclaim"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -27,12 +28,12 @@ type pullRequest struct {
 }
 
 func (app *Application) deployPreviews(arrival uint64, sources []store.GithubServicesTable, pr pullRequest) {
-	byProject := map[string]map[string]*buildClaim{}
+	byProject := map[string]map[string]*buildclaim.Claim{}
 	for _, source := range sources {
 		if byProject[source.ProjectId] == nil {
-			byProject[source.ProjectId] = map[string]*buildClaim{}
+			byProject[source.ProjectId] = map[string]*buildclaim.Claim{}
 		}
-		byProject[source.ProjectId][source.Id] = app.claims.claim(fmt.Sprintf("pr-%d:%s", pr.Number, source.Id), arrival)
+		byProject[source.ProjectId][source.Id] = app.claims.Claim(fmt.Sprintf("pr-%d:%s", pr.Number, source.Id), arrival)
 	}
 	for projectId, claims := range byProject {
 		go app.deployProjectPreview(projectId, claims, pr)
@@ -41,13 +42,13 @@ func (app *Application) deployPreviews(arrival uint64, sources []store.GithubSer
 
 type previewBuild struct {
 	copyOf[store.GithubServicesTable]
-	claim *buildClaim
+	claim *buildclaim.Claim
 }
 
-func (app *Application) deployProjectPreview(projectId string, claims map[string]*buildClaim, pr pullRequest) {
+func (app *Application) deployProjectPreview(projectId string, claims map[string]*buildclaim.Claim, pr pullRequest) {
 	defer func() {
 		for _, claim := range claims {
-			claim.release()
+			claim.Release()
 		}
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -80,7 +81,7 @@ func (app *Application) deployProjectPreview(projectId string, claims map[string
 		if !ok {
 			continue
 		}
-		if !claim.ifCurrent(func() {
+		if !claim.IfCurrent(func() {
 			clearPreviewError(pr.RepoId, pr.Number, g.copy.Id)
 			app.setResourceStatus("github_service", g.copy.Id, "building")
 		}) {
@@ -207,8 +208,8 @@ func (app *Application) logSupersededPreview(copyId string, pr pullRequest) {
 	app.Github.AppendBuildLog(copyId, `[state] superseded: a newer commit replaced the build of `+util.ShortSHA(pr.HeadSHA))
 }
 
-func (app *Application) failPreview(ctx context.Context, claim *buildClaim, pr pullRequest, copyId, step string, err error) {
-	if !claim.ifCurrent(func() {
+func (app *Application) failPreview(ctx context.Context, claim *buildclaim.Claim, pr pullRequest, copyId, step string, err error) {
+	if !claim.IfCurrent(func() {
 		slog.Error("preview: "+step+" failed", "copy_id", copyId, "pr", pr.Number, "infra", github.IsInfraBuildError(err), "err", err)
 		app.Github.AppendBuildLog(copyId, `[state] preview `+step+` failed: `+err.Error())
 		recordPreviewError(pr.RepoId, pr.Number, copyId, err.Error())
@@ -222,15 +223,15 @@ func (app *Application) failPreview(ctx context.Context, claim *buildClaim, pr p
 
 // deployPRPreview builds one service from the pull request's head.
 func (app *Application) deployPRPreview(build previewBuild, rewriter *strings.Replacer, pr pullRequest) {
-	defer build.claim.release()
+	defer build.claim.Release()
 	ctx, cancel := context.WithTimeout(context.Background(), buildTimeout)
 	defer cancel()
-	buildCtx, cancelBuild := build.claim.buildContext(ctx)
+	buildCtx, cancelBuild := build.claim.BuildContext(ctx)
 	defer cancelBuild()
 	source, copy := build.source, build.copy
 	id := copy.Id
 	logFn := func(line string) {
-		if !build.claim.superseded() {
+		if !build.claim.Superseded() {
 			app.Github.AppendBuildLog(id, line)
 		}
 	}
@@ -270,7 +271,7 @@ func (app *Application) deployPRPreview(build previewBuild, rewriter *strings.Re
 	}
 
 	gone := false
-	if !build.claim.ifCurrent(func() {
+	if !build.claim.IfCurrent(func() {
 		// The pull request may have been closed, or the port edited, during the build.
 		if copy, err = app.Store.GetGithubServiceById(id); err != nil {
 			slog.Info("preview: gone after its build", "copy_id", id, "pr", pr.Number, "err", err)

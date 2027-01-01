@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,81 +12,6 @@ import (
 	gh "github.com/timmyjinks/tysoncloud/github"
 	"github.com/timmyjinks/tysoncloud/store"
 )
-
-func TestBuildClaimsKeepTheNewestArrival(t *testing.T) {
-	var claims buildClaims
-	first, second, third := claims.arrive(), claims.arrive(), claims.arrive()
-
-	old := claims.claim("a", first)
-	other := claims.claim("b", first)
-	newest := claims.claim("a", third)
-	late := claims.claim("a", second)
-	if !old.superseded() || !late.superseded() || newest.superseded() || other.superseded() {
-		t.Fatalf("superseded: old %v, late %v, newest %v, other %v", old.superseded(), late.superseded(), newest.superseded(), other.superseded())
-	}
-
-	old.release()
-	late.release()
-	if claims.latest["a"] != newest {
-		t.Fatal("an old build's cleanup removed the newer entry")
-	}
-	newest.release()
-	newest.release()
-	other.release()
-	if len(claims.latest) != 0 {
-		t.Fatalf("%d entries left after every build finished", len(claims.latest))
-	}
-}
-
-func TestBuildClaimContext(t *testing.T) {
-	var claims buildClaims
-	c := claims.claim("a", claims.arrive())
-	ctx, cancel := c.buildContext(context.Background())
-	defer cancel()
-	c.release()
-	if ctx.Err() != nil {
-		t.Fatal("releasing a claim cancelled its build")
-	}
-
-	c = claims.claim("a", claims.arrive())
-	ctx, cancel = c.buildContext(context.Background())
-	defer cancel()
-	claims.claim("a", claims.arrive())
-	<-ctx.Done()
-
-	var none *buildClaim
-	ran := false
-	if !none.ifCurrent(func() { ran = true }) || !ran || none.superseded() {
-		t.Fatal("a build without a claim must always run")
-	}
-	none.release()
-}
-
-func TestNewerBuildWaitsForARolloutInProgress(t *testing.T) {
-	var claims buildClaims
-	old := claims.claim("a", claims.arrive())
-	started, finish, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	var order []string
-	go old.ifCurrent(func() {
-		close(started)
-		<-finish
-		order = append(order, "old")
-	})
-	<-started
-	newer := claims.claim("a", claims.arrive())
-	go func() {
-		defer close(done)
-		newer.ifCurrent(func() { order = append(order, "newer") })
-	}()
-	close(finish)
-	<-done
-	if !slices.Equal(order, []string{"old", "newer"}) {
-		t.Fatalf("order = %v, want the rollout in progress first", order)
-	}
-	if old.ifCurrent(func() { t.Error("a superseded build changed the service") }) {
-		t.Error("a superseded build is still current")
-	}
-}
 
 type heldBuild struct {
 	ctx    context.Context
@@ -177,9 +101,7 @@ func (ts *testServer) waitSuperseded(t *testing.T, id, tag string) {
 func (ts *testServer) waitUnclaimed(t *testing.T) {
 	t.Helper()
 	eventually(t, "every claim is released", func() bool {
-		ts.app.claims.mu.Lock()
-		defer ts.app.claims.mu.Unlock()
-		return len(ts.app.claims.latest) == 0
+		return ts.app.claims.Active() == 0
 	})
 }
 

@@ -1,4 +1,4 @@
-package server
+package buildclaim
 
 import (
 	"context"
@@ -7,16 +7,16 @@ import (
 	"sync/atomic"
 )
 
-var errBuildSuperseded = errors.New("superseded by a newer commit")
+var ErrSuperseded = errors.New("superseded by a newer commit")
 
-type buildClaims struct {
+type Claims struct {
 	arrivals atomic.Uint64
 	mu       sync.Mutex
-	latest   map[string]*buildClaim
+	latest   map[string]*Claim
 }
 
-type buildClaim struct {
-	claims    *buildClaims
+type Claim struct {
+	claims    *Claims
 	key       string
 	arrival   uint64
 	turn      *sync.Mutex
@@ -24,14 +24,14 @@ type buildClaim struct {
 	supersede context.CancelFunc
 }
 
-func (b *buildClaims) arrive() uint64 {
+func (b *Claims) Arrive() uint64 {
 	return b.arrivals.Add(1)
 }
 
-func (b *buildClaims) claim(key string, arrival uint64) *buildClaim {
+func (b *Claims) Claim(key string, arrival uint64) *Claim {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	c := &buildClaim{claims: b, key: key, arrival: arrival, turn: &sync.Mutex{}}
+	c := &Claim{claims: b, key: key, arrival: arrival, turn: &sync.Mutex{}}
 	c.current, c.supersede = context.WithCancel(context.Background())
 	if other, ok := b.latest[key]; ok {
 		c.turn = other.turn
@@ -42,13 +42,19 @@ func (b *buildClaims) claim(key string, arrival uint64) *buildClaim {
 		other.supersede()
 	}
 	if b.latest == nil {
-		b.latest = map[string]*buildClaim{}
+		b.latest = map[string]*Claim{}
 	}
 	b.latest[key] = c
 	return c
 }
 
-func (c *buildClaim) release() {
+func (b *Claims) Active() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.latest)
+}
+
+func (c *Claim) Release() {
 	if c == nil {
 		return
 	}
@@ -59,11 +65,11 @@ func (c *buildClaim) release() {
 	}
 }
 
-func (c *buildClaim) superseded() bool {
+func (c *Claim) Superseded() bool {
 	return c != nil && c.current.Err() != nil
 }
 
-func (c *buildClaim) buildContext(parent context.Context) (context.Context, context.CancelFunc) {
+func (c *Claim) BuildContext(parent context.Context) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	if c == nil {
 		return ctx, cancel
@@ -75,14 +81,14 @@ func (c *buildClaim) buildContext(parent context.Context) (context.Context, cont
 	}
 }
 
-func (c *buildClaim) ifCurrent(fn func()) bool {
+func (c *Claim) IfCurrent(fn func()) bool {
 	if c == nil {
 		fn()
 		return true
 	}
 	c.turn.Lock()
 	defer c.turn.Unlock()
-	if c.superseded() {
+	if c.Superseded() {
 		return false
 	}
 	fn()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/timmyjinks/tysoncloud/buildclaim"
 	"io"
 	"log/slog"
 	"net/http"
@@ -34,7 +35,7 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	arrival := app.claims.arrive()
+	arrival := app.claims.Arrive()
 
 	switch eventType {
 	case "ping":
@@ -128,7 +129,7 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 		type pushBuild struct {
 			service store.GithubServicesTable
-			claim   *buildClaim
+			claim   *buildclaim.Claim
 		}
 		var builds []pushBuild
 		for _, svc := range services {
@@ -144,7 +145,7 @@ func (app *Application) GithubWebhook(w http.ResponseWriter, r *http.Request) {
 				slog.Warn("skipping service not belonging to installation", "service_id", svc.Id, "installation_id", installationId)
 				continue
 			}
-			builds = append(builds, pushBuild{svc, app.claims.claim("push:"+svc.Id, arrival)})
+			builds = append(builds, pushBuild{svc, app.claims.Claim("push:"+svc.Id, arrival)})
 		}
 
 		go func() {

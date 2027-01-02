@@ -56,7 +56,7 @@ spec:
         runAsGroup: 1000
       containers:
         - name: tysoncloud-frontend
-          image: ghcr.io/timmyjinks/tysoncloud-frontend:sha-980f78a76358f7cc899ff93fa9de60bfa16cbc25
+          image: ghcr.io/timmyjinks/tysoncloud-frontend:sha-47587237a0d82cfc409206d53e67a29f3f067921
           ports:
             - containerPort: 3000
           env:

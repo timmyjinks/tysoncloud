@@ -21,39 +21,144 @@ Live: **https://tysoncloud.tysonjenkins.dev**
 
 ## Architecture
 
-```
-                ┌─────────────┐
-                │   Frontend  │  Vite + React + TanStack Router + Clerk
-                │  (port 3000)│
-                └──────┬──────┘
-                       │  VITE_API_URL
-                       ▼
-                ┌─────────────┐      ┌──────────┐      ┌──────────────┐
-                │   Backend   │─────▶│   Neon   │      │  Kubernetes  │
-                │ (Go / :8080)│      │(Postgres)│      │  (CNPG, GW   │
-                │  gorilla/mux│◀─────│          │      │   API, cert- │
-                └─────────────┘      └──────────┘      │   manager)   │
-                       │                               └──────────────┘
-                       └────────── Cloudflare (DNS) ──────────┘
+### System overview
+
+```mermaid
+flowchart LR
+    user([User])
+    gh[(GitHub App<br/>repos · PRs · webhooks)]
+    clerk[(Clerk)]
+    neon[(Neon Postgres<br/>platform state)]
+
+    subgraph cluster["Kubernetes cluster (homelab, managed by Flux)"]
+        direction LR
+        lb["MetalLB"] --> gw["NGINX Gateway Fabric<br/>*.tysonjenkins.dev · TLS via cert-manager"]
+
+        subgraph tcsystem["tc-system"]
+            fe["Frontend<br/>React SPA"]
+            be["Backend<br/>Go API :8080"]
+            reg["Registry<br/>registry:2"]
+            status["Status service"]
+        end
+
+        subgraph tcbuild["tc-build"]
+            bk["BuildKit<br/>rootless, mTLS"]
+        end
+
+        subgraph tenants["Tenant namespaces (proj-* / prev-*)"]
+            app["User services<br/>Deployment + Service + HTTPRoute"]
+            db["CNPG Postgres clusters"]
+            pvc["PersistentVolumes"]
+        end
+    end
+
+    user -->|HTTPS| lb
+    gw --> fe
+    gw --> be
+    gw --> app
+    fe -. Clerk JWT .-> clerk
+    be -->|verify JWT| clerk
+    be --> neon
+    gh -->|push / PR webhooks| be
+    be -->|clone + railpack| bk
+    bk -->|push image| reg
+    app -. pull .-> reg
+    be -->|client-go: apply resources| tenants
+    app --- db
+    app --- pvc
 ```
 
-**Repo layout:**
+- **Frontend** is a Vite + React SPA that authenticates with Clerk and calls the backend at `VITE_API_URL`.
+- **Backend** (`backend/cmd/deploy`) is the only component that talks to the Kubernetes API. It stores platform state (projects, services, environments, databases, volumes, GitHub connections) in Neon Postgres and reconciles it into tenant namespaces with `client-go`.
+- **Tenant isolation:** every project gets its own `proj-*` namespace and every preview environment gets its own `prev-*` namespace. The backend refuses to manage any other namespace, and `ValidatingAdmissionPolicy` objects in `infra/k8s/tc-system` enforce the same rule inside the cluster.
+- **Routing:** one wildcard `Gateway` for `*.tysonjenkins.dev` terminates TLS. Each public service gets an `HTTPRoute` for its hostname.
+
+### Deploy flows
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant FE as Frontend
+    participant BE as Backend
+    participant GH as GitHub
+    participant BK as BuildKit (tc-build)
+    participant R as Registry
+    participant K as Kubernetes
+
+    rect rgba(127,127,127,0.08)
+    note over U,K: Docker image service
+    U->>FE: Create service (image, port, domain)
+    FE->>BE: POST /projects/{id}/services
+    BE->>K: Apply Deployment, Service, HTTPRoute in proj-*
+    BE-->>FE: Logs over WebSocket
+    end
+
+    rect rgba(127,127,127,0.08)
+    note over U,K: GitHub service
+    GH->>BE: push webhook (signature verified)
+    BE->>GH: Installation token, clone repo
+    BE->>BK: railpack build via buildctl
+    BK->>R: Push image
+    BE->>K: Roll out new image (pulls with tc-registry-pull)
+    BE-->>FE: Build logs over WebSocket
+    end
+
+    rect rgba(127,127,127,0.08)
+    note over U,K: Preview environment
+    GH->>BE: pull_request opened / synchronize
+    BE->>K: Copy services into prev-* and build the PR branch
+    BE->>GH: Create or update the status comment on the PR
+    GH->>BE: pull_request closed
+    BE->>K: Tear down prev-*
+    end
+```
+
+Environments can also be promoted. `backend/server/promotion.go` plans which services, databases and volumes to copy from an environment into production, then redeploys them.
+
+### Backend packages
+
+```mermaid
+flowchart TD
+    cmd["cmd/deploy<br/>entrypoint"] --> server
+    cmd --> config
+    server["server<br/>HTTP routes, Clerk auth, CORS,<br/>rate limits, WebSockets, webhooks"] --> store
+    server --> deploy
+    server --> github
+    deploy["deploy<br/>project / service / database / volume logic"] --> kubernetes
+    github["github<br/>App auth, clone, railpack + BuildKit builds"]
+    store["store<br/>pgx persistence"] --> db["db<br/>Postgres pool"]
+    kubernetes["kubernetes<br/>client-go, CNPG, Gateway API,<br/>quotas, registry pull secrets"]
+    util["util<br/>shared helpers"]
+```
+
+### Repo layout
 
 ```
 .
-├── backend/            Go API (cmd/deploy, server/, store/, kubernetes/, deploy/, db/, config/)
-│   ├── cmd/deploy/     Entrypoint + Dockerfile (distroless)
-│   ├── server/         HTTP handlers, routing, Clerk + CORS middleware
-│   ├── store/          Postgres persistence layer (pgx)
-│   └── kubernetes/     k8s client deployments, services, Gateway API routes
-├── frontend/           TanStack Router SPA (Vite, React 19, Tailwind CSS 4, Clerk)
-│   └── src/routes/     File-based routes → src/routeTree.gen.ts (generated)
-├── infra/
-│   ├── k8s/            Cluster manifests (CNPG, MetalLB, NGINX Gateway, cert-manager, tc-system)
-│   └── caddy/          Caddy reverse-proxy config
-├── docker-compose.yaml Local dev stack (backend + frontend)
-└── .github/workflows/  CI build & push images to GHCR
+├── backend/                 Go API
+│   ├── cmd/deploy/          Entrypoint + Dockerfile (Debian, ships railpack + buildctl)
+│   ├── server/              HTTP handlers, routing, auth, webhooks, WebSockets
+│   ├── deploy/              Orchestration of projects, services, databases, volumes
+│   ├── kubernetes/          Kubernetes client: Deployments, HTTPRoutes, CNPG, quotas
+│   ├── github/              GitHub App client and image builds
+│   ├── store/               Postgres persistence (pgx)
+│   ├── db/  config/  util/  Connection pool, env config, helpers
+├── db/migrations/           dbmate migrations for the platform database
+├── frontend/                TanStack Router SPA (Vite, React 19, Tailwind CSS 4, Clerk)
+│   └── src/routes/          File-based routes → src/routeTree.gen.ts (generated)
+├── infra/k8s/               Flux-managed manifests
+│   ├── clusters/homelab/    Flux entrypoint and Kustomization dependency order
+│   ├── cert-manager/  cnpg-system/  metallb-system*/  nginx-gateway/   Cluster add-ons
+│   ├── tc-system/           Backend, frontend, registry, gateway, admission policies, SOPS secrets
+│   ├── tc-build/            Rootless BuildKit + mTLS PKI
+│   ├── tc-preview/          tysoncloud-preview deployment + RBAC
+│   └── tc-readonly/         Read-only cluster role
+├── docker-compose.yaml      Local dev stack (backend + frontend)
+└── .github/workflows/       Tests, security scans, image builds
 ```
+
+Flux applies the `infra/k8s` Kustomizations in dependency order: add-ons first (NGINX Gateway Fabric, cert-manager, MetalLB, CNPG), then `tc-build`, then `tc-system`, then `tc-preview`, then `tc-readonly`.
 
 ---
 

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ingestLogChunk } from "./log-buffer";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ingestLogChunk, logMessage } from "./log-buffer";
 import { getEnv } from "../env";
 
 const MAX_LINES = 5000;
@@ -57,7 +57,8 @@ function useGenericLogStream(wsPath: string, enabled: boolean, deps: unknown[]) 
       ws.onmessage = (event) => {
         const chunk = typeof event.data === "string" ? event.data : "";
         if (!chunk) return;
-        const { lines: newLines, remainder } = ingestLogChunk(remainderRef.current, chunk);
+        const { lines: rawLines, remainder } = ingestLogChunk(remainderRef.current, chunk);
+        const newLines = rawLines.map(logMessage);
         remainderRef.current = remainder;
         if (newLines.length === 0) return;
 
@@ -109,20 +110,7 @@ export function useGithubLogStream(projectId: string, githubServiceId: string, e
   return useGenericLogStream(wsPath, enabled, [projectId, githubServiceId]);
 }
 
-// Lines arrive as {"message": "..."}. Database errors are full of quotes, so
-// show the message itself.
-function logMessage(line: string): string {
-  try {
-    const { message } = JSON.parse(line);
-    return typeof message === "string" ? message : line;
-  } catch {
-    return line;
-  }
-}
-
 export function useDatabaseLogStream(projectId: string, databaseId: string, enabled: boolean) {
   const wsPath = `/projects/${projectId}/databases/${databaseId}/logs`;
-  const stream = useGenericLogStream(wsPath, enabled, [projectId, databaseId]);
-  const lines = useMemo(() => stream.lines.map(logMessage), [stream.lines]);
-  return { ...stream, lines };
+  return useGenericLogStream(wsPath, enabled, [projectId, databaseId]);
 }

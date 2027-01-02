@@ -14,3 +14,14 @@ export function ingestLogChunk(remainder: string, chunk: string): LogChunkResult
   const newRemainder = parts.pop() ?? "";
   return { lines: parts, remainder: newRemainder };
 }
+
+export function logMessage(line: string): string {
+  if (!line.startsWith("{")) return line;
+  try {
+    const parsed = JSON.parse(line);
+    const message = parsed?.message ?? parsed?.msg;
+    return typeof message === "string" ? message : line;
+  } catch {
+    return line;
+  }
+}

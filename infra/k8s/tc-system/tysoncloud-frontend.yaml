@@ -50,6 +50,10 @@ spec:
       labels:
         app: tysoncloud-frontend
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
       containers:
         - name: tysoncloud-frontend
           image: ghcr.io/timmyjinks/tysoncloud-frontend:sha-980f78a76358f7cc899ff93fa9de60bfa16cbc25

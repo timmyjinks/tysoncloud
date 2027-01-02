@@ -12,6 +12,7 @@ COPY . .
 RUN pnpm build
 
 FROM node:22-slim AS runner
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v*
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000

@@ -75,7 +75,7 @@ spec:
       - apiGroups: [""]
         apiVersions: ["v1"]
         operations: ["CREATE", "UPDATE"]
-        resources: ["pods"]
+        resources: ["pods", "pods/ephemeralcontainers"]
   matchConditions:
     - name: preview
       expression: request.namespace.startsWith("tc-dev-")
@@ -96,6 +96,11 @@ spec:
         variables.containers.all(c, !has(c.securityContext) ||
           !has(c.securityContext.privileged) || !c.securityContext.privileged)
       message: previews run on the real nodes, so containers can't be privileged
+    - expression: >-
+        !has(object.spec.ephemeralContainers) ||
+          object.spec.ephemeralContainers.all(c, !has(c.securityContext) ||
+            !has(c.securityContext.privileged) || !c.securityContext.privileged)
+      message: previews run on the real nodes, so ephemeral containers can't be privileged
     - expression: >-
         variables.containers.all(c, !has(c.ports) ||
           c.ports.all(p, !has(p.hostPort) || p.hostPort == 0))

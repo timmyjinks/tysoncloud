@@ -10,7 +10,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@clerk/clerk-react": "^5.19.0",
+    "@clerk/clerk-react": "^5.61.6",
     "@tanstack/react-query": "^5.62.0",
     "@tanstack/react-router": "^1.172.1",
     "@tanstack/react-start": "^1.170.3",

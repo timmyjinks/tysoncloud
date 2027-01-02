@@ -842,6 +842,8 @@ func buildImageWithRailpackWithLogs(ctx context.Context, buildContext, imageTag 
 	return imageTag, nil
 }
 
+const commandWaitDelay = 5 * time.Second
+
 func runCmdWithLogs(cmd *exec.Cmd, logFn func(string)) (string, error) {
 	var buf bytes.Buffer
 	var mu sync.Mutex
@@ -852,6 +854,7 @@ func runCmdWithLogs(cmd *exec.Cmd, logFn func(string)) (string, error) {
 		cmd.Stdout = &buf
 		cmd.Stderr = &buf
 	}
+	cmd.WaitDelay = commandWaitDelay
 	err := cmd.Run()
 	return buf.String(), err
 }

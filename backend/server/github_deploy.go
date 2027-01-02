@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/timmyjinks/tysoncloud/buildclaim"
 	"log/slog"
 	"strconv"
 	"time"
@@ -26,6 +27,7 @@ type githubBuild struct {
 	Tag            string            // "latest" when empty
 	Env            map[string][]byte // the service's current variables when nil
 	Port           int32             // changed along with the image unless 0
+	Claim          *buildclaim.Claim
 }
 
 func (app *Application) buildImage(ctx context.Context, req github.BuildRequest) (github.Build, error) {
@@ -54,26 +56,86 @@ func (app *Application) deployGithubService(ctx context.Context, svc store.Githu
 		return err
 	}
 
-	setState("building", "building")
+	superseded := func() error {
+		slog.Info("github deploy: superseded", "service_id", svc.Id, "tag", build.Tag)
+		logFn(`[state] superseded: a newer commit replaced the build of ` + build.Tag)
+		return buildclaim.ErrSuperseded
+	}
+
+	defer build.Claim.Release()
+	if !build.Claim.IfCurrent(func() { setState("building", "building") }) {
+		return superseded()
+	}
+	buildCtx, cancel := build.Claim.BuildContext(ctx)
+	defer cancel()
+	built, env, err := app.buildGithubService(buildCtx, svc, build, func(line string) {
+		if !build.Claim.Superseded() {
+			logFn(line)
+		}
+	})
+
+	rollOut := func() error {
+		if err != nil {
+			return fail("building", err)
+		}
+		// The build took a while, so the port or domain may have changed.
+		current, err := app.Store.GetGithubServiceById(svc.Id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			slog.Info("github deploy: service was deleted during its build", "service_id", svc.Id)
+			return err
+		}
+		if err != nil {
+			return fail("deploying", err)
+		}
+		if build.Port != 0 && build.Port != current.Port {
+			if current, err = app.Store.UpdateGithubServicePortById(svc.Id, build.Port); err != nil {
+				return fail("deploying", err)
+			}
+		}
+		setState("deploying", "pending")
+		if err := app.Deploy.CreateService(ctx, deploy.Service{
+			Namespace: current.Namespace,
+			Name:      current.ResourceName,
+			Hostname:  current.PublicDomain,
+			Env:       env,
+			Port:      current.Port,
+			Image:     built.Image,
+		}, app.githubServiceVisibility(svc.Id)); err != nil {
+			return fail("deploying", err)
+		}
+		if err := app.Store.SetGithubServiceCommit(svc.Id, built.Commit); err != nil {
+			slog.Error("failed to record the deployed commit", "service_id", svc.Id, "commit", built.Commit, "err", err)
+		}
+		logFn(`[state] rollout started image=` + built.Image + ` commit=` + built.Commit)
+		return nil
+	}
+	var deployErr error
+	if !build.Claim.IfCurrent(func() { deployErr = rollOut() }) {
+		return superseded()
+	}
+	return deployErr
+}
+
+func (app *Application) buildGithubService(ctx context.Context, svc store.GithubServicesTable, build githubBuild, logFn func(string)) (github.Build, map[string][]byte, error) {
 	cloneURL, err := util.GithubCloneURL(svc.RepoName)
 	if err != nil {
-		return fail("building", err)
+		return github.Build{}, nil, err
 	}
 	rootDir, err := util.SanitizeRootDir(svc.RootDir)
 	if err != nil {
-		return fail("building", err)
+		return github.Build{}, nil, err
 	}
 	token := build.Token
 	if token == "" {
 		if token, err = app.Github.GetInstallationToken(ctx, strconv.FormatInt(build.InstallationId, 10)); err != nil {
-			return fail("building", err)
+			return github.Build{}, nil, err
 		}
 	}
 	env := build.Env
 	if env == nil {
 		current, err := app.Deploy.GetServiceEnv(ctx, deploy.Service{Namespace: svc.Namespace, Name: svc.ResourceName})
 		if err != nil {
-			return fail("building", err)
+			return github.Build{}, nil, err
 		}
 		env = envBytes(current)
 	}
@@ -93,40 +155,7 @@ func (app *Application) deployGithubService(ctx context.Context, svc store.Githu
 		Env:            env,
 		Log:            logFn,
 	})
-	if err != nil {
-		return fail("building", err)
-	}
-
-	// The build took a while, so the port or domain may have changed.
-	current, err := app.Store.GetGithubServiceById(svc.Id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		slog.Info("github deploy: service was deleted during its build", "service_id", svc.Id)
-		return err
-	}
-	if err != nil {
-		return fail("deploying", err)
-	}
-	if build.Port != 0 && build.Port != current.Port {
-		if current, err = app.Store.UpdateGithubServicePortById(svc.Id, build.Port); err != nil {
-			return fail("deploying", err)
-		}
-	}
-	setState("deploying", "pending")
-	if err := app.Deploy.CreateService(ctx, deploy.Service{
-		Namespace: current.Namespace,
-		Name:      current.ResourceName,
-		Hostname:  current.PublicDomain,
-		Env:       env,
-		Port:      current.Port,
-		Image:     built.Image,
-	}, app.githubServiceVisibility(svc.Id)); err != nil {
-		return fail("deploying", err)
-	}
-	if err := app.Store.SetGithubServiceCommit(svc.Id, built.Commit); err != nil {
-		slog.Error("failed to record the deployed commit", "service_id", svc.Id, "commit", built.Commit, "err", err)
-	}
-	logFn(`[state] rollout started image=` + built.Image + ` commit=` + built.Commit)
-	return nil
+	return built, env, err
 }
 
 func envBytes(env map[string]string) map[string][]byte {

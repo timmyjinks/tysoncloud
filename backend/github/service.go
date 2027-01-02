@@ -332,7 +332,7 @@ func railpackEnvArgs(env map[string][]byte) []string {
 	return args
 }
 
-const railpackFrontendImage = "ghcr.io/railwayapp/railpack-frontend:v0.40.1@sha256:f1973377693af30c9b37a92c97c661c07b277ccdc6be909213c74c771f8d2d6d"
+const railpackFrontendImage = "ghcr.io/railwayapp/railpack-frontend:v0.46.2@sha256:89ecf01c32063c9b554e775e6dd47e35bc27f8645edb00350d6ed1caf0585a0a"
 
 const minScrubbedSecretLen = 6
 
